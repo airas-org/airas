@@ -17,7 +17,7 @@ Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は verify_wit
   推論サーバーの kind が vllm なら、サンプリングの設定値、シード、テンプレートを当てた後のプロンプトは、サーバーのログの、応答と同じ id の行から取る。
   切り詰めは、プロンプトと出力のトークンの数の和が、コンテキスト長に達したか。
 - 別の計算機での実行（remoteRun）は、runner が書いた remote_run.json。宣言した commit の中身（tree）は、ここで計算する。
-値が取れなかった欄は、その欄の行が成り立たない値にし、理由を formal/values_errors.json に残す。
+値が取れなかった欄は、その欄の行が成り立たない値にし、理由を verification/values_errors.json に残す。
 """
 
 import ast
@@ -35,6 +35,7 @@ from .. import declarations
 from ..constants import (
     CODE_FILE,
     ENVIRONMENT_FILE,
+    EXECUTION_CONFIG,
     INFERENCE_SERVER_FILE,
     INFERENCE_SERVER_LOG_FILE,
     LITERATURE_FILE,
@@ -744,9 +745,7 @@ VLLM_SAMPLING_FIELDS = (
 
 def _server_config() -> dict:
     return (
-        json.loads(Path("formal/execution.json").read_text(encoding="utf-8")).get(
-            "inference_server"
-        )
+        json.loads(EXECUTION_CONFIG.read_text(encoding="utf-8")).get("inference_server")
         or {}
     )
 

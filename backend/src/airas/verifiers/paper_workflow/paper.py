@@ -1,7 +1,7 @@
 """論文の作成と照合。論文の原稿の文は、\\target{<節>}{<文>}（偽の節を指す文は \\negtarget{<節>}{<文>}）で、ターゲット主張の木の節を 1 つ指す。
-節は、判定の木（formal/judgement.json）の、根からの名前の並び（T0/T3/C8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
-記録の値は \\val{<鍵>} で埋め込む。鍵は、判定の値（formal/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
-宣言の値は \\decl{<鍵>} で埋め込む。鍵は、宣言の値（formal/declared.json。Declarations.lean の、名前空間の外にある値の定義）の欄をたどる名前（model.revision など）。
+節は、判定の木（verification/judgement.json）の、根からの名前の並び（T0/T3/C8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
+記録の値は \\val{<鍵>} で埋め込む。鍵は、判定の値（verification/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
+宣言の値は \\decl{<鍵>} で埋め込む。鍵は、宣言の値（verification/declared.json。Declarations.lean の、名前空間の外にある値の定義）の欄をたどる名前（model.revision など）。
 鍵の先頭の名前（宣言の名前）は、文が指す節の下の T か C の Lean の式に出てこなければならない（PaperCheck の unboundDeclaredValues）。
 ビルド（build）は、原稿の隣に、埋め込みの定義（values.tex）、埋め込んだ値の SHA-256（embedded.json）、開発用の版（review.tex と values_review.tex）を書く。
 開発用の版は、文ごとに番号を振り、指す節が決まらないときと、木に無いときだけ、赤にする（真と偽は黒）。

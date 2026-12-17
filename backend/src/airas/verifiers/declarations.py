@@ -1,4 +1,4 @@
-"""実験リポジトリの宣言（formal/lean/Declarations.lean）と主張（formal/lean/TargetClaims.lean）を読む。
+"""実験リポジトリの宣言（verification/lean/Declarations.lean）と主張（verification/lean/TargetClaims.lean）を読む。
 
 仕様 S は、Declarations.lean の namespace Specifications の中に置く。宣言した実験コードの commit は、`def declaredCommit : String := "<commit>"`。
 """
@@ -12,7 +12,7 @@ from airas.infra import lake
 
 from .constants import DECLARATIONS, LEAN, RELIABILITY_CONDITIONS
 
-# 検証機構が持ち、実験リポジトリの formal/lean に写す Lean のファイル
+# 検証機構が持ち、実験リポジトリの verification/lean に写す Lean のファイル
 MECHANISM_FILES = (
     RELIABILITY_CONDITIONS / "MlReliabilityConditions.lean",
     RELIABILITY_CONDITIONS / "SpecificationTemplate.lean",
@@ -24,7 +24,7 @@ SPECIFICATION = re.compile(
 
 
 def write_mechanism_files() -> None:
-    """辞書と仕様のテンプレートを、formal/lean に写す。宣言のファイルが import する。"""
+    """辞書と仕様のテンプレートを、verification/lean に写す。宣言のファイルが import する。"""
     for path in MECHANISM_FILES:
         shutil.copyfile(path, LEAN / path.name)
 

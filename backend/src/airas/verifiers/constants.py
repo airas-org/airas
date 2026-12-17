@@ -4,21 +4,21 @@ from pathlib import Path
 
 RELIABILITY_CONDITIONS = Path(__file__).parents[1] / "core" / "reliability_conditions"
 
-FORMAL = Path("formal")
-LEAN = FORMAL / "lean"
+VERIFICATION = Path("verification")
+LEAN = VERIFICATION / "lean"
 DECLARATIONS = LEAN / "Declarations.lean"
 TARGET_CLAIMS = LEAN / "TargetClaims.lean"
 PAPER_CLAIMS_MODULE = "PaperClaims"
 OBSERVATIONS_LEAN = LEAN / "Observations.lean"
 CHECKS_LEAN = LEAN / "Checks.lean"
 VALUES_LEAN = LEAN / "Values.lean"
-EXECUTION_CONFIG = FORMAL / "execution.json"
-VALUES = FORMAL / "values.json"
-VALUES_ERRORS = FORMAL / "values_errors.json"
-JUDGEMENT = FORMAL / "judgement.json"
-DECLARED = FORMAL / "declared.json"
-PAPER_CHECK = FORMAL / "paper_check.json"
-PAPER_JUDGEMENT = FORMAL / "paper_judgement.json"
+EXECUTION_CONFIG = VERIFICATION / "execution.json"
+VALUES = VERIFICATION / "values.json"
+VALUES_ERRORS = VERIFICATION / "values_errors.json"
+JUDGEMENT = VERIFICATION / "judgement.json"
+DECLARED = VERIFICATION / "declared.json"
+PAPER_CHECK = VERIFICATION / "paper_check.json"
+PAPER_JUDGEMENT = VERIFICATION / "paper_judgement.json"
 
 EXECUTION = Path("execution")
 RUN_OUTPUT = Path("run-output")

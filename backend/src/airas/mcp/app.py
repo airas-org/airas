@@ -14,7 +14,7 @@ and report to the user.
 - After the full run is dispatched, do not change the declarations \
 (`Declarations.lean`, `TargetClaims.lean`), the workflows, the hook settings \
 or the pinned version of the verification mechanism \
-(`formal/verification_mechanism.txt`).
+(`verification/airas_version.txt`).
 - Never look at the contents of the data used for evaluation. Try things out \
 on the synthetic data of the sanity run.
 - Experiments, verification and the paper build run in the repository's \

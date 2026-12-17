@@ -13,7 +13,7 @@ is in the AIRAS MCP server's instructions and is not repeated here.
 ## Before the first step
 
 1. **Check that this conversation is inside a research repository**: the
-   project folder has `formal/verification_mechanism.txt` and a git
+   project folder has `verification/airas_version.txt` and a git
    `origin`. If not, do not start: invoke `setup-repository`, which
    creates the repository and tells the user how to reopen the
    conversation inside it.
@@ -34,10 +34,10 @@ Run the steps in order.
 |---|---|---|
 | 1 | `search-papers` | the literature the research rests on, found through the AIRAS search tools |
 | 2 | `generate-hypothesis` | the main claim to test, stated to the user |
-| 3 | `declare-research` | `formal/lean/TargetClaims.lean` and `formal/lean/Declarations.lean`, committed |
-| 4 | `write-experiment-code` | `src/`, `formal/execution.json` and the pinned environment in one commit; that commit's sha in the declaration's `declaredCommit`; the declaration committed again |
-| 5 | `run-experiments` | sanity runs until they pass, **one** full run, its verification, and the verification's output (`formal/judgement.json` and the files that come with it) committed as it came |
-| 6 | `write-paper` | `paper/main.tex` and `formal/lean/PaperClaims.lean`, the paper built and verified, the verification's output (`formal/paper_judgement.json`) committed as it came, and the PDF handed to the user |
+| 3 | `declare-research` | `verification/lean/TargetClaims.lean` and `verification/lean/Declarations.lean`, committed |
+| 4 | `write-experiment-code` | `src/`, `verification/execution.json` and the pinned environment in one commit; that commit's sha in the declaration's `declaredCommit`; the declaration committed again |
+| 5 | `run-experiments` | sanity runs until they pass, **one** full run, its verification, and the verification's output (`verification/judgement.json` and the files that come with it) committed as it came |
+| 6 | `write-paper` | `paper/main.tex` and `verification/lean/PaperClaims.lean`, the paper built and verified, the verification's output (`verification/paper_judgement.json`) committed as it came, and the PDF handed to the user |
 
 To resume, find the first step whose files are missing. Steps 1 and 2
 leave no file: when the target claims do not exist yet, start from

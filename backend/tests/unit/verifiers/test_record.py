@@ -437,8 +437,8 @@ def test_vllm_values_come_from_the_log_lines_with_the_response_id(
     stored, tmp_path, monkeypatch
 ):
     monkeypatch.chdir(tmp_path)
-    Path("formal").mkdir()
-    Path("formal/execution.json").write_text(
+    Path("verification").mkdir()
+    Path("verification/execution.json").write_text(
         json.dumps(
             {
                 "inference_server": {

@@ -1,6 +1,6 @@
 """観測。実行の入口と、プロセスの外で測る部分。
 
-run      宣言（formal/lean/Declarations.lean の declaredCommit）が指定する commit を取り出し、その中身だけで実験を実行する
+run      宣言（verification/lean/Declarations.lean の declaredCommit）が指定する commit を取り出し、その中身だけで実験を実行する
 execute  データを用意し、実験を実行し、観測したものを run-output/ に集める（取り出した commit の中で呼ばれる）
 """
 
@@ -44,7 +44,7 @@ from ..shared.literature import literature_file_name
 from ..shared.row_hash import row_sha256, row_sha256s
 from . import sanity_sbml
 
-# 実験リポジトリの formal/。命令は、リポジトリの一番上で動かす
+# 実験リポジトリの verification/。命令は、リポジトリの一番上で動かす
 # 推論サーバーの出力のすべて。大きいので、artifact には入れない（宣言した形に合う行だけを、run-output/ に残す）
 INFERENCE_SERVER_FULL_LOG = Path("inference_server.full.log")
 # 推論サーバーが応答するまで待つ時間（秒）。モデルの読み込みに、数分かかることがある
