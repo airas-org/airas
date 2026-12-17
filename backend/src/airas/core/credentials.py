@@ -16,25 +16,14 @@ SETUP_INSTRUCTIONS = (
     "(chmod 600 recommended). Edits take effect on the next tool call."
 )
 
-# 実験リポジトリの CI に要る secrets。set_github_actions_secrets はこれが手元に無ければ拒む。
-# 実験が使う LLM の鍵などは credentials.json のキーとして一緒にコピーされる（無ければ飛ばす）
-GITHUB_ACTIONS_SECRET_NAMES = [
-    # Publish Paper が PDF を保護ブランチへ push する
-    "GH_PERSONAL_ACCESS_TOKEN",
-    # The record gate reads Seyval's per-run storage for the provenance check.
-    "SEYVAL_API_KEY",
-]
+# 研究のリポジトリの workflow は github.token を使うので、手元の PAT（権限が広い）は写さない
+NOT_COPIED_TO_REPOSITORY = {"GH_PERSONAL_ACCESS_TOKEN"}
 
 
 def secret_names() -> list[str]:
-    """基盤に登録する秘密の名前 = 実験 run の観測フックが値を伏せる名前。
-    credentials.json のキー（CREDENTIAL_SPECS で非秘密と分かっているものを除く）と、
-    環境にある固定リストの名前"""
+    """研究のリポジトリの Actions secrets に写す鍵の名前。credentials.json のキーのうち、秘密のもの。"""
     non_secret = {s.name for s in CREDENTIAL_SPECS if not s.is_secret}
-    return sorted(
-        (set(load_credentials()) - non_secret)
-        | {n for n in GITHUB_ACTIONS_SECRET_NAMES if os.getenv(n)}
-    )
+    return sorted(set(load_credentials()) - non_secret - NOT_COPIED_TO_REPOSITORY)
 
 
 def load_credentials() -> dict[str, str]:

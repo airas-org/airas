@@ -41,7 +41,7 @@ async def test_set_github_actions_secrets_wraps_the_flag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def _set(config: GitHubConfig, **kwargs: Any) -> bool:
-        assert kwargs["secret_names"] == ["SEYVAL_API_KEY"]
+        assert kwargs["secret_names"] == ["RIKYU_API_KEY"]
         return True
 
     monkeypatch.setattr(repository_tools, "_github_client", lambda: "client")
@@ -52,6 +52,6 @@ async def test_set_github_actions_secrets_wraps_the_flag(
     )
 
     result = await repository_tools.set_github_actions_secrets(
-        "o", "r", secret_names=["SEYVAL_API_KEY"]
+        "o", "r", secret_names=["RIKYU_API_KEY"]
     )
     assert result == {"secrets_set": True}

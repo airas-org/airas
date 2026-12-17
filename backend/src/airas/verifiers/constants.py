@@ -41,6 +41,8 @@ EXPERIMENT_WORKFLOW = "run_experiment.yml"
 PAPER_BUILD_WORKFLOW = "build_paper.yml"
 RUN_OUTPUT_ARTIFACT = "run-output"
 PAPER_ARTIFACT = "paper"
+JUDGEMENT_ARTIFACT = "judgement"
+PAPER_JUDGEMENT_ARTIFACT = "paper-judgement"
 MAIN_BRANCH = "main"
 AGENT_LOG_BRANCH = "agent-log"
 

@@ -15,15 +15,6 @@ def set_github_actions_secrets(
 ) -> bool:
     if secret_names is None:
         credentials.refresh_environment()  # 固定ワークフロー経由でも credentials.json を読む
-        missing = [
-            n for n in credentials.GITHUB_ACTIONS_SECRET_NAMES if not os.getenv(n)
-        ]
-        if missing:
-            raise ValueError(
-                f"{', '.join(missing)} must be set locally (in {credentials.CREDENTIALS_PATH} "
-                "or the environment): the record gate and Publish Paper cannot run "
-                "without them. Pass secret_names explicitly to copy a chosen set instead."
-            )
         secret_names = credentials.secret_names()
     try:
         # Get repository public key once for all secrets

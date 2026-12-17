@@ -20,7 +20,6 @@ from airas.mcp.app import mcp
 from airas.mcp.context import (
     _LITELLM_PROVIDER_NAME,
 )
-from airas.mcp.prompt_registry import build_prompt
 
 
 @mcp.tool()
@@ -99,25 +98,3 @@ def get_available_llms(include_models: bool = False) -> dict[str, Any]:
         "providers": providers,
         "setup_instructions": None if available else SETUP_INSTRUCTIONS,
     }
-
-
-@mcp.tool()
-def get_prompts(step: str, local_path: str | None = None) -> dict[str, Any]:
-    """The prompt for an authoring step, so you write the result yourself —
-    no LLM API key required.
-
-    The skills route each authoring step here. The prompt says what the
-    step's output must contain and where it goes; the material (the record,
-    the run outputs, the papers) is in the clone, which you read yourself.
-    A step that also has a backend-LLM tool (`analyze_experiment`) renders
-    the very prompt the tool sends, from the clone at `local_path`, so what
-    you read is what the tool would have read.
-
-    Steps: "hypothesis_and_design", "experiment_code", "paper_writing"
-    (plain text; `local_path` is not needed) and "experiment_analysis"
-    (needs `local_path`).
-
-    Returns `prompt`, the `output_json_schema` to produce, and a `flow` note
-    on where the output goes.
-    """
-    return build_prompt(step, local_path)

@@ -28,7 +28,10 @@ cannot be verified as they are. Do not change a declaration or a condition \
 afterwards to make one true.
 - Before adding or changing a Lean proposition, show the formula to the user \
 and get their agreement.
-- Obtain papers only through this server's search tools.
+- The papers a research rests on come from this server's search tools. \
+Other web searches are allowed; the agent log records them.
+- Verification (`verify`, `verify_paper`) starts by itself after a \
+successful experiment run or paper build. Do not start or re-run it.
 """
 
 mcp = FastMCP("airas", instructions=INSTRUCTIONS)

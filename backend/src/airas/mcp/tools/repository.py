@@ -45,33 +45,30 @@ async def prepare_repository(
 async def set_github_actions_secrets(
     github_owner: str,
     repository_name: str,
-    branch_name: str = "main",
     secret_names: list[str] | None = None,
 ) -> dict[str, Any]:
     """Copy locally configured API keys into the repository's Actions secrets.
 
     Run once right after `prepare_repository`, and again when a key is
-    added or rotated. Two secrets are required and the call refuses when
-    either is missing locally: `GH_PERSONAL_ACCESS_TOKEN` (Publish Paper
-    pushes the PDF onto the protected branch) and `SEYVAL_API_KEY` (the
-    record gate re-fetches each run's stored outputs; without it that check
-    is skipped rather than failed, so CI would look green without having
-    run it).
+    added or rotated. The repository's workflows read them: the LLM as a
+    judge's key in verification (e.g. RIKYU_API_KEY or
+    VERCEL_AI_GATEWAY_API_KEY, after the repository variable
+    LLM_JUDGE_MODEL), the keys of the LLMs the experiment calls, and the
+    SSH settings of a remote machine (RIKYU_HOST, RIKYU_USER,
+    RIKYU_SSH_KEY, RIKYU_KNOWN_HOSTS).
 
     Reads the values from this machine's environment and writes them
     encrypted; no value appears in the result. `secret_names` defaults to
-    every key in `~/.airas/credentials.json` plus the two above — the same
-    names the dispatched runs receive as `AIRAS_SECRET_NAMES` for
-    redaction — and a name with no local value is skipped. Pass
-    `secret_names` explicitly to copy a chosen set (then nothing is
-    required). Requires GH_PERSONAL_ACCESS_TOKEN with admin rights on the
-    repository.
+    every key in `~/.airas/credentials.json` except
+    GH_PERSONAL_ACCESS_TOKEN (the workflows use the repository's own
+    token); a name with no local value is skipped. Requires
+    GH_PERSONAL_ACCESS_TOKEN with admin rights on the repository.
     """
     secrets_set = await set_github_actions_secrets_usecase.set_github_actions_secrets(
         GitHubConfig(
             github_owner=github_owner,
             repository_name=repository_name,
-            branch_name=branch_name,
+            branch_name="main",
         ),
         github_client=_github_client(),
         secret_names=secret_names,
