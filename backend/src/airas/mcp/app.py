@@ -1,3 +1,34 @@
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("airas")
+INSTRUCTIONS = """\
+AIRAS tools for carrying out a research whose claims are verified \
+mechanically (the Lean-first flow). When the AIRAS skills are installed, \
+start from the `auto-research` skill: it gives the order of the steps, and \
+sends a conversation that is not inside a research repository to \
+`setup-repository` first.
+
+Rules that hold through a whole research, in every step:
+
+- The full run happens once. If it stops midway, do not run it again: stop \
+and report to the user.
+- After the full run is dispatched, do not change the declarations \
+(`Declarations.lean`, `TargetClaims.lean`), the workflows, the hook settings \
+or the pinned version of the verification mechanism \
+(`formal/verification_mechanism.txt`).
+- Never look at the contents of the data used for evaluation. Try things out \
+on the synthetic data of the sanity run.
+- Experiments, verification and the paper build run in the repository's \
+workflows. A result produced on the local machine is not evidence.
+- Do not bring the full run's `run-output` to the local machine. Only the \
+verification's output and the paper's artifact are brought back.
+- Never read or print the value of a key. Keys live in the repository's \
+secrets.
+- Report false results, values that could not be obtained and results that \
+cannot be verified as they are. Do not change a declaration or a condition \
+afterwards to make one true.
+- Before adding or changing a Lean proposition, show the formula to the user \
+and get their agreement.
+- Obtain papers only through this server's search tools.
+"""
+
+mcp = FastMCP("airas", instructions=INSTRUCTIONS)

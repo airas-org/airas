@@ -1,70 +1,40 @@
 ---
 name: setup-repository
-description: Create an AIRAS experiment repository from the template and clone it — the repository that will hold all research state from here on. Use to set up the repository for a research project.
+description: Create the GitHub repository for one AIRAS research and clone it, then hand the user over to a new conversation inside the clone. Use when the user wants to start a new research, including a follow-up to an earlier one ("start a research", "研究を始めたい", "次の研究を始める"), and this conversation is not running inside that research's repository.
 ---
 
-# Set up the experiment repository
+# Set up the research repository
 
-1. `prepare_repository` — pass the visibility settled at the start of
-   the flow: **`is_private=False`** unless the user asked for private,
-   because on GitHub's free plan branch protection (step 2 below) is
-   only available on public repositories; returns `clone_url`;
-   clone it locally with git. Requires `GH_PERSONAL_ACCESS_TOKEN`
-   (`~/.airas/credentials.json`) with
-   admin rights on the repository.
+One research lives in one repository and is carried out in one
+conversation opened inside its clone. The agent log is recorded from the
+first tool call of that conversation, and this conversation is not part
+of it. So this skill only prepares the repository and hands over: do no
+research work here, and ask the user nothing about the research beyond
+what a repository name needs.
 
-   It also protects `main` in the same call. Without branch
-   protection, a red CI run can simply be pushed past, and every
-   guarantee in the record becomes advisory.
+1. **Settle the name.** Ask, in one message, for whatever the user has
+   not already given: the GitHub owner (user or organization) and the
+   repository name. Propose a name when they have none. The repository
+   is public unless the user asks for private.
+2. **Create it**: `prepare_repository` with the owner, the name and
+   `is_private`. Read `warnings` in the result and tell the user about
+   each one instead of continuing past it.
+3. **Register the keys**: `set_github_actions_secrets` copies the keys
+   in `~/.airas/credentials.json` into the repository's Actions secrets.
+   Never read or print the keys yourself. If it refuses because a key is
+   missing, tell the user which key to add and stop.
+4. **Clone it** with git, using `clone_url` from step 2: into
+   `<repository name>/` under the current folder, or next to the current
+   folder when the current folder is itself a git repository (a research
+   never lives inside another one).
+5. **Hand over and stop.** Tell the user, with the absolute path of the
+   clone:
+   - open that folder as a new conversation (open the folder in the IDE,
+     or `cd <path> && claude` in a terminal);
+   - there, type `/airas:auto-research` followed by what to research:
+     the topic, any papers to build on and, for a follow-up, the earlier
+     research's repository. That instruction belongs in the new
+     conversation because that is the one being recorded.
 
-2. **Read `warnings` and `branch_protected` in the result.** A failed
-   protection does not abort the creation, so a repository can come
-   back usable and unenforced. If `branch_protected` is false, say so
-   to the user rather than continuing as though the record were
-   protected. The repair is to run `prepare_repository` again once the
-   cause is fixed (admin rights, a public repository): it is safe on the
-   repository it already created and redoes only what is missing.
-
-3. `set_github_actions_secrets` — copies the keys in
-   `~/.airas/credentials.json` into the repository's Actions secrets. It
-   refuses when `GH_PERSONAL_ACCESS_TOKEN` or `SEYVAL_API_KEY` is missing
-   locally: without the first Publish Paper cannot push the PDF, and
-   without the second the provenance cross-check **degrades to a skip
-   rather than a failure**, so an unprovisioned repository looks like it
-   is passing. The same key names reach every dispatched run as
-   `AIRAS_SECRET_NAMES`, so the observation hook can redact their values.
-   Run it again whenever a key is added or rotated.
-
-4. **Work through a staging ref, not by pushing to `main`.** A commit
-   reaches the protected branch only once the record gate is green on
-   that exact sha, and the check cannot run on a commit nobody has
-   pushed. Start every piece of work from the current `main`
-   (`git pull --ff-only origin main`): `Publish Paper` commits the built
-   PDF onto `main` after each paper, so a branch that was not brought up
-   to date can no longer fast-forward onto it. Then push local `main`
-   to a scratch ref, wait for the gate, then fast-forward:
-
-   ```
-   git push origin main:verify    # the gate runs on this sha
-   # green
-   git push origin main:main      # the same sha, fast-forwarded
-   ```
-
-   No local branch is needed — required checks are evaluated per
-   commit, not per branch. Never squash or rebase to get a commit onto
-   `main`: both rewrite commits, and verification asks whether each
-   run's recorded commit is an ancestor of HEAD.
-
-5. Look over the clone: the `.github/` workflows, `Makefile` and empty
-   `src/` stubs are what the experiment code will be held to. The
-   contract itself — run-id naming, CLI shape, sanity/pilot/full
-   semantics, the files you may touch — is stated in
-   `write-experiment-code`, not in the repository.
-6. The repository is the home of all research state. Everything
-   produced from here on (sources, hypothesis, declarations, results)
-   goes into `.research/record.json` through the record tools and is
-   committed as it is made, so a fresh session restores from the clone
-   alone.
-
-**Output**: a pushed clone, ready to receive research state, from
-which a fresh session can continue without this conversation.
+**Output**: a repository on GitHub with its secrets set, a clone on
+disk, and the user knowing the one command to type next.

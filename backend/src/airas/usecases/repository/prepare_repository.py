@@ -10,7 +10,6 @@ from airas.usecases.repository.nodes.check_repository_from_template import (
 from airas.usecases.repository.nodes.create_repository_from_template import (
     create_repository_from_template,
 )
-from airas.usecases.repository.nodes.protect_branch import protect_branch
 from airas.usecases.repository.nodes.retrieve_branch_sha import (
     retrieve_branch_sha,
 )
@@ -28,10 +27,7 @@ async def prepare_repository(
     *,
     github_client: GithubClient,
     is_private: bool = False,
-    protected_branch: str | None = None,
 ) -> dict[str, Any]:
-    protected_branch = protected_branch or github_config.branch_name
-
     exists = await asyncio.to_thread(
         check_repository_from_template,
         github_config=github_config,
@@ -81,21 +77,7 @@ async def prepare_repository(
 
     # A CI step that fails is reported, never fatal: the repository exists.
     warnings: list[str] = []
-    branch_protected = False
-    merge_settings_updated = False
     pages_enabled = False
-    try:
-        branch_protected, merge_settings_updated = await protect_branch(
-            github_config, protected_branch, github_client=github_client
-        )
-    except Exception as e:
-        warnings.append(
-            f"'{protected_branch}' was not protected ({e}). Nothing "
-            "prevents a red or unchecked commit from landing on it, so "
-            "the record's guarantees are advisory in this repository "
-            "until it is fixed: re-run prepare_repository once the token "
-            "has admin rights."
-        )
     try:
         pages_enabled = await github_client.aenable_pages_from_actions(
             github_config.github_owner, github_config.repository_name
@@ -113,9 +95,6 @@ async def prepare_repository(
         "is_branch_ready": branch_ready,
         "html_url": f"https://github.com/{repository}",
         "clone_url": f"https://github.com/{repository}.git",
-        "branch_protected": branch_protected,
-        "merge_settings_updated": merge_settings_updated,
         "pages_enabled": pages_enabled,
-        "protected_branch": protected_branch if branch_protected else None,
         "warnings": warnings,
     }

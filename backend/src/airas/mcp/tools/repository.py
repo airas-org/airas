@@ -15,40 +15,21 @@ async def prepare_repository(
     repository_name: str,
     branch_name: str = "main",
     is_private: bool = False,
-    protected_branch: str | None = None,
 ) -> dict[str, Any]:
-    """Create a GitHub repository for running experiments, ready to enforce.
+    """Create a GitHub repository for running experiments.
 
     Creates the repository from the AIRAS experiment template and the
     working branch, and returns `html_url` and `clone_url` so the next step,
     cloning it locally, needs nothing reconstructed by hand. Run it once
     before writing experiment code, then `set_github_actions_secrets`.
 
-    It also protects `protected_branch` (the working branch unless another
-    is named) and points GitHub Pages at the artifact the `Publish HTML`
-    workflow deploys. Both are setup whose absence is invisible: without
-    branch protection a red CI run can simply be pushed past, so they happen
-    here rather than being left to a later call.
+    It also points GitHub Pages at the artifact the `Publish HTML` workflow
+    deploys. A failure there does not abort the creation; it is reported in
+    `warnings` and `pages_enabled`. The call is safe to repeat on a
+    repository it created, and re-running it is how a failed setup gets
+    repaired.
 
-    Branch protection is what makes the record's guarantees enforceable
-    instead of advisory: the record and paper gates become required status
-    checks, admins included, with force pushes and deletions refused because
-    the record's evidence is its git history. Squash and rebase merging are
-    disabled repository-wide, since verification asks whether each run's
-    recorded commit is an ancestor of HEAD and a rewrite breaks that. So
-    work on a branch and, once the gate is green on a commit, fast-forward
-    that same sha onto the protected branch. On GitHub's free plan branch
-    protection is only available on public repositories, which is why
-    `is_private` defaults to false.
-
-    A step that fails does not abort the creation; it is reported in
-    `warnings` and in its own flag. **A repository whose `branch_protected`
-    is false is not enforcing anything**; say so rather than proceeding as
-    though it were. The call is safe to repeat on a repository it created,
-    and re-running it is how a failed CI setup gets repaired, e.g. once the
-    token has admin rights.
-
-    Requires GH_PERSONAL_ACCESS_TOKEN with admin rights on the repository.
+    Requires GH_PERSONAL_ACCESS_TOKEN.
     """
     return await prepare_repository_usecase.prepare_repository(
         GitHubConfig(
@@ -58,7 +39,6 @@ async def prepare_repository(
         ),
         github_client=_github_client(),
         is_private=is_private,
-        protected_branch=protected_branch,
     )
 
 

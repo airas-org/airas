@@ -28,7 +28,6 @@ async def test_prepare_repository_forwards_every_argument(
         "r",
         branch_name="research",
         is_private=True,
-        protected_branch="main",
     )
 
     assert result == {"ok": True}
@@ -36,7 +35,7 @@ async def test_prepare_repository_forwards_every_argument(
         github_owner="o", repository_name="r", branch_name="research"
     )
     assert seen["github_client"] == "client"
-    assert (seen["is_private"], seen["protected_branch"]) == (True, "main")
+    assert seen["is_private"] is True
 
 
 async def test_set_github_actions_secrets_wraps_the_flag(
