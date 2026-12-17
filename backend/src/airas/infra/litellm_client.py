@@ -154,6 +154,7 @@ class LiteLLMClient:
         llm_name: str,
         params: dict[str, Any] | None = None,
         web_search: bool = False,
+        system_message: str | None = None,
     ) -> str:
         litellm_kwargs = params.copy() if params else {}
         # provider_type is a frontend-only discriminator (which params fields to render for
@@ -163,6 +164,8 @@ class LiteLLMClient:
         # setdefault so an explicit per-call timeout in `params` still wins.
         litellm_kwargs.setdefault("timeout", resolve_llm_timeout())
         messages = [{"role": "user", "content": message}]
+        if system_message is not None:
+            messages.insert(0, {"role": "system", "content": system_message})
 
         if web_search:
             litellm_kwargs["tools"] = [{"type": "web_search"}]

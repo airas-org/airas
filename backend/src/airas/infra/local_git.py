@@ -21,6 +21,51 @@ def _text(repo_root: Path, *args: str) -> str | None:
     return result.stdout.decode("utf-8", errors="replace").strip()
 
 
+def _checked(repo_root: Path, *args: str) -> bytes:
+    """失敗したら例外を出す。検証器は、読めなかったことを「無い」として先へ進んではいけない。"""
+    return subprocess.run(
+        ["git", "-C", str(repo_root), *args], check=True, capture_output=True
+    ).stdout
+
+
+def tree_hash(repo_root: Path, commit: str) -> str:
+    return _checked(repo_root, "rev-parse", f"{commit}^{{tree}}").decode().strip()
+
+
+def last_commit_touching(repo_root: Path, commit: str, repo_path: str) -> str:
+    """commit から遡って、repo_path を最後に変えた commit。"""
+    return (
+        _checked(repo_root, "log", "-1", "--format=%H", commit, "--", repo_path)
+        .decode()
+        .strip()
+    )
+
+
+def fetch_branch(repo_root: Path, branch: str) -> None:
+    """origin のブランチを origin/<branch> に取り込む。"""
+    _checked(
+        repo_root,
+        "fetch",
+        "--quiet",
+        "origin",
+        f"+refs/heads/{branch}:refs/remotes/origin/{branch}",
+    )
+
+
+def commit_subjects(repo_root: Path, reference: str) -> list[str]:
+    """reference までの commit の件名。古い順。"""
+    return (
+        _checked(repo_root, "log", "--reverse", "--format=%s", reference)
+        .decode()
+        .splitlines()
+    )
+
+
+def archive(repo_root: Path, reference: str) -> bytes:
+    """reference のファイル一式（tar）。"""
+    return _checked(repo_root, "archive", reference)
+
+
 def commit_is_ancestor(repo_root: Path, commit_hash: str) -> bool:
     # Ancestry, not mere existence: a commit on an unrelated local branch
     # "exists" but is not code this branch carries.

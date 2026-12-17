@@ -856,6 +856,53 @@ class GithubClient(BaseHTTPClient):
                 return None
 
     @GITHUB_RETRY
+    def list_workflow_runs_for_workflow(
+        self,
+        github_owner: str,
+        repository_name: str,
+        workflow_file_name: str,
+        branch_name: str | None = None,
+        status: str | None = None,
+        per_page: int = 100,
+    ) -> dict:
+        # https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+        path = f"/repos/{github_owner}/{repository_name}/actions/workflows/{workflow_file_name}/runs"
+        params: dict = {"per_page": per_page}
+        if branch_name:
+            params["branch"] = branch_name
+        if status:
+            params["status"] = status
+        response = self.get(path=path, params=params)
+        self._raise_for_status(response, path)
+        return self._parser.parse(response, as_="json")
+
+    @GITHUB_RETRY
+    def list_workflow_run_artifacts(
+        self, github_owner: str, repository_name: str, workflow_run_id: int
+    ) -> dict:
+        # https://docs.github.com/rest/actions/artifacts#list-workflow-run-artifacts
+        path = f"/repos/{github_owner}/{repository_name}/actions/runs/{workflow_run_id}/artifacts"
+        response = self.get(path=path)
+        self._raise_for_status(response, path)
+        return self._parser.parse(response, as_="json")
+
+    @GITHUB_RETRY
+    def list_repository_activity(
+        self, github_owner: str, repository_name: str, ref: str
+    ) -> list[dict]:
+        """その ref の activity（push、強制 push など）を、最後のページまで。"""
+        # https://docs.github.com/rest/repos/repos#list-repository-activities
+        path = f"/repos/{github_owner}/{repository_name}/activity"
+        activities: list[dict] = []
+        response = self.get(path=path, params={"ref": ref, "per_page": 100})
+        while True:
+            self._raise_for_status(response, path)
+            activities += self._parser.parse(response, as_="json")
+            if "next" not in response.links:
+                return activities
+            response = self.get(path=path, full_url=response.links["next"]["url"])
+
+    @GITHUB_RETRY
     def download_artifact_archive(
         self,
         github_owner: str,

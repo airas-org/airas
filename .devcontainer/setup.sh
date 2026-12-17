@@ -11,15 +11,15 @@ UV_VENV_DIR="$HOME/.venvs/airas"
 # --- Backend (Python + uv) ---
 cd "$BACKEND"
 
-# Ensure Python 3.11 is available via uv (idempotent)
-uv python install 3.11
-uv python pin 3.11
+# Ensure Python 3.12 is available via uv (idempotent)
+uv python install 3.12
+uv python pin 3.12
 
 # Create venv if missing or broken
 mkdir -p "$(dirname "$UV_VENV_DIR")"
 if [ ! -x "$UV_VENV_DIR/bin/python" ]; then
     rm -rf "$UV_VENV_DIR"
-    uv venv --python 3.11 "$UV_VENV_DIR"
+    uv venv --python 3.12 "$UV_VENV_DIR"
 fi
 
 # Ensure uv uses the dedicated venv for this project
