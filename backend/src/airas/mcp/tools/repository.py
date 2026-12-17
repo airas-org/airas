@@ -13,13 +13,12 @@ from airas.usecases.repository import (
 async def prepare_repository(
     github_owner: str,
     repository_name: str,
-    branch_name: str = "main",
     is_private: bool = False,
 ) -> dict[str, Any]:
     """Create a GitHub repository for running experiments.
 
-    Creates the repository from the AIRAS experiment template and the
-    working branch, and returns `html_url` and `clone_url` so the next step,
+    Creates the repository from the AIRAS experiment template (the research
+    happens on its `main`), and returns `html_url` and `clone_url` so the next step,
     cloning it locally, needs nothing reconstructed by hand. Run it once
     before writing experiment code, then `set_github_actions_secrets`.
 
@@ -35,7 +34,7 @@ async def prepare_repository(
         GitHubConfig(
             github_owner=github_owner,
             repository_name=repository_name,
-            branch_name=branch_name,
+            branch_name="main",
         ),
         github_client=_github_client(),
         is_private=is_private,

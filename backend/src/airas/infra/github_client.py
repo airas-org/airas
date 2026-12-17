@@ -408,6 +408,35 @@ class GithubClient(BaseHTTPClient):
                 return None
 
     @GITHUB_RETRY
+    def list_branches(self, github_owner: str, repository_name: str) -> list[str]:
+        # https://docs.github.com/en/rest/branches/branches#list-branches
+        # ponytail: 100 件まで。テンプレートのブランチが増えたら、ページをめくる
+        path = f"/repos/{github_owner}/{repository_name}/branches"
+        response = self.get(path=path, params={"per_page": 100})
+        match response.status_code:
+            case 200:
+                return [
+                    branch["name"]
+                    for branch in self._parser.parse(response, as_="json")
+                ]
+            case _:
+                self._raise_for_status(response, path)
+                return []
+
+    @GITHUB_RETRY
+    def delete_branch(
+        self, github_owner: str, repository_name: str, branch_name: str
+    ) -> None:
+        # https://docs.github.com/en/rest/git/refs#delete-a-reference
+        path = f"/repos/{github_owner}/{repository_name}/git/refs/heads/{branch_name}"
+        response = self.request("DELETE", path=path)
+        match response.status_code:
+            case 204:
+                return
+            case _:
+                self._raise_for_status(response, path)
+
+    @GITHUB_RETRY
     def create_branch(
         self,
         github_owner: str,

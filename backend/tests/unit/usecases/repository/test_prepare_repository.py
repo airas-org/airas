@@ -22,6 +22,9 @@ class _FakeClient:
         self._recorder = recorder
         self._pages_error = pages_error
 
+    def get_branch(self, owner: str, repo: str, branch: str) -> dict | None:
+        return None
+
     async def aenable_pages_from_actions(self, owner: str, repo: str) -> bool:
         if self._pages_error:
             raise RuntimeError(self._pages_error)
@@ -31,7 +34,8 @@ class _FakeClient:
 
 @pytest.fixture
 def recorder(monkeypatch: pytest.MonkeyPatch) -> _Recorder:
-    """The repository and branch already exist; only the CI setup runs."""
+    """The repository already exists and its main already holds the template branch;
+    only the CI setup runs."""
     rec = _Recorder()
 
     def _exists(**_kwargs: Any) -> bool:
@@ -55,7 +59,6 @@ async def test_setup_returns_the_location(recorder: _Recorder) -> None:
 
     assert result["clone_url"] == "https://github.com/o/r.git"
     assert result["html_url"] == "https://github.com/o/r"
-    assert result["is_branch_ready"] is True
     assert result["pages_enabled"] is True
     assert result["warnings"] == []
     assert recorder.pages == [("o", "r")]
@@ -79,3 +82,55 @@ async def test_pages_that_cannot_be_enabled_are_reported_not_fatal(
     assert result["is_repository_ready"] is True
     assert result["pages_enabled"] is False
     assert any("make this repository public" in w for w in result["warnings"])
+
+
+class _Repository:
+    """A repository just generated with every template branch: main holds the
+    template's main, develop the content the research starts from."""
+
+    def __init__(self) -> None:
+        self.branches = {
+            "main": ("c-main", "t-main"),
+            "develop": ("c-develop", "t-develop"),
+            "feat/x": ("c-x", "t-x"),
+        }
+        self.commits: list[tuple[str, list[str]]] = []
+        self.updates: list[tuple[str, str]] = []
+        self.deleted: list[str] = []
+
+    def get_branch(self, owner: str, repo: str, branch: str) -> dict | None:
+        if branch not in self.branches:
+            return None
+        sha, tree = self.branches[branch]
+        return {"commit": {"sha": sha, "commit": {"tree": {"sha": tree}}}}
+
+    def create_commit(
+        self, owner: str, repo: str, message: str, tree: str, parents: list[str]
+    ) -> str:
+        self.commits.append((tree, parents))
+        return "c-new"
+
+    def update_ref(self, owner: str, repo: str, ref: str, sha: str) -> bool:
+        self.updates.append((ref, sha))
+        self.branches["main"] = (sha, self.commits[-1][0])
+        return True
+
+    def list_branches(self, owner: str, repo: str) -> list[str]:
+        return list(self.branches)
+
+    def delete_branch(self, owner: str, repo: str, branch: str) -> None:
+        self.deleted.append(branch)
+        del self.branches[branch]
+
+
+def test_main_gets_the_template_branch_by_a_commit_not_a_force_push() -> None:
+    repository = _Repository()
+    usecase._put_template_branch_on_main(CONFIG, repository)
+
+    assert repository.commits == [("t-develop", ["c-main"])]
+    assert repository.updates == [("heads/main", "c-new")]
+    # develop は最後に消す: 途中で止まっても、呼び直せば続きから直る
+    assert repository.deleted == ["feat/x", "develop"]
+
+    usecase._put_template_branch_on_main(CONFIG, repository)
+    assert len(repository.commits) == 1

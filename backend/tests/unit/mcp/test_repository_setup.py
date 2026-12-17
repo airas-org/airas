@@ -26,13 +26,12 @@ async def test_prepare_repository_forwards_every_argument(
     result = await repository_tools.prepare_repository(
         "o",
         "r",
-        branch_name="research",
         is_private=True,
     )
 
     assert result == {"ok": True}
     assert seen["config"] == GitHubConfig(
-        github_owner="o", repository_name="r", branch_name="research"
+        github_owner="o", repository_name="r", branch_name="main"
     )
     assert seen["github_client"] == "client"
     assert seen["is_private"] is True
