@@ -1419,6 +1419,24 @@ class GithubClient(BaseHTTPClient):
                 self._raise_for_status(response, path)
                 return None
 
+    @GITHUB_RETRY
+    async def aget_job_logs(
+        self,
+        github_owner: str,
+        repository_name: str,
+        job_id: int,
+    ) -> str:
+        # https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run
+        path = f"/repos/{github_owner}/{repository_name}/actions/jobs/{job_id}/logs"
+
+        response = await self.aget(path=path, timeout=60.0)
+        match response.status_code:
+            case 200:
+                return response.text
+            case _:
+                self._raise_for_status(response, path)
+                return ""
+
     async def alist_workflow_runs_for_workflow(
         self,
         github_owner: str,

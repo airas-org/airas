@@ -1,0 +1,32 @@
+---
+name: declare-research
+description: Write the target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) of an AIRAS research in Lean, from the agreed main claim. Use after the hypothesis is agreed, and when a sanity run's verification shows a claim or a declaration must change (never after the full run).
+---
+
+# Declare the research
+
+The verification judges the root `T0` of the target claims against the
+record of the experiment run. Write the claims first, top down; the
+experiment code then implements what they name.
+
+1. **Copy the dictionary** into `verification/lean/` (it is not
+   committed; the verification copies its own):
+   `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -m airas.verifiers lean`.
+   `MlReliabilityConditions.lean` defines the operations an ML research
+   performs, each as a conjunction of reliability conditions.
+2. **Write `TargetClaims.lean`** (`import Declarations`). `T0` is the
+   main claim. Split it into `T`s until every branch ends in `C`s. A `C`
+   applies a dictionary definition to this research's arguments; a `T`
+   is the conjunction of the `C`s and `T`s under it. Every `C` and `T`
+   takes only the record.
+3. **Write `Declarations.lean`**: the values the research declares
+   (`opaque` until decided), the specifications (in
+   `namespace Specifications`), the library parts the code uses
+   (`axiom Library.<name>`), and `declaredCommit`, which
+   `write-experiment-code` fills in.
+4. Follow `AGENTS.md` (宣言の書き方).
+5. **Show the user the Lean of `T0` and of every `C`, and wait for their
+   agreement**, then commit both files.
+
+**Output**: `TargetClaims.lean` and `Declarations.lean`, agreed and
+committed.

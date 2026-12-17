@@ -36,8 +36,8 @@ Run the steps in order.
 | 2 | `generate-hypothesis` | the main claim to test, stated to the user |
 | 3 | `declare-research` | `verification/lean/TargetClaims.lean` and `verification/lean/Declarations.lean`, committed |
 | 4 | `write-experiment-code` | `src/`, `verification/execution.json` and the pinned environment in one commit; that commit's sha in the declaration's `declaredCommit`; the declaration committed again |
-| 5 | `run-experiments` | sanity runs until they pass, **one** full run, its verification, and the verification's output (`verification/judgement.json` and the files that come with it) committed as it came |
-| 6 | `write-paper` | `paper/main.tex` and `verification/lean/PaperClaims.lean`, the paper built and verified, the verification's output (`verification/paper_judgement.json`) committed as it came, and the PDF handed to the user |
+| 5 | `run-experiments` | sanity runs until their verification passes, the user's go-ahead, **one** full run, and its verification's output (`verification/judgement.json` and the files that come with it) committed as it came; the verification starts by itself after each successful run |
+| 6 | `write-paper` | `paper/main.tex` and `verification/lean/PaperClaims.lean`, the paper built (its verification starts by itself), the verification's output (`verification/paper_judgement.json`) committed as it came, and the PDF handed to the user |
 
 To resume, find the first step whose files are missing. Steps 1 and 2
 leave no file: when the target claims do not exist yet, start from

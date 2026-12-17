@@ -15,13 +15,13 @@
   </a>
 </p>
 
-AIRAS is open-source software for automated research. It gives a coding agent (Claude Code, Cursor, or any MCP client) everything it needs to take a research topic through literature survey, hypothesis, experiments, and a finished paper, and it makes the paper's claims **verifiable**: the paper is preregistered in git before any experiment runs, every reported number is realized from run outputs, and CI re-checks all of it before the PDF of record is produced.
+AIRAS is open-source software for automated research. It gives a coding agent (Claude Code, Cursor, or any MCP client) what it needs to take a research topic through literature, hypothesis, experiment, and paper, and it verifies the research mechanically: the claims are written in Lean before the one full run, the run is observed and judged in the research repository's workflows, and the paper may state only what was judged, with every value embedded from the judgement.
 
 AIRAS ships as one PyPI package (`airas`) that provides:
 
-- an **MCP server** with the research tools the flow needs (paper search, hypothesis and experimental design, experiment results, figure rendering, LaTeX, Overleaf, and the record/verification tools),
+- an **MCP server** with the tools the flow needs (paper search, the research repository, its workflow runs and their outputs),
 - a **Claude Code plugin** that bundles the server with the `auto-research` workflow skills,
-- a small **CLI** (`airas verify-record`, `airas verify-paper`) that the experiment repository's CI uses as the verification gate.
+- the **verification mechanism** (`python -m airas.verifiers`), which the research repository's workflows run: it executes and observes the experiment, assembles the record, and judges the claims in Lean.
 
 Currently, it focuses on the automation of machine learning research.
 
@@ -31,14 +31,16 @@ No clone, no Docker. Only [uv](https://docs.astral.sh/uv/) is required; `uvx` fe
 
 ### 1. Install
 
-AIRAS is meant to be driven from **Claude Code** through its plugin. The plugin installs the MCP server together with the `auto-research` workflow skills and the hooks that record the agent's state:
+AIRAS is meant to be driven from **Claude Code** through its plugin, which installs the MCP server together with the `auto-research` workflow skills:
 
 ```
 /plugin marketplace add airas-org/airas
 /plugin install airas@airas
 ```
 
-The MCP server can also be used on its own, without the skills and hooks. In Claude Code:
+To try the development version, add `airas-org/airas#develop` as the marketplace instead.
+
+The MCP server can also be used on its own, without the skills. In Claude Code:
 
 ```bash
 claude mcp add airas -- uvx airas
@@ -68,7 +70,7 @@ mkdir -p ~/.airas
 cat > ~/.airas/credentials.json <<'EOF'
 {
   "GH_PERSONAL_ACCESS_TOKEN": "ghp_...",
-  "SEYVAL_API_KEY": "..."
+  "RIKYU_API_KEY": "..."
 }
 EOF
 chmod 600 ~/.airas/credentials.json
@@ -76,88 +78,78 @@ chmod 600 ~/.airas/credentials.json
 
 | Key | Purpose |
 | --- | --- |
-| `GH_PERSONAL_ACCESS_TOKEN` | Required. Creates and drives the experiment repository (`repo` + `workflow` scopes, admin on the repository). |
-| `SEYVAL_API_KEY` (+ optional `SEYVAL_COMPUTE_ID`, `SEYVAL_WORKSPACE_ID`) | Needed for `backend="seyval"`: running experiments on the Seyval compute platform and cross-checking their provenance. See [Execution platforms](#execution-platforms-and-llms). |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `OPENROUTER_API_KEY` / `AWS_BEARER_TOKEN_BEDROCK` / `VERCEL_AI_GATEWAY_API_KEY` | Not needed for the flow: the agent driving AIRAS authors every artifact itself, guided by the skills, and `get_prompts` provides the authoring guidance for a step when you write it yourself. A key is only used when you call the backend-LLM tools (`analyze_experiment`, `verify_paper_values` with a `model`) directly. |
+| `GH_PERSONAL_ACCESS_TOKEN` | Required. Creates the research repository and starts and reads its workflow runs (`repo` + `workflow` scopes, admin on the repository). It stays on your machine: the repository's workflows use their own token. |
+| `RIKYU_API_KEY` or `VERCEL_AI_GATEWAY_API_KEY` | The key of the LLM that judges in the verification: `rikyu/kimi-k3.1-pro` by default, or the model set in the repository variable `LLM_JUDGE_MODEL`. |
+| Keys of the LLMs the experiment calls, and `RIKYU_HOST`, `RIKYU_USER`, `RIKYU_SSH_KEY`, `RIKYU_KNOWN_HOSTS` when the experiment runs on RIKYU | Read by the repository's workflows. |
 
-### 3. Start a research project
+`set_github_actions_secrets` copies every key in the file except `GH_PERSONAL_ACCESS_TOKEN` into the research repository's Actions secrets.
 
-In Claude Code, invoke the orchestrator skill and give it a topic:
+### 3. Start a research
+
+In Claude Code, run:
 
 ```
-/airas:auto-research
+/airas:setup-repository
 ```
 
-It walks through the flow below, asking you to settle the operational choices (repository visibility, execution platform, compute target) once up front. Other MCP clients call the tools directly; each tool's description says what comes before and after it, and the [MCP documentation](docs/development/MCP.mdx) walks the flow.
+It creates the research repository, clones it, and tells you to open the clone as a new conversation. The agent log is recorded from the first tool call of that conversation. There, give the topic:
+
+```
+/airas:auto-research <what to research>
+```
 
 ## The auto-research flow
 
-`auto-research` owns only the ordering and the rules that span steps. Each step is its own skill with a stated contract, so you can also invoke a single step on an existing repository.
+`auto-research` owns only the order of the steps. Each step is its own skill, so you can also ask for a single step in plain words.
 
-| Step | Skill | What it leaves in the repository |
+| Step | Skill | What it leaves |
 | --- | --- | --- |
-| 1 | `setup-repository` | An experiment repository created from [airas-template](https://github.com/airas-org/airas-template), cloned, with Actions secrets provisioned and `main` protected. All research state lives here from now on. |
-| 2 | `search-papers` | Papers found across sources, including [airas-papers-db](https://github.com/airas-org/airas-papers-db), and their full text downloaded for the next step to read. |
-| 3 | `hypothesize-and-design` | A falsifiable hypothesis and an experimental design that fixes run ids, metrics, models, datasets, and the compute environment. |
-| 4 | `preregister-paper` | The full paper, written **before any experiment**, as numbered claims with criteria and predicted intervals. Its commit is the freeze point; `.research/record.json` is created here. |
-| 5 | `write-experiment-code` | Experiment code against a fixed execution contract (Hydra entrypoint, `sanity` / `pilot` / `full` modes), environment fixed by lockfile and Dockerfile. Metrics are produced by [airas-eval](https://github.com/airas-org/airas-eval), not by the code itself. |
-| 6 | `run-experiments` | Runs executed on the chosen backend (GitHub Actions or Seyval), outputs brought back under `.research/results/` with provenance. See [Execution platforms](#execution-platforms-and-llms). |
-| 7 | `analyze-results` | The analysis and verifiable figures (Vega-Lite charts, text-defined diagrams). |
-| 8 | `publish-paper` | Every stated number realized from the record, compile and verification green locally, then pushed. CI re-runs the verification and commits `paper.pdf` to the protected branch: the paper of record. |
+| 0 | `setup-repository` | A research repository created from [airas-template](https://github.com/airas-org/airas-template), its secrets set, and a clone to open as the research conversation. |
+| 1 | `search-papers` | The papers the research uses, found through the AIRAS search tools and listed under `literature` in `verification/execution.json`. |
+| 2 | `generate-hypothesis` | One main claim and the experiment that decides it, agreed with you. |
+| 3 | `declare-research` | The target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) in Lean, agreed with you. |
+| 4 | `write-experiment-code` | The experiment code (`src/`), its run settings (`verification/execution.json`), and the declarations naming that commit. |
+| 5 | `run-experiments` | Sanity runs until their verification passes, your go-ahead, **one** full run, and its verification's output committed as it came. |
+| 6 | `write-paper` | The paper (`paper/main.tex`) and its claims (`verification/lean/PaperClaims.lean`), built and verified, and the PDF. |
 
 ### What the flow guarantees
 
-- **Declare before you run.** Nothing is dispatched before the preregistration commit exists, and every run descends from it. Fixes are committed on top, never rebased away.
-- **The record only grows.** `.research/record.json` is an append-only tree of hypotheses, claims, designs, runs, and results. A reworded claim, a changed run condition, or a dropped result all fail the same check. A claim that misses its criterion is reported as a negative result, not rewritten.
-- **No experimental number is ever typed.** Numbers reach the paper only through `\airasval{...}` references to a run's measured metric or declared parameter, rendered from the record. Anything else is marked `\unverified{...}`.
-- **The gate is enforced, not advisory.** Branch protection makes the verification workflow a required check, so a red run cannot be pushed past.
-- **The repository is the state.** Everything a later step needs is committed, so a fresh session can resume from the clone alone.
+- **Claims before the run.** The target claims are written in Lean on top of a dictionary of reliability conditions for ML research, and the declarations name the commit of the experiment code. After the full run is dispatched, neither changes.
+- **One full run.** The verification counts the full runs and checks the count against the declarations; a full run that fails is reported, not repeated.
+- **The verification runs in the repository's workflows.** It starts by itself after each successful experiment run and paper build, reads the run's artifact, and judges every claim as true, false, or unverifiable. A false or unverifiable claim is reported as it is.
+- **The agent log is recorded.** A hook in the research repository pushes every tool call of the research conversation to its `agent-log` branch, and the verification checks it (for example, that the agent never saw the evaluation data, and that the papers came from the search tools or from you).
+- **The paper states only what was judged.** Every sentence points to a node of the judged claims, a false node is stated in the negative, and every value is embedded from the declarations or the judgement, never typed.
+- **Artifacts are kept.** Every run's artifacts are copied to the repository's `artifacts` branch.
 
-### Execution platforms and LLMs
+### Execution platforms
 
-Experiments run through the same three MCP tools on either backend: `dispatch_experiment` starts the run, `get_experiment_run_status` follows it, and `import_run_outputs` copies its outputs from where the backend keeps them (Seyval's storage, or the workflow's artifact on **GitHub Actions**) into `.research/results/` with a provenance manifest. The record gate cross-checks the committed bytes against that same store, and once the store has dropped the run, against the sha256 hashes the import recorded. **Seyval** (bring-your-own Slurm compute) and **GitHub Actions** are supported; a backend for machines you run yourself (RunPod, a lab cluster) is not yet, since it needs a store the agent cannot rewrite.
-
-The flow needs no LLM key: the agent authors the hypothesis, design, analysis and paper itself, guided by the skills. Backend-LLM tools (`analyze_experiment`, and `verify_paper_values` with a `model`) and `get_prompts`, which hands a client the prompts they use, exist for use outside the flow; the former need a provider key (`get_available_llms` lists the models your keys allow). Supported providers: OpenAI, Anthropic, Google Gemini, OpenRouter, Amazon Bedrock, and Vercel AI Gateway.
+The research repository's workflows choose where they run from repository variables. The experiment runs on a GitHub Actions runner (`EXPERIMENT_MACHINE=runner`, the default; the runner label in `EXPERIMENT_RUNNER`, a GitHub-hosted runner by default) or on RIKYU through Slurm over SSH (`EXPERIMENT_MACHINE=rikyu`, the runner in `RIKYU_RUNNER`). The verification and the paper build run on `RUNNER` (a GitHub-hosted runner by default). `examples/execution/` in the template shows the run settings, including an inference server for an experiment that calls a local LLM.
 
 ## Companion repositories
 
-AIRAS relies on three sibling repositories under the `airas-org` organization. Each keeps one piece of the workflow outside the agent's reach.
-
 | Repository | Role |
 | --- | --- |
-| [airas-template](https://github.com/airas-org/airas-template) | The template every experiment repository is created from. It ships the CI workflows, the execution contract, and the verification gate. |
+| [airas-template](https://github.com/airas-org/airas-template) | The template every research repository is created from. It ships the workflows that run the experiment, the verification, and the paper build, and the hook that records the agent log. |
 | [airas-papers-db](https://github.com/airas-org/airas-papers-db) | A curated database of papers from top conferences that the agent can search through `search_papers`, alongside OpenAlex, Semantic Scholar, and arXiv. |
-| [airas-eval](https://github.com/airas-org/airas-eval) | The evaluation logic, in one place. Metrics are computed by airas-eval from the run's evaluation inputs, not by the experiment code, so the agent cannot tamper with its own scores. |
 
 ## MCP tools
-
-The `auto-research` flow uses the following tools; the skills above are thin contracts over them. The server exposes more, but these are the ones a research project goes through.
 
 | Step | Tools |
 | --- | --- |
 | `setup-repository` | `prepare_repository`, `set_github_actions_secrets` |
-| `search-papers` | `search_papers`, `dispatch_literature_fetch` |
-| `hypothesize-and-design` | `get_prompts`, `retrieve_models`, `retrieve_datasets`, `search_huggingface_hub` |
-| `preregister-paper` | `preregister_record`, `get_prompts`, `append_to_record`, `update_record`, `verify_latex` |
-| `write-experiment-code` | `get_prompts`, `get_library_docs` |
-| `run-experiments` | `dispatch_experiment`, `get_experiment_run_status`, `import_run_outputs`, `fetch_experiment_results` |
-| `analyze-results` | `fetch_experiment_results`, `analyze_experiment` / `get_prompts`, `render_chart`, `render_diagram`, `append_to_record`, `update_record` |
-| `publish-paper` | `verify_record`, `verify_paper_values`, `verify_latex`, `open_in_overleaf`, `get_workflow_runs` |
+| `search-papers` | `search_papers` |
+| `run-experiments` | `dispatch_experiment`, `get_workflow_runs`, `get_experiment_run_status`, `download_workflow_artifacts`, `cancel_experiment` |
+| `write-paper` | `dispatch_paper_build`, `get_workflow_runs`, `get_experiment_run_status`, `download_workflow_artifacts` |
 
-See the [MCP documentation](docs/development/MCP.mdx) for descriptions, credentials per tool, and configuration options.
+The server also offers `retrieve_models`, `retrieve_datasets`, `search_huggingface_hub`, `get_library_docs`, `render_diagram`, and `get_available_llms`.
 
 ## CLI
 
 ```bash
-uvx airas                 # MCP server on stdio (default)
-uvx airas verify-record   # check .research/record.json against run outputs, git history, and the platform
-uvx airas verify-paper    # check paper values and citations against the record and run outputs — no PDF build
-uvx airas verify-record --implementation-verifier-model <name>   # review implementation against declared designs
-uvx airas verify-paper --citation-verifier-model <name>   # judge unjudged passage citations
-uvx airas publish-paper   # build the paper's PDF for publishing (values already verified by the gate)
+uvx airas    # MCP server on stdio (default)
 ```
 
-`verify-record` checks declarations and execution evidence; `verify-paper` independently checks the paper against them. They are the two required checks the experiment repository's CI runs on the protected branch; `publish-paper` builds the PDF in the separate, non-required publish workflow.
+The research repository's workflows run the verification mechanism as `python -m airas.verifiers <run|verify|paper_build|paper_verify>`, with the airas version pinned in `verification/airas_version.txt`.
 
 ## Development
 

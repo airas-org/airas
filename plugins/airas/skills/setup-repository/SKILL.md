@@ -21,13 +21,25 @@ what a repository name needs.
    each one instead of continuing past it.
 3. **Register the keys**: `set_github_actions_secrets` copies the keys
    in `~/.airas/credentials.json` into the repository's Actions secrets.
-   Never read or print the keys yourself. If it refuses because a key is
-   missing, tell the user which key to add and stop.
+   Never read or print the keys yourself. If it reports that nothing was
+   set, tell the user and stop. The workflows run on GitHub-hosted
+   runners and judge with `rikyu/kimi-k3.1-pro` (which needs
+   `RIKYU_API_KEY`) unless the user sets the repository variables
+   `RUNNER`, `EXPERIMENT_MACHINE` or `LLM_JUDGE_MODEL`; say so in one
+   line.
 4. **Clone it** with git, using `clone_url` from step 2: into
    `<repository name>/` under the current folder, or next to the current
    folder when the current folder is itself a git repository (a research
    never lives inside another one).
-5. **Hand over and stop.** Tell the user, with the absolute path of the
+5. **Warm up the hook.** In the clone, run once:
+   `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -c "import airas.verifiers.agent_log.agent_log_hook"`
+   (the same interpreter and requirements as the hook command in the
+   clone's `.claude/settings.json`; if they differ, use those). The hook
+   prepares this environment before every tool call of the research
+   conversation, and a call whose hook runs out of time leaves no record,
+   which the agent-log check counts against the research. Do not run the
+   hook itself: it would push to the research's `agent-log` branch.
+6. **Hand over and stop.** Tell the user, with the absolute path of the
    clone:
    - open that folder as a new conversation (open the folder in the IDE,
      or `cd <path> && claude` in a terminal);

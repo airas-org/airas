@@ -63,14 +63,22 @@ async def get_experiment_run_status(
     github_owner: str,
     repository_name: str,
     workflow_run_id: int,
+    log_tail_lines: int = 200,
 ) -> dict[str, Any]:
     """Check one workflow run (non-blocking): its name, status and conclusion.
 
     `workflow_run_id` comes from a dispatch tool or `get_workflow_runs`.
-    Requires GH_PERSONAL_ACCESS_TOKEN.
+    When the run failed, `failed_jobs` gives the last `log_tail_lines`
+    lines of each failed job's log, to find what to fix. The logs of the
+    full run and of its verification are not returned: a failed full run
+    is reported to the user, not fixed. Requires GH_PERSONAL_ACCESS_TOKEN.
     """
     return await get_experiment_run_status_usecase(
-        _github_client(), github_owner, repository_name, workflow_run_id
+        _github_client(),
+        github_owner,
+        repository_name,
+        workflow_run_id,
+        log_tail_lines,
     )
 
 
