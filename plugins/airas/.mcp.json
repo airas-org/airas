@@ -2,7 +2,13 @@
   "mcpServers": {
     "airas": {
       "command": "uvx",
-      "args": ["airas==0.4.1"]
+      "args": [
+        "--python",
+        "3.12",
+        "--from",
+        "airas @ git+https://github.com/airas-org/airas@27e3ceb9ebc4a8498f889bfc2d7b9f1d857732a6#subdirectory=backend",
+        "airas"
+      ]
     }
   }
 }

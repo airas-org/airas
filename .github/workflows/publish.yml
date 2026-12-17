@@ -33,7 +33,7 @@ jobs:
             echo "::error::plugins/airas/.claude-plugin/plugin.json version ${PLUGIN_VERSION} does not match tag v${VERSION}"
             exit 1
           fi
-          for f in plugins/airas/.mcp.json plugins/airas/hooks/hooks.json; do
+          for f in plugins/airas/.mcp.json; do
             if grep -q 'airas==' "$f" && ! grep -Eq "airas==${VERSION}([\"[:space:]]|$)" "$f"; then
               echo "::error::${f} pins a different airas version than tag v${VERSION}"
               exit 1
