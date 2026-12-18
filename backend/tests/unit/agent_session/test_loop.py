@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from airas.agent_session import loop as loop_module
+from airas.research.agent_session import loop as loop_module
 
 
 def _fake_run(claude_exit: int, gh: subprocess.CompletedProcess):

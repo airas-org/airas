@@ -19,7 +19,7 @@ def test_tensors_and_models_are_read_like_inside_the_process(tmp_path):
         [
             sys.executable,
             "-m",
-            "airas.verifiers.experiment_workflow.os_trace",
+            "airas.verification.observation_and_record.observers.os_trace",
             "--output",
             str(output),
             "--process-id-file",

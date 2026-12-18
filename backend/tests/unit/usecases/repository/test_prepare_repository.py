@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from airas.core.types.github import GitHubConfig
-from airas.usecases.repository import prepare_repository as usecase
+from airas.research.usecases.repository import prepare_repository as usecase
 
 CONFIG = GitHubConfig(github_owner="o", repository_name="r", branch_name="main")
 

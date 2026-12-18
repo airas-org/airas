@@ -38,7 +38,7 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "nltk>=3.9.2",
     "litellm==1.84.0",
-    # mcp 2.x removed mcp.server.fastmcp, which airas.mcp.server depends on
+    # mcp 2.x removed mcp.server.fastmcp, which airas.research.mcp.server depends on
     "mcp[cli]>=1.6.0,<2",
     "vl-convert-python>=1.9.0.post1",
     "pillow>=12.3.0",
@@ -120,4 +120,4 @@ mcp = []
 # `airas` with no arguments runs the MCP server (stdio).
 airas = "airas.cli:main"
 # Backwards-compatible alias (documented command before 0.2.2)
-airas-mcp = "airas.mcp.server:main"
+airas-mcp = "airas.research.mcp.server:main"

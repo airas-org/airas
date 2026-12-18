@@ -4,9 +4,12 @@ import hashlib
 import json
 import struct
 
-from airas.verifiers.agent_log import agent_log
-from airas.verifiers.agent_log.agent_log_hook import chain_heads
-from airas.verifiers.shared import row_hash
+from airas.verification._shared import row_hash
+from airas.verification.observation_and_record.observers.agent_log_hook import (
+    chain_heads,
+)
+from airas.verification.observation_and_record.record import assemble_record
+from airas.verification.verifiers.agent_log import agent_log
 
 
 def entry(kind, block):
@@ -213,7 +216,7 @@ def run_hook(event, project, home, wait=True, arguments=()):
     import subprocess
     import sys
 
-    from airas.verifiers.agent_log import agent_log_hook
+    from airas.verification.observation_and_record.observers import agent_log_hook
 
     process = subprocess.Popen(
         [sys.executable, agent_log_hook.__file__, *arguments],
@@ -286,7 +289,7 @@ def test_the_hook_pushes_the_new_lines_and_the_chain_head_to_the_origin_of_the_p
             home,
         )
         transcript.write_bytes(b"".join(written))
-    logs, values, starts = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = assemble_record.read_branch(remote, "agent-log")
     assert [value["toolUseId"] for value in values] == ["t1", "t2", None]
     # 書きかけの行は、足さない。次の回に、書き終わってから足す
     assert values[0]["anchors"] == [
@@ -338,7 +341,7 @@ def test_from_now_pushes_only_the_lines_after_the_start(tmp_path):
             home,
             arguments=["--from-now"],
         )
-    logs, values, starts = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = assemble_record.read_branch(remote, "agent-log")
     assert starts == {
         "session.jsonl": {
             "transcript": "session.jsonl",
@@ -391,7 +394,7 @@ def test_rewriting_the_local_log_after_it_was_pushed_does_not_match(tmp_path):
         project,
         tmp_path / "home",
     )
-    logs, values, starts = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = assemble_record.read_branch(remote, "agent-log")
     assert (
         logs["session.jsonl"] == lines
     )  # 積み上がっているのは、最初に足した行と、その後に増えた行
@@ -422,7 +425,7 @@ def test_a_hidden_string_is_not_pushed_and_makes_the_later_anchors_mismatch(tmp_
             project,
             home,
         )
-    logs, values, starts = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = assemble_record.read_branch(remote, "agent-log")
     pushed_text = b"".join(logs["session.jsonl"])
     assert (
         b"someone@example.org" not in pushed_text

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from airas.core.types.imported_source import SOURCES_PROVENANCE
-from airas.usecases.literature.import_literature_from_artifact import (
+from airas.research.usecases.literature.import_literature_from_artifact import (
     import_literature_from_artifact,
 )
 

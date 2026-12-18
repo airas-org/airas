@@ -11,7 +11,7 @@ experiment code then implements what they name.
 
 1. **Copy the dictionary** into `verification/lean/` (it is not
    committed; the verification copies its own):
-   `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -m airas.verifiers lean`.
+   `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -m airas.verification copy_lean_files`.
    `MlReliabilityConditions.lean` defines the operations an ML research
    performs, each as a conjunction of reliability conditions.
 2. **Write `TargetClaims.lean`** (`import Declarations`). `T0` is the

@@ -1,6 +1,9 @@
 import json
 
-from airas.verifiers.paper_workflow import paper
+from airas.verification._shared import paper_markup
+from airas.verification.entrypoints import build_paper
+from airas.verification.observation_and_record.record import paper
+from airas.verification.verifiers.llm_as_a_judge.paper import condition_definitions
 
 SOURCE = r"""\documentclass{article}
 \input{values}
@@ -20,8 +23,8 @@ SOURCE = r"""\documentclass{article}
 
 
 def test_sentences_and_checks():
-    assert paper.sentences(SOURCE)[0] == ("要旨の文。", "T0/T1", False)
-    assert paper.sentences(SOURCE)[1:] == [
+    assert paper_markup.sentences(SOURCE)[0] == ("要旨の文。", "T0/T1", False)
+    assert paper_markup.sentences(SOURCE)[1:] == [
         ("提案の平均は \\val{outputs.meanProposed.0} である。", "T0/T6", False),
         ("主張は成り立たない。", "T0", True),
     ]
@@ -35,8 +38,8 @@ def test_value_text_and_node_paths():
         "outputs": [["meanProposed", ["423955703367643/625000000000000"]]],
         "server": {"contextLength": 8192},
     }
-    assert paper.value_text(values, "outputs.meanProposed.0") == "0.6783"
-    assert paper.value_text(values, "server.contextLength") == "8192"
+    assert paper_markup.value_text(values, "outputs.meanProposed.0") == "0.6783"
+    assert paper_markup.value_text(values, "server.contextLength") == "8192"
     tree = {
         "name": "T0",
         "kind": "T",
@@ -47,7 +50,7 @@ def test_value_text_and_node_paths():
             {"name": "x", "kind": "R", "verdict": "true", "children": []},
         ],
     }
-    assert paper.node_verdicts(tree) == {
+    assert paper_markup.node_verdicts(tree) == {
         "T0": "false",
         "T0/R": "true",
         "T0/R[2]": "false",
@@ -83,12 +86,12 @@ def test_tree_definitions():
 
 
 def test_condition_definitions():
-    text = paper.condition_definitions({"WritesPaper", "CallsLlm"})
+    text = condition_definitions({"WritesPaper", "CallsLlm"})
     assert text.startswith("CallsLlm: ") and "\nWritesPaper: 判定の結果 J" in text
 
 
 def test_embedded_keys_skip_comments():
-    assert paper.embedded_keys(SOURCE.replace("% メモ 12", "% \\val{鍵}")) == [
+    assert paper_markup.embedded_keys(SOURCE.replace("% メモ 12", "% \\val{鍵}")) == [
         "outputs.meanProposed.0"
     ]
 
@@ -109,7 +112,7 @@ def test_declared_values_build(tmp_path, monkeypatch):
     source = source.replace(
         "\\end{abstract}", "\\target{T9}{木に無い節。}\n\\end{abstract}"
     )
-    assert paper.declared_keys(source) == [
+    assert paper_markup.declared_keys(source) == [
         "code.dependencies.numpy",
         "limits.1",
         "model.revision",
@@ -125,11 +128,11 @@ def test_declared_values_build(tmp_path, monkeypatch):
         '{"name": "T0", "kind": "T", "verdict": "false", "children": ['
         '{"name": "T1", "kind": "T", "verdict": "true", "children": []}, {"name": "T6", "kind": "T", "verdict": "false", "children": []}]}'
     )
-    monkeypatch.setattr(paper, "VALUES", values)
-    monkeypatch.setattr(paper, "DECLARED", declared)
-    monkeypatch.setattr(paper, "JUDGEMENT", judgement)
+    monkeypatch.setattr(build_paper, "VALUES", values)
+    monkeypatch.setattr(build_paper, "DECLARED", declared)
+    monkeypatch.setattr(build_paper, "JUDGEMENT", judgement)
     (tmp_path / "main.tex").write_text(source, encoding="utf-8")
-    paper.build(str(tmp_path / "main.tex"))
+    build_paper.build(str(tmp_path / "main.tex"))
     definitions = (tmp_path / "values.tex").read_text(encoding="utf-8")
     assert (
         "\\csname decl@model.revision\\endcsname{7fb38b9e}" in definitions
@@ -147,8 +150,8 @@ def test_declared_values_build(tmp_path, monkeypatch):
         "decl:model.revision",
     ]
     assert embedded == [
-        [name, paper._sha(text)]
-        for name, text in paper.embedded_texts(
+        [name, paper_markup.text_sha256(text)]
+        for name, text in paper_markup.embedded_texts(
             source, json.loads(values.read_text()), json.loads(declared.read_text())
         ).items()
     ]

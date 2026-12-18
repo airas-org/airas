@@ -4,8 +4,8 @@ import httpx
 import pytest
 
 from airas.infra.github_client import GithubClient
-from airas.usecases.execution.cancel_experiment import cancel_experiment
-from airas.usecases.execution.get_experiment_run_status import (
+from airas.research.usecases.execution.cancel_experiment import cancel_experiment
+from airas.research.usecases.execution.get_experiment_run_status import (
     get_experiment_run_status,
 )
 

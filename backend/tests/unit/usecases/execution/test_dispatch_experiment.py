@@ -8,12 +8,12 @@ from airas.core.types.github import GitHubConfig
 from airas.core.types.run_stage import RunStage
 from airas.infra.github_client import GithubClient
 from airas.infra.seyval_client import SeyvalClient, parse_overrides
-from airas.usecases.execution import dispatch_experiment as dispatch_module
-from airas.usecases.execution.dispatch_experiment import (
+from airas.research.usecases.execution import dispatch_experiment as dispatch_module
+from airas.research.usecases.execution.dispatch_experiment import (
     check_run_id,
     dispatch_experiment,
 )
-from airas.usecases.execution.nodes.dispatch_on_seyval import (
+from airas.research.usecases.execution.nodes.dispatch_on_seyval import (
     RUN_COMMAND_TEMPLATE,
     run_command,
 )

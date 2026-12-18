@@ -1,11 +1,11 @@
 """構成の検証の確かめ。Lean は呼ばない。構成の行は、論文 4（MNIST）と論文 5（SciGym）の仕様から、Lean（#print_configuration）が出したもの。"""
 
-from airas.verifiers.formalization_faithfulness.configuration import (
+from airas.verification._shared.declared_specification import read_configurations
+from airas.verification.verifiers.formalization_faithfulness.configuration import (
     check_configuration,
     snake_case,
     split_configuration,
 )
-from airas.verifiers.shared.declared_specification import read_configurations
 
 LEAN_OUTPUT = r"""Specifications.lean:1:0: info: SPECIFICATION_CONFIGURATION pw Specifications.preprocessSpec {"fields":[["divisor",{"text":"255"}],["convertType",{"a":[],"library":"numpy.ndarray.astype"}]]}
 info: SPECIFICATION_CONFIGURATION pw Specifications.initializeSpec {"fields":[["layers",{"list":[{"a":["784","128"],"library":"torch.nn.Linear"},{"a":[],"library":"torch.nn.ReLU"},{"a":["128","10"],"library":"torch.nn.Linear"}]}],["seedGenerator",{"a":[],"library":"torch.manual_seed"}],["seed",{"text":"0"}]]}

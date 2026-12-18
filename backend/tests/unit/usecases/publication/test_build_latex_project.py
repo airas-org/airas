@@ -13,8 +13,12 @@ from pathlib import Path
 import pytest
 
 from airas.core.types.latex import select_engine
-from airas.usecases.publication.nodes import build_latex_project as build_module
-from airas.usecases.publication.nodes.build_latex_project import build_latex_project
+from airas.research.usecases.publication.nodes import (
+    build_latex_project as build_module,
+)
+from airas.research.usecases.publication.nodes.build_latex_project import (
+    build_latex_project,
+)
 
 # Most documents here end in \bibliography{references}, so bibtex runs too.
 requires_tex = pytest.mark.skipif(

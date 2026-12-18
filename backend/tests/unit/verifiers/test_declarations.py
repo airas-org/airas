@@ -2,11 +2,11 @@
 
 import pytest
 
-from airas.verifiers import declarations
-from airas.verifiers.shared import github
+from airas.verification import declarations
+from airas.verification.observation_and_record.record import assemble_record
 
 DECLARATIONS = f'''import MlReliabilityConditions
-import SpecificationTemplate
+import CodeSpecificationTemplate
 open MlReliabilityConditions
 
 -- 実験コードの commit
@@ -75,31 +75,31 @@ def test_the_judge_sees_one_specification_with_the_library_parts_and_the_functio
 
 
 def test_the_declaration_checksum_covers_both_files_at_the_run_commit_and_now(
-    declared, monkeypatch, tmp_path
+    declared, monkeypatch, tmp_path, stored
 ):
     claims = tmp_path / "TargetClaims.lean"
     claims.write_text("import Declarations\n", encoding="utf-8")
-    monkeypatch.setattr(github, "DECLARATIONS", declared)
-    monkeypatch.setattr(github, "TARGET_CLAIMS", claims)
+    monkeypatch.setattr(assemble_record, "DECLARATIONS", declared)
+    monkeypatch.setattr(assemble_record, "TARGET_CLAIMS", claims)
     committed = {
         declared.as_posix(): DECLARATIONS,
         claims.as_posix(): "import Declarations\n",
     }
     asked = []
-    monkeypatch.setattr(
-        github, "_evidence_run", lambda repository, mode: {"head_sha": "b" * 40}
-    )
 
-    def file_at_commit(*arguments):
-        asked.append(arguments)
-        return committed[arguments[1]]
+    class Client:
+        def get_repository_content(self, owner, name, path, commit, as_):
+            asked.append((owner, name, path, commit))
+            return committed[path].encode()
 
-    monkeypatch.setattr(github, "file_at_commit", file_at_commit)
-    now = github.declaration_checksum("owner/study", "full", "checksum", False)
-    assert github.declaration_checksum("owner/study", "full", "checksum", True) == now
+    stored({})
+    builder = assemble_record.Builder(Client(), "owner/study", "full", "")
+    builder.experiment_run = {"head_sha": "b" * 40}
+    now = builder.declaration_checksum(False)
+    assert builder.declaration_checksum(True) == now
     assert asked == [
-        ("owner/study", declared.as_posix(), "b" * 40),
-        ("owner/study", claims.as_posix(), "b" * 40),
+        ("owner", "study", declared.as_posix(), "b" * 40),
+        ("owner", "study", claims.as_posix(), "b" * 40),
     ]
     claims.write_text("import Declarations\n-- 足した主張\n", encoding="utf-8")
-    assert github.declaration_checksum("owner/study", "full", "checksum", False) != now
+    assert builder.declaration_checksum(False) != now

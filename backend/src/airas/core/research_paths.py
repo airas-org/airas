@@ -75,3 +75,13 @@ def repo_root(local_path: str) -> Path:
 
 def record_path(local_path: str) -> Path:
     return repo_root(local_path) / RECORD_PATH
+
+
+# 研究リポジトリの workflow、artifact、ブランチの名前。agent の道具と信頼性の側の両方が使う
+VERIFICATION = Path("verification")
+EXPERIMENT_WORKFLOW = "run_experiment.yml"
+PAPER_BUILD_WORKFLOW = "build_paper.yml"
+PAPER_ARTIFACT = "paper"
+JUDGEMENT_ARTIFACT = "judgement"
+PAPER_JUDGEMENT_ARTIFACT = "paper-judgement"
+MAIN_BRANCH = "main"

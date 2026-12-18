@@ -1,8 +1,7 @@
 import hashlib
 from typing import Any
 
-from airas.verifiers.experiment_workflow import run
-from airas.verifiers.shared import npz
+from airas.verification.observation_and_record.targets import datasets
 
 
 def test_npz_in_the_sanity_run_gives_the_rows_in_the_declared_order(tmp_path):
@@ -18,8 +17,8 @@ def test_npz_in_the_sanity_run_gives_the_rows_in_the_declared_order(tmp_path):
             {"key": "y_test", "shape": [2]},
         ],
     }
-    prepared = run._prepare_dataset(dataset, "sanity")
-    arrays = npz.read_arrays(tmp_path / "data" / "mnist.npz")
+    prepared = datasets.prepare_dataset(dataset, "sanity")
+    arrays = datasets.read_arrays(tmp_path / "data" / "mnist.npz")
     assert prepared["kind"] == "arrays"
     assert prepared["path"] == dataset["path"] and prepared["folder"] == str(
         tmp_path / "data"

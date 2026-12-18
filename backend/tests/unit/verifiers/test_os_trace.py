@@ -18,7 +18,7 @@ def traced(tmp_path, *steps, watch=("results/metrics.json",), watch_read=()):
         [
             sys.executable,
             "-m",
-            "airas.verifiers.experiment_workflow.os_trace",
+            "airas.verification.observation_and_record.observers.os_trace",
             "--output",
             str(output),
             "--process-id-file",

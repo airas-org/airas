@@ -10,23 +10,33 @@ from typing import Any
 
 import pytest
 
-from airas.verifiers.lean import verify_with_lean, write_lean_files
-from airas.verifiers.shared import literature
-from airas.verifiers.verification_workflow import assemble_record, verify_without_lean
+from airas.verification import constants
+from airas.verification.entrypoints import verify as verify_entrypoint
+from airas.verification.observation_and_record.record import (
+    assemble_lean_files,
+    assemble_record,
+    derived_values,
+)
+from airas.verification.observation_and_record.targets import literature
+from airas.verification.verifiers.formalization_faithfulness import (
+    behavior,
+    configuration,
+)
+from airas.verification.verifiers.lean import judge
 
 
 def test_lean_literal_writes_nested_types():
     assert (
-        write_lean_files.lean_literal("List (String × List String)", [("a", ["b"])])
+        assemble_lean_files.lean_literal("List (String × List String)", [("a", ["b"])])
         == '[("a", ["b"])]'
     )
     assert (
-        write_lean_files.lean_literal("Option ℚ", Fraction(-3, 10))
+        assemble_lean_files.lean_literal("Option ℚ", Fraction(-3, 10))
         == "(some (-3 / 10 : ℚ))"
     )
-    assert write_lean_files.lean_literal("Option String", None) == "none"
+    assert assemble_lean_files.lean_literal("Option String", None) == "none"
     assert (
-        write_lean_files.lean_literal(
+        assemble_lean_files.lean_literal(
             "ObservedValue",
             {"location": "m", "checksum": "c", "number": None, "fields": []},
         )
@@ -35,23 +45,23 @@ def test_lean_literal_writes_nested_types():
 
 
 def test_lean_literal_splits_long_lists():
-    written = write_lean_files.lean_literal(
-        "List ℕ", list(range(write_lean_files.LIST_CHUNK + 1))
+    written = assemble_lean_files.lean_literal(
+        "List ℕ", list(range(assemble_lean_files.LIST_CHUNK + 1))
     )
     assert written.startswith("List.flatten [[0, ") and written.endswith(
-        f"], [{write_lean_files.LIST_CHUNK}]]"
+        f"], [{assemble_lean_files.LIST_CHUNK}]]"
     )
 
 
 def test_lean_literal_moves_chunks_of_long_lists_to_parts():
     parts: list[str] = []
-    written = write_lean_files.lean_literal(
-        "List (List ℕ)", [list(range(write_lean_files.LIST_CHUNK + 1))], parts
+    written = assemble_lean_files.lean_literal(
+        "List (List ℕ)", [list(range(assemble_lean_files.LIST_CHUNK + 1))], parts
     )
     assert written == "[List.flatten [part0, part1]]"
     assert parts == [
-        f"def part0 : List (ℕ) := [{', '.join(map(str, range(write_lean_files.LIST_CHUNK)))}]",
-        f"def part1 : List (ℕ) := [{write_lean_files.LIST_CHUNK}]",
+        f"def part0 : List (ℕ) := [{', '.join(map(str, range(assemble_lean_files.LIST_CHUNK)))}]",
+        f"def part1 : List (ℕ) := [{assemble_lean_files.LIST_CHUNK}]",
     ]
 
 
@@ -66,7 +76,7 @@ def test_lean_literal_defines_each_shared_value_once():
     }
     other = value | {"checksum": "d"}
     assert (
-        write_lean_files.lean_literal(
+        assemble_lean_files.lean_literal(
             "List ObservedValue", [value, other, value], parts, shared
         )
         == "[observed0, observed1, observed0]"
@@ -79,11 +89,11 @@ def test_lean_literal_defines_each_shared_value_once():
 
 def test_the_record_is_split_into_observations_and_checks(monkeypatch):
     monkeypatch.setitem(
-        write_lean_files.STRUCTURES,
+        assemble_lean_files.STRUCTURES,
         "Record",
         [("modelDownloads", "List ObservedValue"), ("agentLog", "List ObservedValue")],
     )
-    monkeypatch.setattr(write_lean_files, "CHECK_FIELDS", ("agentLog",))
+    monkeypatch.setattr(assemble_lean_files, "CHECK_FIELDS", ("agentLog",))
     value: dict[str, Any] = {
         "location": "m",
         "checksum": "c",
@@ -96,12 +106,12 @@ def test_the_record_is_split_into_observations_and_checks(monkeypatch):
         "server": {"chatTemplateCheck": {"mismatchedPromptCount": 3}},
     }
     shared: dict[str, str] = {}
-    observations = write_lean_files.observations_lean(record_values, shared)
+    observations = assemble_lean_files.observations_lean(record_values, shared)
     assert (
         "def modelDownloads : List ObservedValue := [observed0]" in observations
         and "agentLog" not in observations
     )
-    checked = write_lean_files.checks_lean(
+    checked = assemble_lean_files.checks_lean(
         record_values,
         {literal: f"Observations.{name}" for literal, name in shared.items()},
     )
@@ -113,7 +123,7 @@ def test_the_record_is_split_into_observations_and_checks(monkeypatch):
         "def mismatchedPromptCount : ℕ := 3" in checked
         and "import Observations" in checked
     )
-    assembled = write_lean_files.values_lean()
+    assembled = assemble_lean_files.values_lean()
     assert (
         "modelDownloads := Observations.modelDownloads" in assembled
         and "agentLog := Checks.agentLog" in assembled
@@ -128,10 +138,10 @@ def test_merged_puts_the_check_results_into_the_record():
             "chatTemplateCheck": {"responseCount": 2, "mismatchedPromptCount": 2}
         },
     }
-    results: dict[str, Any] = {key: [] for key in verify_without_lean.CHECK_FIELDS} | {
+    results: dict[str, Any] = {key: [] for key in constants.CHECK_FIELDS} | {
         "mismatchedPromptCount": 1
     }
-    merged = verify_without_lean.merged(observed, results)
+    merged = verify_entrypoint.merged(observed, results)
     assert merged["server"]["chatTemplateCheck"] == {
         "responseCount": 2,
         "mismatchedPromptCount": 1,
@@ -140,13 +150,13 @@ def test_merged_puts_the_check_results_into_the_record():
 
 
 def test_the_record_fields_are_either_observations_or_checks():
-    names = [name for name, _ in write_lean_files.STRUCTURES["Record"]]
-    assert set(verify_without_lean.CHECK_FIELDS) <= set(names)
-    assert "server" not in verify_without_lean.CHECK_FIELDS
+    names = [name for name, _ in assemble_lean_files.STRUCTURES["Record"]]
+    assert set(constants.CHECK_FIELDS) <= set(names)
+    assert "server" not in constants.CHECK_FIELDS
 
 
 def test_lean_string_escapes():
-    assert write_lean_files.lean_string('a"b\\c\nd\x01') == '"a\\"b\\\\c\\nd\\x01"'
+    assert assemble_lean_files.lean_string('a"b\\c\nd\x01') == '"a\\"b\\\\c\\nd\\x01"'
 
 
 def test_observed_value_follows_content_not_address():
@@ -196,7 +206,7 @@ def test_elements_split_lists_but_not_rows():
 
 
 def test_configuration_and_behavior_records_split_violations():
-    configured = verify_without_lean.configuration_record(
+    configured = configuration.configuration_record(
         {
             "violations": [
                 "逆向き: 構成に無い部品 x",
@@ -210,7 +220,7 @@ def test_configuration_and_behavior_records_split_violations():
         "outsideConfiguration": ["逆向き: 構成に無い部品 x"],
         "forwardedToJudge": ["z"],
     }
-    behaved = verify_without_lean.behavior_record(
+    behaved = behavior.behavior_record(
         {
             "violations": [
                 "グローバル変数: global 文",
@@ -351,9 +361,7 @@ def test_interaction_checks_read_the_declared_arguments(monkeypatch):
         "items": [_row(("signal", _number(2.0)), ("pert_A", _number(0.05)))],
     }
     raw = [{"arguments": {"problem": problem, "points": points}}]
-    checked = verify_without_lean.interaction_checks(
-        [{"function": "steps.experiment"}], raw
-    )
+    checked = derived_values.interaction_checks([{"function": "steps.experiment"}], raw)
     assert checked == [
         {
             "function": "steps.experiment",
@@ -363,7 +371,7 @@ def test_interaction_checks_read_the_declared_arguments(monkeypatch):
     ]
     raw = [{"arguments": {"problem": {"type": "dict", "address": 9}, "points": points}}]
     with pytest.raises(ValueError):
-        verify_without_lean.interaction_checks([{"function": "steps.experiment"}], raw)
+        derived_values.interaction_checks([{"function": "steps.experiment"}], raw)
 
 
 def test_training_checks_collect_the_epochs_inside_each_call(monkeypatch):
@@ -384,7 +392,7 @@ def test_training_checks_collect_the_epochs_inside_each_call(monkeypatch):
         {"function": name}
         for name in ("steps.fit", "steps.step", "steps.step", "steps.step")
     ]
-    assert verify_without_lean.training_checks(calls, raw) == [
+    assert derived_values.training_checks(calls, raw) == [
         {
             "function": "steps.fit",
             "data": ["t", "y"],
@@ -485,7 +493,7 @@ def test_vllm_values_come_from_the_log_lines_with_the_response_id(
             "final": {"maxMemoryMebibytes": 1},
         },
     }
-    builder = assemble_record.Builder("r", "sanity")
+    builder = assemble_record.Builder(None, "r", "sanity", "")
     exchanges = builder.exchanges([], [], server)
     assert [
         (e["sampling"], e["seed"], e["truncated"], e["serverVersion"])
@@ -518,7 +526,7 @@ def test_vllm_values_come_from_the_log_lines_with_the_response_id(
         "mismatchedPromptCount": 2,
     }
     # b は、サーバーのプロンプトに bos_token が無いので、一致しない（数えるのは検証の側）
-    assert verify_without_lean.chat_template_mismatches(server, exchanges) == 1
+    assert derived_values.chat_template_mismatches(server, exchanges) == 1
 
 
 def test_the_remote_run_takes_the_tree_of_the_declared_commit(
@@ -545,10 +553,10 @@ def test_the_remote_run_takes_the_tree_of_the_declared_commit(
         "remoteChecksum": "r",
     }
     stored({"remote_run.json": json.dumps(remote)})
-    builder = assemble_record.Builder("r", "sanity")
+    builder = assemble_record.Builder(None, "r", "sanity", "")
     assert builder.remote_run() == remote | {"declaredCodeChecksum": tree}
     stored({})
-    assert assemble_record.Builder("r", "sanity").remote_run() is None
+    assert assemble_record.Builder(None, "r", "sanity", "").remote_run() is None
 
 
 def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response():
@@ -643,9 +651,9 @@ def test_each_claim_is_judged_once_and_put_into_every_place_of_the_tree(monkeypa
         commands.append(command)
         return tree if command.startswith("#judgeTree") else claims[command.split()[1]]
 
-    monkeypatch.setattr(verify_with_lean.lake, "build", lambda *args: None)
-    monkeypatch.setattr(verify_with_lean, "_lean_judge", lean_judge)
-    judged = verify_with_lean.verify_with_lean("T0")
+    monkeypatch.setattr(judge.lake, "build", lambda *args: None)
+    monkeypatch.setattr(judge, "_lean_judge", lean_judge)
+    judged = judge.verify_with_lean("T0")
     assert sorted(commands) == [
         "#judge C1 Values.record",
         "#judge C2 Values.record",
@@ -678,7 +686,7 @@ def test_a_node_with_an_undetermined_child_and_no_false_child_is_undetermined():
         "C1": judged_node("C1", "C", "true"),
         "C2": judged_node("C2", "C", "undetermined"),
     }
-    assert verify_with_lean._filled(tree, claims)["verdict"] == "undetermined"
+    assert judge._filled(tree, claims)["verdict"] == "undetermined"
 
 
 def _model(address, sha256, training):
@@ -693,7 +701,7 @@ def _model(address, sha256, training):
 
 def test_models_give_their_structures_and_the_states_around_inference(monkeypatch):
     monkeypatch.setattr(
-        verify_without_lean.declarations,
+        derived_values.declarations,
         "declared_values",
         lambda *_: [{"function": "steps.predict"}],
     )
@@ -725,7 +733,7 @@ def test_models_give_their_structures_and_the_states_around_inference(monkeypatc
     ]
     layers = [{"kind": "Linear", "size": [4, 3]}, {"kind": "ReLU", "size": []}]
     assert assemble_record.model_structures(raw) == [("m0", layers), ("m1", layers)]
-    assert verify_without_lean.model_states(calls, raw) == [
+    assert derived_values.model_states(calls, raw) == [
         {"function": "steps.predict", "before": "m1", "after": "m1", "mode": "eval"}
     ]
 
@@ -733,6 +741,6 @@ def test_models_give_their_structures_and_the_states_around_inference(monkeypatc
 def test_judge_workers_fits_memory():
     # 本番の MNIST の記録: 1 本 18 GiB、120 GiB で 30 コア → 5 本。32 GiB なら 1 本。小さい記録はコアの数まで
     gib = 1 << 30
-    assert verify_with_lean.judge_workers(18 * gib, 118 * gib, 30) == 5
-    assert verify_with_lean.judge_workers(18 * gib, 30 * gib, 8) == 1
-    assert verify_with_lean.judge_workers(gib // 2, 30 * gib, 8) == 8
+    assert judge.judge_workers(18 * gib, 118 * gib, 30) == 5
+    assert judge.judge_workers(18 * gib, 30 * gib, 8) == 1
+    assert judge.judge_workers(gib // 2, 30 * gib, 8) == 8

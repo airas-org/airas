@@ -1,0 +1,29 @@
+"""命令の入口。実験リポジトリの一番上で動かす。
+
+python -m airas.verification observe_experiment full|sanity  宣言（Declarations.lean の declaredCommit）が指定する commit を取り出し、その中身だけで実験を実行し、観測したものを run-output/ に集める
+python -m airas.verification copy_lean_files                 辞書とコードの仕様のテンプレートと判定のコマンドを、verification/lean に写す（宣言のファイルが import する）
+python -m airas.verification verify full|sanity <リポジトリ> <根の T> <LLM as a judge の LLM> <工程をつなぐファイル>
+    記録の組み立て（実験の run の artifact と artifact の外の事実を集め、verification/lean/Observations.lean に書く）→
+    Lean 以外の検証（Checks.lean に書く）とビルドを同時に → Lean の検証（Values.lean で 1 つの記録にまとめ、根の T の木を判定して verification/judgement.json に書く）。
+    宣言の値（論文の \\decl{鍵} が引く）を verification/declared.json に書く
+python -m airas.verification build_paper <原稿>  論文の埋め込みの定義、埋め込んだ値、開発用の版を、原稿の隣に書く
+python -m airas.verification verify_paper <リポジトリ> <原稿> <LLM as a judge の LLM> <根の T>
+    論文のビルドの run と判定の結果から PaperCheck を作り、記録に足して、PaperClaims.lean の根の T の木を判定する
+"""
+
+import importlib
+import sys
+
+# 実験の実行が検証器を読み込まないよう、命令のモジュールだけを import する
+COMMANDS = {
+    "observe_experiment": ("entrypoints.observe_experiment", "run"),
+    "copy_lean_files": ("declarations", "write_mechanism_files"),
+    "verify": ("entrypoints.verify", "verify"),
+    "build_paper": ("entrypoints.build_paper", "build"),
+    "verify_paper": ("entrypoints.verify_paper", "verify"),
+}
+
+if __name__ == "__main__":
+    module, function = COMMANDS[sys.argv[1]]
+    command = getattr(importlib.import_module(f"airas.verification.{module}"), function)
+    command(*sys.argv[2:])

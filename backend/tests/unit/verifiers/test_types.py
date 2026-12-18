@@ -2,9 +2,9 @@
 
 import pytest
 
-from airas.verifiers.formalization_faithfulness.types import check_function
-from airas.verifiers.shared import declared_specification
-from airas.verifiers.shared.declared_specification import read_interfaces
+from airas.verification._shared import declared_specification
+from airas.verification._shared.declared_specification import read_interfaces
+from airas.verification.verifiers.formalization_faithfulness.types import check_function
 
 LEAN_OUTPUT = """Specifications.lean:1:0: info: SPECIFICATION_INTERFACE pw Specifications.loadSpec {"input":{"a":[],"c":"ByteArray","inductive":true},"output":{"a":[],"c":"Specifications.LoadedData","inductive":true}}
 info: SPECIFICATION_INTERFACE pw Specifications.preprocessSpec {"input":{"a":[{"a":[],"c":"UInt8","inductive":true}],"c":"Specifications.NdArray","inductive":true},"output":{"a":[{"a":[],"c":"Float32","inductive":true}],"c":"Specifications.NdArray","inductive":true}}
@@ -276,14 +276,8 @@ def test_reasons_show_the_types_readably():
 
 
 def test_the_code_location_is_read_from_the_behavior_of_the_specification(
-    monkeypatch, tmp_path
+    monkeypatch,
 ):
-    declared = tmp_path / "Declarations.lean"
-    declared.write_text(
-        f'def declaredCommit : String := "{"a" * 40}"\n', encoding="utf-8"
-    )
-    asked = []
-    monkeypatch.setattr(declared_specification.declarations, "DECLARATIONS", declared)
     monkeypatch.setattr(
         declared_specification,
         "behaviors",
@@ -297,17 +291,14 @@ def test_the_code_location_is_read_from_the_behavior_of_the_specification(
         },
     )
 
-    def file_at_commit(*arguments):
-        asked.append(arguments)
-        return "def ask_model(instance): ..."
-
-    monkeypatch.setattr(declared_specification.github, "file_at_commit", file_at_commit)
-    code, source = declared_specification.declared_code("owner/study", "askSpec")
+    sources = {"src/steps.py": "def ask_model(instance): ..."}
+    code, source = declared_specification.declared_code(sources, "askSpec")
     assert code == {
         "path": "src/steps.py",
         "name": "ask_model",
         "inputs": ["instance"],
     } and source.startswith("def ask_model")
-    assert asked == [("owner/study", "src/steps.py", "a" * 40)]
     with pytest.raises(ValueError, match="brokenSpec の振る舞いを読めない"):
-        declared_specification.declared_code("owner/study", "brokenSpec")
+        declared_specification.declared_code(sources, "brokenSpec")
+    with pytest.raises(ValueError, match="宣言した commit に src/steps.py が無い"):
+        declared_specification.declared_code({"src/steps.py": None}, "askSpec")

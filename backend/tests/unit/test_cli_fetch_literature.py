@@ -4,8 +4,8 @@ from typing import Any
 import pytest
 
 from airas import cli
-from airas.mcp import context
-from airas.usecases.literature import fetch_literature as module
+from airas.research.mcp import context
+from airas.research.usecases.literature import fetch_literature as module
 
 
 def test_cli_forwards_identifier_arrays(

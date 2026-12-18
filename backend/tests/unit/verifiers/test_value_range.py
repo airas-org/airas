@@ -1,8 +1,13 @@
 """値の範囲の検証の確かめ。Lean は呼ばない。範囲の行は、論文 4 の metricSpec と、試しの仕様から、Lean（#print_ranges）が出したもの。"""
 
-from airas.verifiers.formalization_faithfulness.types import check_function
-from airas.verifiers.formalization_faithfulness.value_range import compare_ranges
-from airas.verifiers.shared.declared_specification import read_interfaces, read_ranges
+from airas.verification._shared.declared_specification import (
+    read_interfaces,
+    read_ranges,
+)
+from airas.verification.verifiers.formalization_faithfulness.types import check_function
+from airas.verification.verifiers.formalization_faithfulness.value_range import (
+    compare_ranges,
+)
 
 LEAN_OUTPUT = """Specifications.lean:1:0: info: SPECIFICATION_RANGES pw Specifications.metricSpec {"input":[{"arguments":["predicted","actual"],"text":"predicted.length = actual.length"},{"arguments":["predicted"],"bounds":[{"bound":"1","kind":"min_length"}],"text":"predicted ≠ []"}],"output":[{"arguments":["result"],"bounds":[{"bound":"0","kind":"ge"},{"bound":"1","kind":"le"}],"text":"result ∈ Set.Icc 0 1"}]}
 info: SPECIFICATION_RANGES pw Specifications.preprocessSpec {"input":[{"arguments":["images"],"text":"∃ count, images.shape = [count, 28, 28]"}],"output":[{"arguments":["result"],"text":"∃ count, result.shape = [count, 784]"},{"arguments":["result"],"text":"∀ value ∈ result.values, 0 ≤ value ∧ value ≤ 1"}]}

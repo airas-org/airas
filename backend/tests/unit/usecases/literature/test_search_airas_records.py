@@ -18,8 +18,10 @@ from airas.core.types.research_record import (
     VerifierKind,
 )
 from airas.infra.airas_records_index import AirasRecordsIndex
-from airas.usecases.literature.nodes.search_airas_records import search_airas_records
-from airas.usecases.literature.search_papers import search_papers
+from airas.research.usecases.literature.nodes.search_airas_records import (
+    search_airas_records,
+)
+from airas.research.usecases.literature.search_papers import search_papers
 
 SEYVAL = SeyvalVerifier(kind=VerifierKind.SEYVAL)
 
@@ -172,7 +174,7 @@ def test_an_identifier_finds_exactly_the_study_that_cites_it() -> None:
 
 def test_a_superseded_claim_is_left_out_of_the_abstract() -> None:
     from airas.infra.airas_records_index import RecordEntry
-    from airas.usecases.literature.nodes.search_airas_records import _abstract
+    from airas.research.usecases.literature.nodes.search_airas_records import _abstract
 
     record = ResearchRecord.model_validate_json(_record("H", "old wording", None, None))
     record.hypotheses[0].claims.append(

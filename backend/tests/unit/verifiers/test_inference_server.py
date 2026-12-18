@@ -18,7 +18,11 @@ from typing import Any
 
 import pytest
 
-from airas.verifiers.experiment_workflow import llm_proxy, run
+from airas.verification.observation_and_record.observers import (
+    llm_proxy,
+    process_monitor,
+)
+from airas.verification.observation_and_record.targets import inference_server
 
 # 作り物のサーバー。起動のときに 2 行を出力し、/health と、読み込んだモデルのパスを返す問い合わせに答える
 FAKE_SERVER = """
@@ -47,7 +51,7 @@ def free_port() -> int:
 
 def test_the_server_is_prepared_started_measured_and_recorded(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    run.RUN_OUTPUT.mkdir()
+    inference_server.RUN_OUTPUT.mkdir()
     Path("source").mkdir()
     Path("source/fake_server.py").write_text(FAKE_SERVER)
     with tarfile.open("source/server.tar.gz", "w:gz") as archive:
@@ -73,14 +77,16 @@ def test_the_server_is_prepared_started_measured_and_recorded(tmp_path, monkeypa
         "loaded_model_keys": ["props", "model_path"],
         "log_pattern": "n_slots",
     }
-    started, record = run._start_inference_server(server)
+    started, record = inference_server.start_inference_server(server)
     try:
-        sampled = run._new_peak()
-        run._sample(sampled, started.pid, {})
-        run._stop_inference_server(started, server, record, sampled)
+        sampled = process_monitor._new_peak()
+        process_monitor._sample(sampled, started.pid, {})
+        inference_server.stop_inference_server(started, server, record, sampled)
     finally:
         started.kill()
-    written = json.loads((run.RUN_OUTPUT / "inference_server.json").read_text())
+    written = json.loads(
+        (inference_server.RUN_OUTPUT / "inference_server.json").read_text()
+    )
     assert written["archive"] == {
         "location": "source/server.tar.gz",
         "checksum": hashlib.sha256(
@@ -113,16 +119,16 @@ def test_the_server_is_prepared_started_measured_and_recorded(tmp_path, monkeypa
     )
     # ログは、宣言した形に合う行だけが残り、すべての出力のファイルは残らない
     assert (
-        run.RUN_OUTPUT / "inference_server.log"
+        inference_server.RUN_OUTPUT / "inference_server.log"
     ).read_text() == "load_model: initializing, n_slots = 1\n"
-    assert not run.INFERENCE_SERVER_FULL_LOG.exists()
+    assert not inference_server.INFERENCE_SERVER_FULL_LOG.exists()
     assert started.poll() is not None
 
 
 def test_a_local_image_and_model_folder_are_checksummed_in_place(tmp_path, monkeypatch):
     # 計算機の上の大きな配布物（コンテナのイメージ）とモデルのフォルダは、写さない。フォルダのチェックサムは、相対パスとチェックサムの行の並びから
     monkeypatch.chdir(tmp_path)
-    run.RUN_OUTPUT.mkdir()
+    inference_server.RUN_OUTPUT.mkdir()
     Path("shared/model/sub").mkdir(parents=True)
     Path("shared/blobs").mkdir()
     Path("shared/image.sif").write_bytes(b"image")
@@ -144,7 +150,7 @@ def test_a_local_image_and_model_folder_are_checksummed_in_place(tmp_path, monke
         "loaded_model_keys": ["models", "model_path"],
         "log_pattern": "n_slots",
     }
-    started, record = run._start_inference_server(server)
+    started, record = inference_server.start_inference_server(server)
     started.kill()
     started.wait()
     sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
@@ -240,7 +246,7 @@ def test_the_server_is_built_from_the_declared_tag(tmp_path, monkeypatch):
         "loaded_model_keys": ["props", "model_path"],
         "log_pattern": "n_slots",
     }
-    started, record = run._start_inference_server(server)
+    started, record = inference_server.start_inference_server(server)
     started.kill()
     started.wait()
     short = subprocess.run(
@@ -278,7 +284,7 @@ def test_a_build_that_differs_from_the_declaration_stops(tmp_path, monkeypatch, 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LOADEDMODULES", "cuda/12.9.2")
     with pytest.raises(SystemExit):
-        run._build_from_source(declared_source(location, commit) | change)
+        inference_server._build_from_source(declared_source(location, commit) | change)
 
 
 def test_gpu_memory_is_summed_over_the_process_tree(tmp_path, monkeypatch):
@@ -290,10 +296,10 @@ def test_gpu_memory_is_summed_over_the_process_tree(tmp_path, monkeypatch):
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake.parent}{os.pathsep}{os.environ['PATH']}")
-    processes = run._gpu_processes()
+    processes = process_monitor._gpu_processes()
     assert processes == {os.getpid(): 2000, 1: 0}
-    peak = run._new_peak()
-    run._sample(peak, os.getpid(), processes)
+    peak = process_monitor._new_peak()
+    process_monitor._sample(peak, os.getpid(), processes)
     assert peak["peakGpuProcessCount"] == 1 and peak["peakGpuMemoryMebibytes"] == 2000
 
 

@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 
-from airas.verifiers.shared import github
+from airas.verification.observation_and_record.record import _artifacts
 
 
 @pytest.fixture
@@ -18,7 +18,13 @@ def stored(monkeypatch):
             for name, text in files.items():
                 archive.writestr(name, text)
         opened = zipfile.ZipFile(io.BytesIO(buffer.getvalue()))
-        monkeypatch.setattr(github, "_evidence_run", lambda repository, mode: {"id": 1})
-        monkeypatch.setattr(github, "_artifact", lambda repository, run_id: opened)
+        monkeypatch.setattr(
+            _artifacts,
+            "latest_successful_experiment_run",
+            lambda client, repository, mode: {"id": 1},
+        )
+        monkeypatch.setattr(
+            _artifacts, "artifact", lambda client, repository, run_id: opened
+        )
 
     return store

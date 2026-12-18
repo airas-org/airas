@@ -65,7 +65,7 @@ jobs:
           VIRTUAL_ENV=/tmp/smoke uv pip install "$(ls dist/*.whl)[mcp]"
           test -x /tmp/smoke/bin/airas
           test -x /tmp/smoke/bin/airas-mcp
-          /tmp/smoke/bin/python -c "from airas.mcp.server import mcp, main; print('wheel ok:', mcp.name)"
+          /tmp/smoke/bin/python -c "from airas.research.mcp.server import mcp, main; print('wheel ok:', mcp.name)"
           /tmp/smoke/bin/python -c "from airas.cli import main; print('cli ok')"
 
       - name: Publish to PyPI (Trusted Publishing)

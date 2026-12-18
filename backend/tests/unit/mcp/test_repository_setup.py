@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from airas.core.types.github import GitHubConfig
-from airas.mcp.tools import repository as repository_tools
+from airas.research.mcp.tools import repository as repository_tools
 
 
 async def test_prepare_repository_forwards_every_argument(

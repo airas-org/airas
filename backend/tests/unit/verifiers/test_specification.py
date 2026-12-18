@@ -1,5 +1,5 @@
-from airas.verifiers.lean.specification import read_checks
-from airas.verifiers.shared.declared_specification import read_behaviors
+from airas.verification._shared.declared_specification import read_behaviors
+from airas.verification.verifiers.lean.code_specification import read_checks
 
 
 def test_read_checks_reads_only_lines_with_the_password():

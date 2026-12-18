@@ -21,7 +21,7 @@ AIRAS ships as one PyPI package (`airas`) that provides:
 
 - an **MCP server** with the tools the flow needs (paper search, the research repository, its workflow runs and their outputs),
 - a **Claude Code plugin** that bundles the server with the `auto-research` workflow skills,
-- the **verification mechanism** (`python -m airas.verifiers`), which the research repository's workflows run: it executes and observes the experiment, assembles the record, and judges the claims in Lean.
+- the **verification mechanism** (`python -m airas.verification`), which the research repository's workflows run: it executes and observes the experiment, assembles the record, and judges the claims in Lean.
 
 Currently, it focuses on the automation of machine learning research.
 
@@ -149,7 +149,7 @@ The server also offers `retrieve_models`, `retrieve_datasets`, `search_huggingfa
 uvx airas    # MCP server on stdio (default)
 ```
 
-The research repository's workflows run the verification mechanism as `python -m airas.verifiers <run|verify|paper_build|paper_verify>`, with the airas version pinned in `verification/airas_version.txt`.
+The research repository's workflows run the verification mechanism as `python -m airas.verification <observe_experiment|verify|build_paper|verify_paper>`, with the airas version pinned in `verification/airas_version.txt`.
 
 ## Development
 

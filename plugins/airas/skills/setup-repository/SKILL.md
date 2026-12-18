@@ -32,7 +32,7 @@ what a repository name needs.
    folder when the current folder is itself a git repository (a research
    never lives inside another one).
 5. **Warm up the hook.** In the clone, run once:
-   `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -c "import airas.verifiers.agent_log.agent_log_hook"`
+   `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -c "import airas.verification.observation_and_record.observers.agent_log_hook"`
    (the same interpreter and requirements as the hook command in the
    clone's `.claude/settings.json`; if they differ, use those). The hook
    prepares this environment before every tool call of the research

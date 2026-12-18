@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from airas.core.types.paper_search import PaperSearchResult
-from airas.usecases.literature import fetch_literature as module
+from airas.research.usecases.literature import fetch_literature as module
 
 ARXIV = PaperSearchResult(
     title="Attention Is All You Need",

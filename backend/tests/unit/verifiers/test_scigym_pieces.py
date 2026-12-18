@@ -1,4 +1,4 @@
-"""SciGym の研究のために足した部品の確かめ。中継、表のデータの用意、照合の問い合わせ、文献の照合、利用者の発言の URL。
+"""SciGym の研究のために足した部品の確かめ。中継、表のデータの用意（本番）、照合の問い合わせ、文献の照合、利用者の発言の URL。
 
 本物の LLM の API と、本物のデータは使わない（中継の上流は、手元に立てた作り物）。"""
 
@@ -9,8 +9,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from airas.verifiers.agent_log import agent_log
-from airas.verifiers.experiment_workflow import llm_proxy, run
+from airas.verification.observation_and_record.observers import llm_proxy
+from airas.verification.observation_and_record.targets import datasets
+from airas.verification.verifiers.agent_log import agent_log
 
 
 def test_the_proxy_adds_the_key_and_records_without_it(tmp_path):
@@ -70,11 +71,33 @@ def test_the_proxy_adds_the_key_and_records_without_it(tmp_path):
 
 
 def test_a_parquet_is_split_into_inputs_and_answers(tmp_path, monkeypatch):
+    import pyarrow as arrow
+    import pyarrow.parquet as parquet
+    import pytest
+
     monkeypatch.chdir(tmp_path)
+    reaction = '<reaction id="r1" reversible="false" fast="false">'
+    species = '<species id="s1" compartment="c" initialAmount="1"/>'
+    source = tmp_path / "source.parquet"
+    parquet.write_table(
+        arrow.Table.from_pylist(
+            [
+                {
+                    "folder_name": name,
+                    "partial": f"<listOfSpecies>\n{species}\n",
+                    "truth_xml": f"<listOfSpecies>\n{species}\n{reaction}\n",
+                    "truth_sedml": "<sedML/>",
+                }
+                for name in ("A", "B")
+            ]
+        ),
+        source,
+    )
     dataset = {
         "name": "sbml",
         "kind": "parquet",
         "path": "data/small.parquet",
+        "location": source.as_uri(),
         "instance_column": "folder_name",
         "files": [
             {
@@ -95,42 +118,27 @@ def test_a_parquet_is_split_into_inputs_and_answers(tmp_path, monkeypatch):
                 "test": True,
             },
         ],
-        "sanity": {"generator": "sbml", "extra_species_counts": [0, 40]},
     }
-    prepared = run._prepare_dataset(dataset, "sanity")
-    assert sorted(path.name for path in Path("data/inputs/SANITY0000").iterdir()) == [
+    # 表の試運転には合成の行の作り方が無いので、本番のデータに切り替えずに止める
+    with pytest.raises(ValueError, match="試運転の合成の行の作り方が無い"):
+        datasets.prepare_dataset(dataset, "sanity")
+    prepared = datasets.prepare_dataset(dataset, "full")
+    assert sorted(path.name for path in Path("data/inputs/A").iterdir()) == [
         "partial.xml"
     ]
-    assert sorted(path.name for path in Path("data/answers/SANITY0001").iterdir()) == [
+    assert sorted(path.name for path in Path("data/answers/B").iterdir()) == [
         "partial.xml",
         "truth.sedml",
         "truth.xml",
     ]
-    assert [
-        Path(f"data/inputs/SANITY000{n}/partial.xml").read_text().count("<species ")
-        for n in (0, 1)
-    ] == [3, 43]
-    assert [field["name"] for field in prepared["fields"]] == [
-        "folder_name",
-        "truth_xml",
-        "partial",
-        "truth_sedml",
-    ]
     assert {field["count"] for field in prepared["fields"]} == {2}
-    # 正解だけにある行（反応の行）は記録し、入力にもある行（種の行）は記録しない
-    truth = Path("data/answers/SANITY0000/truth.xml").read_text().splitlines()
 
     def digest(line):
-        return hashlib.sha256(line.strip().encode()).hexdigest()
+        return hashlib.sha256(line.encode()).hexdigest()
 
-    assert (
-        digest(next(line for line in truth if "<reaction " in line))
-        in prepared["testLineSha256s"]
-    )
-    assert (
-        digest(next(line for line in truth if "<listOfSpecies>" in line))
-        not in prepared["testLineSha256s"]
-    )
+    # 正解だけにある行（反応の行）は記録し、入力にもある行（種の行）は記録しない
+    assert digest(reaction) in prepared["testLineSha256s"]
+    assert digest(species) not in prepared["testLineSha256s"]
 
 
 def test_only_the_user_messages_give_arxiv_ids():

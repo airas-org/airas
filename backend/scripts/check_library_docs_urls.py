@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from airas.resources.libraries.library_docs import LIBRARY_DOCS
+from airas.research.resources.libraries.library_docs import LIBRARY_DOCS
 
 HEADERS = {"User-Agent": "airas-library-docs-linkcheck/1.0"}
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import cast
 
 from airas.infra.github_client import GithubClient
-from airas.usecases.execution.download_workflow_artifacts import (
+from airas.research.usecases.execution.download_workflow_artifacts import (
     download_workflow_artifacts,
 )
 

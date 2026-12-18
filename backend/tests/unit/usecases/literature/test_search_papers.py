@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from airas.core.types.paper_search import PaperSearchResult
-from airas.usecases.literature.search_papers import (
+from airas.research.usecases.literature.search_papers import (
     SourceOutput,
     _run_source,
     dedupe_results,
@@ -80,7 +80,7 @@ def test_sources_are_parsed_and_unknown_ones_refused() -> None:
 
 
 def test_the_graph_path_says_when_it_cannot_search_the_store() -> None:
-    from airas.workflows.literature.search_papers_subgraph import (
+    from airas.research.workflows.literature.search_papers_subgraph import (
         SearchPapersSubgraph,
     )
 

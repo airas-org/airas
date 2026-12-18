@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import get_args
 
-from airas.agent_session.agent_state import (
+from airas.core.types.latex import LATEX_TEMPLATE_NAME
+from airas.core.types.research_trace import DerivedFromRepository
+from airas.research.agent_session.agent_state import (
     load_agent_state,
     neutral_messages,
     pointer_from_hook,
@@ -16,19 +18,17 @@ from airas.agent_session.agent_state import (
     restore_claude_session,
     write_pointer,
 )
-from airas.agent_session.codex_hooks import install_codex_hooks
-from airas.agent_session.loop import loop
-from airas.agent_session.research_trace import (
+from airas.research.agent_session.codex_hooks import install_codex_hooks
+from airas.research.agent_session.loop import loop
+from airas.research.agent_session.research_trace import (
     capture,
     is_experiment_repository,
     record_access,
     record_step,
     write_derived_from,
 )
-from airas.core.types.latex import LATEX_TEMPLATE_NAME
-from airas.core.types.research_trace import DerivedFromRepository
-from airas.usecases.publication.build_paper import build_paper
-from airas.usecases.publication.detect_templates import (
+from airas.research.usecases.publication.build_paper import build_paper
+from airas.research.usecases.publication.detect_templates import (
     detect_templates,
     paper_directories,
 )
@@ -38,7 +38,7 @@ from airas.usecases.publication.detect_templates import (
 
 
 def _run_mcp() -> None:
-    from airas.mcp.server import main as mcp_main
+    from airas.research.mcp.server import main as mcp_main
 
     mcp_main()
 
@@ -86,15 +86,15 @@ def _parse_identifier_list(value: str) -> list[str]:
 def _run_fetch_literature(args: argparse.Namespace) -> None:
     # 関数内で import: どちらも読み込み時に HTTP セッションや PDF 処理系を用意するので、
     # ツール呼び出しのたびに起動する hook など他のサブコマンドを重くしない
-    from airas.mcp.context import (
+    from airas.research.mcp.context import (
         _arxiv_client,
         _openalex_client,
         _records_index,
         _search_index,
         _semantic_scholar_client,
     )
-    from airas.usecases.literature.fetch_literature import fetch_literature
-    from airas.usecases.literature.search_papers import parse_sources
+    from airas.research.usecases.literature.fetch_literature import fetch_literature
+    from airas.research.usecases.literature.search_papers import parse_sources
 
     asyncio.run(
         fetch_literature(
@@ -116,7 +116,7 @@ def _run_fetch_literature(args: argparse.Namespace) -> None:
 
 
 def _run_import_literature_from_artifact(args: argparse.Namespace) -> None:
-    from airas.usecases.literature.import_literature_from_artifact import (
+    from airas.research.usecases.literature.import_literature_from_artifact import (
         import_literature_from_artifact,
     )
 

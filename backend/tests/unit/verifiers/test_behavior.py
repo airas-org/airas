@@ -1,6 +1,8 @@
 """振る舞いの検証（実行前）の確かめ。実験コードは、実行しない。"""
 
-from airas.verifiers.formalization_faithfulness.behavior import check_behavior
+from airas.verification.verifiers.formalization_faithfulness.behavior import (
+    check_behavior,
+)
 
 
 def violations(source: str, function: str = "step") -> list[str]:

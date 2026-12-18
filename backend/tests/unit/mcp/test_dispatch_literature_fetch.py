@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from airas.mcp.tools import literature
+from airas.research.mcp.tools import literature
 
 
 class Github:

@@ -6,7 +6,7 @@ anything. latexmk reads `latexmkrc` from the project, so the export
 carries the answer with it.
 """
 
-from airas.usecases.publication.nodes.collect_latex_project_files import (
+from airas.research.usecases.publication.nodes.collect_latex_project_files import (
     _add_engine_hint,
 )
 

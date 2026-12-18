@@ -7,7 +7,9 @@ import pytest
 
 from airas.core.llm_config import NodeLLMConfig
 from airas.core.types.github import GitHubConfig
-from airas.usecases.reproduction import fetch_paper_reproduction_results as module
+from airas.research.usecases.reproduction import (
+    fetch_paper_reproduction_results as module,
+)
 
 CONFIG = GitHubConfig(github_owner="acme", repository_name="repro", branch_name="main")
 LLM = NodeLLMConfig(llm_name="test-model")
