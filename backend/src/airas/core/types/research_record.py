@@ -1,3 +1,6 @@
+# TODO: airas_records（infra/airas_records_index.py、search_papers、fetch_literature）が古い形の record.json を
+# この型で読んでいるので残している。Lean ファーストの研究（TargetClaims.lean、judgement.json）を集め・探し・引用する形に
+# 作り直したら、map_record_to_publication.py と一緒に消す。
 from __future__ import annotations
 
 import math
