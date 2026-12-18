@@ -4,8 +4,6 @@ import json
 import os
 import re
 import sys
-import threading
-import webbrowser
 from pathlib import Path
 from typing import get_args
 
@@ -27,16 +25,8 @@ from airas.agent_session.research_trace import (
     record_step,
     write_derived_from,
 )
-from airas.core.research_paths import repo_root
 from airas.core.types.latex import LATEX_TEMPLATE_NAME
 from airas.core.types.research_trace import DerivedFromRepository
-from airas.dashboard.launcher import DEFAULT_DASHBOARD_PORT
-from airas.infra.litellm_client import LiteLLMClient
-from airas.research_record.render.render_verification_md import (
-    write_verification_md,
-)
-from airas.research_record.verify.verify_paper import verify_paper
-from airas.research_record.verify.verify_record import verify_record
 from airas.usecases.publication.build_paper import build_paper
 from airas.usecases.publication.detect_templates import (
     detect_templates,
@@ -53,18 +43,6 @@ def _run_mcp() -> None:
     mcp_main()
 
 
-def _run_dashboard(host: str, port: int, open_browser: bool) -> None:
-    import uvicorn
-
-    if open_browser:
-        url = (
-            f"http://{'localhost' if host in ('0.0.0.0', '127.0.0.1') else host}:{port}"
-        )
-        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
-
-    uvicorn.run("airas.dashboard.api.main:app", host=host, port=port)
-
-
 def _paper_templates(args: argparse.Namespace) -> list[str]:
     # A main.tex under a template this version cannot handle must never be
     # ignored — not as "no paper", and not because a known template sits
@@ -76,29 +54,6 @@ def _paper_templates(args: argparse.Namespace) -> list[str]:
         print(f"Unsupported LaTeX template: {', '.join(unknown)}", file=sys.stderr)
         sys.exit(1)
     return args.template or known
-
-
-def _run_verify_paper(args: argparse.Namespace) -> None:
-    templates = _paper_templates(args)
-    if not templates:
-        print("No paper yet: nothing to verify.")
-        sys.exit(0)
-
-    results = [
-        asyncio.run(
-            verify_paper(
-                args.local_path,
-                template,
-                citation_verifier_model=args.citation_verifier_model,
-                litellm_client=LiteLLMClient()
-                if args.citation_verifier_model
-                else None,
-            )
-        )
-        for template in templates
-    ]
-    print(json.dumps([r.model_dump() for r in results], indent=2, ensure_ascii=False))
-    sys.exit(0 if all(r.ok for r in results) else 1)
 
 
 def _run_publish_paper(args: argparse.Namespace) -> None:
@@ -114,30 +69,6 @@ def _run_publish_paper(args: argparse.Namespace) -> None:
     ]
     print(json.dumps([r.model_dump() for r in reports], indent=2, ensure_ascii=False))
     sys.exit(0 if all(r.ok for r in reports) else 1)
-
-
-def _run_verify_record(args: argparse.Namespace) -> None:
-    verification = asyncio.run(
-        verify_record(
-            args.local_path,
-            check_provenance=not args.no_provenance,
-            require_provenance=not (
-                args.no_provenance or args.allow_unavailable_provenance
-            ),
-            require_history=not args.allow_unavailable_history,
-            implementation_verifier_model=args.implementation_verifier_model,
-            litellm_client=LiteLLMClient()
-            if args.implementation_verifier_model
-            else None,
-        )
-    )
-    markdown = write_verification_md(repo_root(args.local_path), verification)
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(summary, "a", encoding="utf-8") as f:
-            f.write(markdown)
-
-    print(json.dumps(verification.model_dump(), indent=2, ensure_ascii=False))
-    sys.exit(0 if verification.ok else 1)
 
 
 def _parse_identifier_list(value: str) -> list[str]:
@@ -342,90 +273,6 @@ def main() -> None:
 
     subparsers.add_parser("mcp", help="Run the MCP server on stdio (default)")
 
-    dashboard = subparsers.add_parser("dashboard", help="Serve the web dashboard")
-    dashboard.add_argument("--host", default="127.0.0.1", help="Bind address")
-    dashboard.add_argument(
-        "--port",
-        type=int,
-        default=DEFAULT_DASHBOARD_PORT,
-        help=f"Port to listen on (default: {DEFAULT_DASHBOARD_PORT})",
-    )
-    dashboard.add_argument(
-        "--no-browser",
-        action="store_true",
-        help="Do not open the dashboard in a browser",
-    )
-
-    verify = subparsers.add_parser(
-        "verify-paper",
-        help=(
-            "Verify a paper's values and citations against the record — no "
-            "PDF build. Meant to be the required check on the protected branch"
-        ),
-    )
-    verify.add_argument(
-        "--local-path",
-        default=".",
-        help="Experiment repository checkout to verify (default: .)",
-    )
-    verify.add_argument(
-        "--template",
-        action="append",
-        choices=get_args(LATEX_TEMPLATE_NAME),
-        help=(
-            "LaTeX template to verify (repeatable); default: every known "
-            "template under .research/latex/ that has a main.tex"
-        ),
-    )
-    verify.add_argument(
-        "--citation-verifier-model",
-        help=(
-            "Have this model judge every citation no judgment covers before the "
-            "check, and write the judgments into record.json"
-        ),
-    )
-    record = subparsers.add_parser(
-        "verify-record",
-        help=(
-            "Verify .research/record.json against the run outputs, its own "
-            "git history and the execution platform — no paper required. "
-            "Meant to be the required check on the protected branch"
-        ),
-    )
-    record.add_argument(
-        "--local-path",
-        default=".",
-        help="Experiment repository checkout to verify (default: .)",
-    )
-    record.add_argument(
-        "--implementation-verifier-model",
-        help=(
-            "Have this model read each design's code and runs against the design "
-            "before the check, and write the review into record.json"
-        ),
-    )
-    record.add_argument(
-        "--no-provenance",
-        action="store_true",
-        help="Skip the provenance cross-check against the execution backend",
-    )
-    record.add_argument(
-        "--allow-unavailable-provenance",
-        action="store_true",
-        help=(
-            "Do not fail when the provenance check cannot reach the execution backend "
-            "(a real mismatch still fails); CI should not pass this"
-        ),
-    )
-    record.add_argument(
-        "--allow-unavailable-history",
-        action="store_true",
-        help=(
-            "Do not fail when record.json's append-only git history cannot "
-            "be checked (shallow clone); CI should not pass this"
-        ),
-    )
-
     fetch = subparsers.add_parser(
         "fetch-literature",
         help=(
@@ -516,14 +363,8 @@ def main() -> None:
         _run_hook(args)
     elif args.command == "session":
         _run_session(args)
-    elif args.command == "dashboard":
-        _run_dashboard(args.host, args.port, open_browser=not args.no_browser)
-    elif args.command == "verify-paper":
-        _run_verify_paper(args)
     elif args.command == "publish-paper":
         _run_publish_paper(args)
-    elif args.command == "verify-record":
-        _run_verify_record(args)
     elif args.command == "fetch-literature":
         _run_fetch_literature(args)
     elif args.command == "import-literature-from-artifact":

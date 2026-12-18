@@ -117,8 +117,7 @@ explicit = true
 mcp = []
 
 [project.scripts]
-# `airas` with no arguments runs the MCP server (stdio); `airas dashboard`
-# serves the web dashboard.
+# `airas` with no arguments runs the MCP server (stdio).
 airas = "airas.cli:main"
 # Backwards-compatible alias (documented command before 0.2.2)
 airas-mcp = "airas.mcp.server:main"
