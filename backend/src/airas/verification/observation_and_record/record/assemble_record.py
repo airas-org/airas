@@ -1,5 +1,5 @@
 """Lean に渡す記録（Record）の、組み立て。artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めるだけで、検証はしない。
-Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は検証の流れ（entrypoints/verify.py）が作り、Lean のファイルには record/assemble_lean_files.py が書く。
+Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は検証の流れ（entrypoints/verify.py）が作り、記録の全体は write が verification/values.json に書く（Lean の判定が読む）。
 
 値の取り方（記録の型の説明は、ML研究の信頼性条件の Record）:
 - 呼び出し（calls）は、OS の観測の記録の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。
@@ -50,16 +50,16 @@ from airas.verification.constants import (
     METRICS_FILE,
     OBSERVED_OPERATIONS_FILE,
     PREPARED_FILE,
+    RELIABILITY_CONDITIONS,
     REMOTE_RUN_FILE,
     REPOSITORY_COMMIT_FILE,
     TARGET_CLAIMS,
     USAGE_FILE,
+    VALUES,
+    VALUES_ERRORS,
 )
 from airas.verification.observation_and_record.observers.agent_log_hook import LOGS
 from airas.verification.observation_and_record.record import _artifacts
-from airas.verification.observation_and_record.record.assemble_lean_files import (
-    STRUCTURES,
-)
 from airas.verification.observation_and_record.targets import literature
 
 EMPTY = hashlib.sha256(b"").hexdigest()
@@ -72,6 +72,27 @@ GENERATORS = (
 )
 # OS の観測の記録のうち、書く操作
 WRITE_OPERATIONS = {"open", "write", "truncate", "rename", "unlink"}
+
+
+def lean_structures() -> dict[str, list[tuple[str, str]]]:
+    """ML研究の信頼性条件の、構造体の欄の名前と型（宣言の順）。"""
+    structures: dict[str, list[tuple[str, str]]] = {}
+    current: list[tuple[str, str]] | None = None
+    for line in (
+        (RELIABILITY_CONDITIONS / "MlReliabilityConditions" / "Types.lean")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ):
+        if match := re.match(r"structure (\w+) where$", line):
+            current = structures.setdefault(match.group(1), [])
+        elif current is not None and (match := re.match(r"  (\w+) : (.+)$", line)):
+            current.append((match.group(1), match.group(2).strip()))
+        else:
+            current = None
+    return structures
+
+
+STRUCTURES = lean_structures()
 
 
 def _sha(data: bytes) -> str:
@@ -830,7 +851,7 @@ class Builder:
             "processedRequestCount": sum(
                 bool(re.search(pattern, line)) for line in log.splitlines()
             ),
-            # 合わないプロンプトの数は計算した値（derived_values.chat_template_mismatches）が数え、Values.lean で上書きする。上書きされなければ、すべて合わない
+            # 合わないプロンプトの数は計算した値（derived_values.chat_template_mismatches）が数え、entrypoints/verify.py の merged で上書きする。上書きされなければ、すべて合わない
             "chatTemplateCheck": {
                 "templateChecksum": _sha(template.encode()),
                 "thinking": True,
@@ -983,3 +1004,28 @@ def read_branch(
                     for line in archive.extractfile(member).read().split(b"\n")[:-1]
                 )
     return logs, pushed, starts
+
+
+def _without_private(value):
+    if isinstance(value, dict):
+        return {
+            key: _without_private(item)
+            for key, item in value.items()
+            if not key.startswith("_")
+        }
+    if isinstance(value, (list, tuple)):
+        return [_without_private(item) for item in value]
+    return value
+
+
+def write(record: dict, errors: dict[str, str]) -> None:
+    """記録の全体（entrypoints/verify.py の merged の形）を values.json に、取れなかった値の理由を values_errors.json に書く。
+    Lean の判定は、values.json をそのまま読む（Judge.lean の #loadRecord）。有理数は Fraction の文字列（"分子/分母"）になる。"""
+    VALUES.write_text(
+        json.dumps(_without_private(record), ensure_ascii=False, indent=1, default=str)
+        + "\n",
+        encoding="utf-8",
+    )
+    VALUES_ERRORS.write_text(
+        json.dumps(errors, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )

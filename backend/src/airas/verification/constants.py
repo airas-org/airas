@@ -10,9 +10,6 @@ LEAN = VERIFICATION / "lean"
 DECLARATIONS = LEAN / "Declarations.lean"
 TARGET_CLAIMS = LEAN / "TargetClaims.lean"
 PAPER_CLAIMS_MODULE = "PaperClaims"
-OBSERVATIONS_LEAN = LEAN / "Observations.lean"
-CHECKS_LEAN = LEAN / "Checks.lean"
-VALUES_LEAN = LEAN / "Values.lean"
 EXECUTION_CONFIG = VERIFICATION / "execution.json"
 VALUES = VERIFICATION / "values.json"
 VALUES_ERRORS = VERIFICATION / "values_errors.json"
@@ -20,6 +17,7 @@ JUDGEMENT = VERIFICATION / "judgement.json"
 DECLARED = VERIFICATION / "declared.json"
 PAPER_CHECK = VERIFICATION / "paper_check.json"
 PAPER_JUDGEMENT = VERIFICATION / "paper_judgement.json"
+PAPER_VALUES = VERIFICATION / "paper_values.json"
 
 EXECUTION = Path("execution")
 RUN_OUTPUT = Path("run-output")

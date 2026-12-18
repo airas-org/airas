@@ -1,6 +1,6 @@
 import Lean
 import MlReliabilityConditions
-/-! ターゲット主張の判定。`#judge T0 Values.record` は、T0 の木を、Lean の定義のとおりにたどり、節ごとの判定を JSON で出す。
+/-! ターゲット主張の判定。`#loadRecord "../values.json"` で記録のファイルを読み、`#judge T0 Values.record` で、T0 の木を、Lean の定義のとおりにたどり、節ごとの判定を JSON で出す。
 
 - ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義のうち、名前が C と数字のもの（C3 など）は C、ほかは T。
   C は、ML研究の信頼性条件の定義に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
@@ -14,14 +14,29 @@ import MlReliabilityConditions
   インタプリタは引数の無い定数を 1 回だけ計算するので、x ごとに同じ値を計算し直さない。定数は元の式そのものなので、真偽は変わらない。
   置き換えは計算に渡す写しにだけ行い、反例の表示には元の式を使う。
 
-`#judgeTree T0 Values.record` は、C を開かずに、木の形だけを出す。C の判定は pending。C の外の項（T の式、commit の条件）は計算する。
-検証器は、これで C の名前を集め、C ごとに `#judge C3 Values.record` を別の Lean で同時に動かして、木にはめる。
+- 記録（Values.record）は Lean のソースにせず、`#loadRecord` が読んだ値を、計算のときにだけ返す。記録の値は、項の組み立てにもコンパイルにも入らない。
+- C の節には、判定にかかった秒数（seconds）を付ける。
 
 `#declared Declarations` は、宣言の、名前空間の外にある値の定義を JSON で出す（論文の `\decl{鍵}` が引く）。 -/
 
 open Lean Meta Elab Command
 
 namespace Judge
+
+deriving instance Inhabited for MlReliabilityConditions.Record
+
+/-- `#loadRecord` が読んだ記録。 -/
+initialize loadedRecord : IO.Ref (Option MlReliabilityConditions.Record) ← IO.mkRef none
+
+@[never_extract]
+unsafe def readRecordImpl (_ : Unit) : MlReliabilityConditions.Record :=
+  match unsafeBaseIO loadedRecord.get with
+  | some record => record
+  | none => panic! "記録が読まれていない（#loadRecord を先に動かす）"
+
+/-- `#loadRecord` が読んだ記録。カーネルからは中身が見えず、計算のときにだけ値を返す。 -/
+@[never_extract, implemented_by readRecordImpl]
+opaque readRecord : Unit → MlReliabilityConditions.Record
 
 structure Node where
   name : String
@@ -33,10 +48,13 @@ structure Node where
   definition : String := ""
   -- 偽の R の反例（R のほかは空）
   counterexamples : Array String := #[]
+  -- C の判定にかかったミリ秒（C のほかは none）
+  milliseconds : Option Nat := none
 
 partial def Node.toJson (node : Node) : Json :=
-  Json.mkObj [("name", node.name), ("kind", node.kind), ("verdict", node.verdict), ("reason", node.reason), ("definition", node.definition),
-              ("counterexamples", Json.arr (node.counterexamples.map Json.str)), ("children", Json.arr (node.children.map Node.toJson))]
+  Json.mkObj (([("name", node.name), ("kind", node.kind), ("verdict", node.verdict), ("reason", node.reason), ("definition", node.definition),
+               ("counterexamples", Json.arr (node.counterexamples.map Json.str)), ("children", Json.arr (node.children.map Node.toJson))] : List (String × Json))
+              ++ (node.milliseconds.map fun ms => [("seconds", Json.num ⟨((ms / 100 : Nat) : Int), 1⟩)]).getD [])
 
 partial def conjuncts (e : Expr) : List Expr :=
   match e.getAppFnArgs with
@@ -173,7 +191,7 @@ unsafe def evaluate (e : Expr) : MetaM (Except String (Bool × Array String)) :=
   return (← decideProp e).map (·, #[])
 
 /-- 「どの x ∈ L でも P x」の真偽と反例。L を 1 回なめて P を満たさない要素の番号を集め、無ければ真。
-反例は、その要素が Values.lean の L の何番目か（1 から数える。入れ子なら、内側の番号も）。形が違う、決定手続きが無いときは none。 -/
+反例は、その要素が記録の L の何番目か（1 から数える。入れ子なら、内側の番号も）。形が違う、決定手続きが無いときは none。 -/
 unsafe def everyMember? (e : Expr) : MetaM (Option (Bool × Array String)) := do
   let .forallE name type body info := e | return none
   withLocalDecl name info type fun x => do
@@ -237,8 +255,8 @@ def nodeKind (name : Name) : MetaM (Option String) := do
       return some (if isClaimName name then "C" else "T")
   return if name == ``MlReliabilityConditions.CommitCondition then some "R" else none
 
-/-- e の木の判定。openClaims が偽なら、C を開かずに判定を pending にする（木の形だけ）。 -/
-unsafe def judge (openClaims : Bool) (e : Expr) : MetaM Node := do
+/-- e の木の判定。 -/
+unsafe def judge (e : Expr) : MetaM Node := do
   let some head := e.getAppFn.constName? | judgeLeaf (toString (← ppExpr e)) "math" e
   if ← isLibraryConstant head then
     return ← judgeLeaf (toString (← ppExpr e)) "math" e
@@ -248,17 +266,17 @@ unsafe def judge (openClaims : Bool) (e : Expr) : MetaM Node := do
   | some "C" =>
     -- C は、信頼性条件の定義に引数を渡したもの。定義を開いて、その項を子にする
     let definition := (body.getAppFn.constName?.map shortName).getD ""
-    unless openClaims do
-      return { name, kind := "C", verdict := "pending", reason := "", children := #[], definition }
+    let started ← IO.monoMsNow
     let some inner ← unfold? body | judgeLeaf name "C" e
-    let children ← (conjuncts inner).toArray.mapM (judge openClaims)
-    return { name, kind := "C", verdict := combine children, reason := "", children, definition }
+    let children ← (conjuncts inner).toArray.mapM judge
+    return { name, kind := "C", verdict := combine children, reason := "", children, definition,
+             milliseconds := some ((← IO.monoMsNow) - started) }
   | some kind =>
     let parts := conjuncts body
     -- 「かつ」でない T（値の比較など）は、それ自体を計算する
     if parts.length == 1 && kind == "T" && (← nodeKind' parts.head!).isNone then
       return ← judgeLeaf name "T" body
-    let children ← parts.toArray.mapM (judge openClaims)
+    let children ← parts.toArray.mapM judge
     return { name, kind, verdict := combine children, reason := "", children }
   | none => judgeLeaf name "R" e
 where
@@ -266,15 +284,18 @@ where
     let some head := e.getAppFn.constName? | return none
     nodeKind head
 
+/-- `#loadRecord "<path>"` は、記録のファイル（values.json）を読んで Record にし、Values.record の値にする。 -/
+elab "#loadRecord " path:str : command => liftTermElabM do
+  let json ← match Json.parse (← IO.FS.readFile path.getString) with
+    | .ok json => pure json
+    | .error error => throwError "記録のファイルを JSON として読めない: {error}"
+  match (fromJson? json : Except String MlReliabilityConditions.Record) with
+  | .ok record => loadedRecord.set (some record)
+  | .error error => throwError "記録のファイルを Record として読めない: {error}"
+
 elab "#judge " term:term : command => liftTermElabM do
   let e ← instantiateMVars (← Term.elabTerm term (some (mkSort .zero)))
-  let node ← unsafe judge true e
-  IO.println (node.toJson.compress)
-
-/-- 木の形だけを出す。C の判定は pending。 -/
-elab "#judgeTree " term:term : command => liftTermElabM do
-  let e ← instantiateMVars (← Term.elabTerm term (some (mkSort .zero)))
-  let node ← unsafe judge false e
+  let node ← unsafe judge e
   IO.println (node.toJson.compress)
 
 /-- 宣言の値の JSON。構造体は欄の名前の object、並びは array、組は 2 つの要素の array、Option は null か中身。
@@ -329,3 +350,10 @@ elab "#declared " module:ident : command => liftTermElabM do
   IO.println (Json.mkObj (values.qsort (·.1 < ·.1)).toList).compress
 
 end Judge
+
+namespace Values
+
+/-- 記録。`#loadRecord` が記録のファイル（values.json）から読んだ値。 -/
+def record : MlReliabilityConditions.Record := Judge.readRecord ()
+
+end Values

@@ -13,7 +13,6 @@ import pytest
 from airas.verification import constants
 from airas.verification.entrypoints import verify as verify_entrypoint
 from airas.verification.observation_and_record.record import (
-    assemble_lean_files,
     assemble_record,
     derived_values,
 )
@@ -23,112 +22,6 @@ from airas.verification.verifiers.formalization_faithfulness import (
     configuration,
 )
 from airas.verification.verifiers.lean import judge
-
-
-def test_lean_literal_writes_nested_types():
-    assert (
-        assemble_lean_files.lean_literal("List (String × List String)", [("a", ["b"])])
-        == '[("a", ["b"])]'
-    )
-    assert (
-        assemble_lean_files.lean_literal("Option ℚ", Fraction(-3, 10))
-        == "(some (-3 / 10 : ℚ))"
-    )
-    assert assemble_lean_files.lean_literal("Option String", None) == "none"
-    assert (
-        assemble_lean_files.lean_literal(
-            "ObservedValue",
-            {"location": "m", "checksum": "c", "number": None, "fields": []},
-        )
-        == '{ location := "m", checksum := (some "c"), number := none, fields := [] }'
-    )
-
-
-def test_lean_literal_splits_long_lists():
-    written = assemble_lean_files.lean_literal(
-        "List ℕ", list(range(assemble_lean_files.LIST_CHUNK + 1))
-    )
-    assert written.startswith("List.flatten [[0, ") and written.endswith(
-        f"], [{assemble_lean_files.LIST_CHUNK}]]"
-    )
-
-
-def test_lean_literal_moves_chunks_of_long_lists_to_parts():
-    parts: list[str] = []
-    written = assemble_lean_files.lean_literal(
-        "List (List ℕ)", [list(range(assemble_lean_files.LIST_CHUNK + 1))], parts
-    )
-    assert written == "[List.flatten [part0, part1]]"
-    assert parts == [
-        f"def part0 : List (ℕ) := [{', '.join(map(str, range(assemble_lean_files.LIST_CHUNK)))}]",
-        f"def part1 : List (ℕ) := [{assemble_lean_files.LIST_CHUNK}]",
-    ]
-
-
-def test_lean_literal_defines_each_shared_value_once():
-    parts: list[str] = []
-    shared: dict[str, str] = {}
-    value: dict[str, Any] = {
-        "location": "m",
-        "checksum": "c",
-        "number": None,
-        "fields": [],
-    }
-    other = value | {"checksum": "d"}
-    assert (
-        assemble_lean_files.lean_literal(
-            "List ObservedValue", [value, other, value], parts, shared
-        )
-        == "[observed0, observed1, observed0]"
-    )
-    assert parts == [
-        'def observed0 : ObservedValue := { location := "m", checksum := (some "c"), number := none, fields := [] }',
-        'def observed1 : ObservedValue := { location := "m", checksum := (some "d"), number := none, fields := [] }',
-    ]
-
-
-def test_the_record_is_split_into_observations_and_checks(monkeypatch):
-    monkeypatch.setitem(
-        assemble_lean_files.STRUCTURES,
-        "Record",
-        [("modelDownloads", "List ObservedValue"), ("agentLog", "List ObservedValue")],
-    )
-    monkeypatch.setattr(assemble_lean_files, "CHECK_FIELDS", ("agentLog",))
-    value: dict[str, Any] = {
-        "location": "m",
-        "checksum": "c",
-        "number": None,
-        "fields": [],
-    }
-    record_values = {
-        "modelDownloads": [value],
-        "agentLog": [value, value | {"checksum": "d"}],
-        "server": {"chatTemplateCheck": {"mismatchedPromptCount": 3}},
-    }
-    shared: dict[str, str] = {}
-    observations = assemble_lean_files.observations_lean(record_values, shared)
-    assert (
-        "def modelDownloads : List ObservedValue := [observed0]" in observations
-        and "agentLog" not in observations
-    )
-    checked = assemble_lean_files.checks_lean(
-        record_values,
-        {literal: f"Observations.{name}" for literal, name in shared.items()},
-    )
-    assert (
-        "def agentLog : List ObservedValue := [Observations.observed0, observed1]"
-        in checked
-    )
-    assert (
-        "def mismatchedPromptCount : ℕ := 3" in checked
-        and "import Observations" in checked
-    )
-    assembled = assemble_lean_files.values_lean()
-    assert (
-        "modelDownloads := Observations.modelDownloads" in assembled
-        and "agentLog := Checks.agentLog" in assembled
-    )
-    assert "mismatchedPromptCount := Checks.mismatchedPromptCount" in assembled
 
 
 def test_merged_puts_the_check_results_into_the_record():
@@ -150,13 +43,9 @@ def test_merged_puts_the_check_results_into_the_record():
 
 
 def test_the_record_fields_are_either_observations_or_checks():
-    names = [name for name, _ in assemble_lean_files.STRUCTURES["Record"]]
+    names = [name for name, _ in assemble_record.STRUCTURES["Record"]]
     assert set(constants.CHECK_FIELDS) <= set(names)
     assert "server" not in constants.CHECK_FIELDS
-
-
-def test_lean_string_escapes():
-    assert assemble_lean_files.lean_string('a"b\\c\nd\x01') == '"a\\"b\\\\c\\nd\\x01"'
 
 
 def test_observed_value_follows_content_not_address():
@@ -606,87 +495,25 @@ def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response()
     ] == ["a.ask", "b.ask", "b.ask"]
 
 
-def judged_node(name, kind, verdict, children=()):
-    return {
-        "name": name,
-        "kind": kind,
-        "verdict": verdict,
-        "reason": "",
-        "definition": "",
-        "counterexamples": [],
-        "children": list(children),
-    }
-
-
-def test_each_claim_is_judged_once_and_put_into_every_place_of_the_tree(monkeypatch):
-    tree = judged_node(
-        "T0",
-        "T",
-        "true",
-        [
-            judged_node(
-                "T1",
-                "T",
-                "true",
-                [judged_node("C1", "C", "pending"), judged_node("C2", "C", "pending")],
-            ),
-            judged_node(
-                "T2",
-                "T",
-                "true",
-                [
-                    judged_node("C2", "C", "pending"),
-                    judged_node("x < y", "math", "true"),
-                ],
-            ),
-        ],
-    )
-    claims = {
-        "C1": judged_node("C1", "C", "true", [judged_node("R1", "R", "true")]),
-        "C2": judged_node("C2", "C", "false", [judged_node("R2", "R", "false")]),
-    }
+def test_judge_reads_the_record_file_and_judges_the_tree_in_one_lean(
+    monkeypatch, tmp_path
+):
     commands = []
 
     def lean_judge(lean, path, command, module):
-        commands.append(command)
-        return tree if command.startswith("#judgeTree") else claims[command.split()[1]]
+        commands.append((command, module))
+        return {"name": "T0", "verdict": "true", "children": []}
 
     monkeypatch.setattr(judge.lake, "build", lambda *args: None)
     monkeypatch.setattr(judge, "_lean_judge", lean_judge)
-    judged = judge.verify_with_lean("T0")
-    assert sorted(commands) == [
-        "#judge C1 Values.record",
-        "#judge C2 Values.record",
-        "#judgeTree T0 Values.record",
+    values = tmp_path / "values.json"
+    assert judge.judge("T0", "TargetClaims", values)["verdict"] == "true"
+    assert commands == [
+        (
+            f'#loadRecord "{values.resolve()}"\n#judge T0 Values.record',
+            "TargetClaims",
+        )
     ]
-    assert [judged["verdict"], *(child["verdict"] for child in judged["children"])] == [
-        "false",
-        "false",
-        "false",
-    ]
-    first, second = (
-        judged["children"][0]["children"][1],
-        judged["children"][1]["children"][0],
-    )
-    assert (
-        first["children"] == second["children"] == claims["C2"]["children"]
-        and "seconds" in second
-    )
-    assert judged["children"][1]["children"][1] == judged_node("x < y", "math", "true")
-
-
-def test_a_node_with_an_undetermined_child_and_no_false_child_is_undetermined():
-    tree = judged_node(
-        "T0",
-        "T",
-        "true",
-        [judged_node("C1", "C", "pending"), judged_node("C2", "C", "pending")],
-    )
-    claims = {
-        "C1": judged_node("C1", "C", "true"),
-        "C2": judged_node("C2", "C", "undetermined"),
-    }
-    assert judge._filled(tree, claims)["verdict"] == "undetermined"
 
 
 def _model(address, sha256, training):
@@ -736,11 +563,3 @@ def test_models_give_their_structures_and_the_states_around_inference(monkeypatc
     assert derived_values.model_states(calls, raw) == [
         {"function": "steps.predict", "before": "m1", "after": "m1", "mode": "eval"}
     ]
-
-
-def test_judge_workers_fits_memory():
-    # 本番の MNIST の記録: 1 本 18 GiB、120 GiB で 30 コア → 5 本。32 GiB なら 1 本。小さい記録はコアの数まで
-    gib = 1 << 30
-    assert judge.judge_workers(18 * gib, 118 * gib, 30) == 5
-    assert judge.judge_workers(18 * gib, 30 * gib, 8) == 1
-    assert judge.judge_workers(gib // 2, 30 * gib, 8) == 8

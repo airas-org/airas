@@ -19,13 +19,11 @@ from airas.verification.constants import (
     DECLARED,
     JUDGEMENT,
     LIBRARY_NAMES_FILE,
+    VALUES,
 )
 from airas.verification.declarations import write_mechanism_files
 from airas.verification.entrypoints._github_client import github_client
-from airas.verification.observation_and_record.record import (
-    assemble_lean_files,
-    assemble_record,
-)
+from airas.verification.observation_and_record.record import assemble_record
 from airas.verification.observation_and_record.record.assemble_record import Builder
 from airas.verification.observation_and_record.record.derived_values import (
     chat_template_mismatches,
@@ -82,7 +80,6 @@ def verify(
         github_client(), repository, mode, connecting_path
     )
     observations = builder.build()
-    shared = assemble_lean_files.write_observations(observations)
     report_time("記録の組み立て", started)
 
     # Lean 以外の検証とビルドは、互いを使わないので同時に動かす。
@@ -90,17 +87,17 @@ def verify(
     started = time.monotonic()
     judge.lake_build("Declarations")
     with ThreadPoolExecutor(max_workers=1) as pool:
-        built = pool.submit(judge.lake_build, "Observations", "TargetClaims", "Judge")
+        built = pool.submit(judge.lake_build, "TargetClaims", "Judge")
         record = merged(
             observations,
             verify_without_lean(builder, observations, judge_model),
         )
         built.result()
-    assemble_lean_files.write(record, builder.errors, shared)
+    assemble_record.write(record, builder.errors)
     report_time("Lean 以外の検証＋ビルド", started)
 
     started = time.monotonic()
-    judged = judge.verify_with_lean(root)
+    judged = judge.judge(root, "TargetClaims", VALUES)
     JUDGEMENT.write_text(
         json.dumps(judged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
