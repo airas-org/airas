@@ -17,7 +17,7 @@ import MlReliabilityConditions
 - 記録（Values.record）は Lean のソースにせず、`#loadRecord` が読んだ値を、計算のときにだけ返す。記録の値は、項の組み立てにもコンパイルにも入らない。
 - C の節には、判定にかかった秒数（seconds）を付ける。
 
-`#declared Declarations` は、宣言の、名前空間の外にある値の定義を JSON で出す（論文の `\decl{鍵}` が引く）。 -/
+`#declared "<合言葉>" Declarations` は、宣言の、名前空間の外にある値の定義を JSON で出す（論文の `\decl{鍵}` が引く）。 -/
 
 open Lean Meta Elab Command
 
@@ -335,9 +335,10 @@ where
     | (``List.nil, _) => return some #[]
     | _ => return none
 
-/-- `#declared Declarations` は、モジュール Declarations の、名前空間の外にある、引数の無い値の定義を、名前 → 値の JSON の object で出す。
+/-- `#declared "<合言葉>" Declarations` は、モジュール Declarations の、名前空間の外にある、引数の無い値の定義を、名前 → 値の JSON の object にし、
+合言葉の付いた 1 行（DECLARED <合言葉> <JSON>）で出す。
 論文の `\decl{鍵}` は、これを引く。 -/
-elab "#declared " module:ident : command => liftTermElabM do
+elab "#declared " password:str module:ident : command => liftTermElabM do
   let env ← getEnv
   let some index := env.getModuleIdx? module.getId | throwError "モジュール {module.getId} が import されていない"
   let mut values := #[]
@@ -347,7 +348,7 @@ elab "#declared " module:ident : command => liftTermElabM do
     if ← isInstance name then continue
     if let some value ← unsafe declaredJson? (mkConst name) then
       values := values.push (name.toString, value)
-  IO.println (Json.mkObj (values.qsort (·.1 < ·.1)).toList).compress
+  IO.println s!"DECLARED {password.getString} {(Json.mkObj (values.qsort (·.1 < ·.1)).toList).compress}"
 
 end Judge
 

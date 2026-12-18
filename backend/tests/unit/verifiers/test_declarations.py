@@ -56,6 +56,35 @@ def test_the_commit_library_names_and_specifications_are_read_from_the_declarati
     assert declarations.specification_names() == ["readSpec", "askSpec"]
 
 
+def test_every_query_to_the_declarations_runs_in_one_lean_and_only_password_lines_are_read(
+    declared, monkeypatch, tmp_path
+):
+    written = []
+
+    def run_lean_file(project, name):
+        text = (project / name).read_text(encoding="utf-8")
+        written.append(text)
+        password = text.split('#declared "')[1].split('"')[0]
+        # 宣言のファイルが出した、合言葉の無い行は読まない
+        output = f'DECLARED 0 {{"x": 1}}\nDECLARED {password} {{"x": 2}}\n'
+        return type("Done", (), {"stdout": output})()
+
+    monkeypatch.setattr(declarations, "LEAN", tmp_path)
+    monkeypatch.setattr(declarations.lake, "build", lambda *args: None)
+    monkeypatch.setattr(declarations.lake, "run_lean_file", run_lean_file)
+    declarations._answers.cache_clear()
+    try:
+        assert declarations.tagged("DECLARED") == '{"x": 2}'
+        assert declarations.declared_values("DeclaredTraining") == []
+        assert len(written) == 1
+        for query in declarations.SPECIFICATION_QUERIES:
+            assert f"#{query} " in written[0] and "Specifications.askSpec" in written[0]
+        with pytest.raises(ValueError):
+            declarations.tagged("DECLARED_ENTRIES")
+    finally:
+        declarations._answers.cache_clear()
+
+
 def test_the_judge_sees_one_specification_with_the_library_parts_and_the_function_that_points_to_it(
     declared,
 ):

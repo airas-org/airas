@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from airas.infra import lake
+from airas.verification import declarations
 from airas.verification._shared.step_time import report_time
 from airas.verification.constants import LEAN
 
@@ -32,14 +33,8 @@ def _lean_judge(lean: Path, path: Path, command: str, module: str) -> dict:
 
 
 def declared() -> dict:
-    """宣言（Declarations.lean）の、名前空間の外にある値の定義の、名前 → 値（論文の \\decl{鍵} が引く）。judge の後に呼ぶ（Judge を build した後）。"""
-    with tempfile.TemporaryDirectory() as folder:
-        return _lean_judge(
-            LEAN,
-            Path(folder) / "Declared.lean",
-            "#declared Declarations",
-            "Declarations",
-        )
+    """宣言（Declarations.lean）の、名前空間の外にある値の定義の、名前 → 値（論文の \\decl{鍵} が引く）。宣言への問い合わせ（declarations.answers）の #declared の結果。"""
+    return json.loads(declarations.tagged("DECLARED"))
 
 
 def judge(root: str, module: str, values: Path) -> dict:

@@ -52,14 +52,7 @@ def chat_template_mismatches(server: dict | None, exchanges: list[dict]) -> int:
 
 def interaction_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
     checks = []
-    for declared in declarations.declared_values(
-        "DeclaredInteraction",
-        {
-            "function": "function.name",
-            "environment": "environmentArgument",
-            "inputs": "inputsArgument",
-        },
-    ):
+    for declared in declarations.declared_values("DeclaredInteraction"):
         for call, original in zip(calls, raw, strict=False):
             if call["function"] != declared["function"]:
                 continue
@@ -81,9 +74,7 @@ def interaction_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
 
 def model_states(calls: list[dict], raw: list[dict]) -> list[dict]:
     states = []
-    for declared in declarations.declared_values(
-        "DeclaredInference", {"function": "function.name"}
-    ):
+    for declared in declarations.declared_values("DeclaredInference"):
         for call, original in zip(calls, raw, strict=False):
             if call["function"] != declared["function"]:
                 continue
@@ -105,9 +96,7 @@ def model_states(calls: list[dict], raw: list[dict]) -> list[dict]:
 
 def training_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
     checks = []
-    for declared in declarations.declared_values(
-        "DeclaredTraining", {"function": "function.name", "epoch": "epochFunction"}
-    ):
+    for declared in declarations.declared_values("DeclaredTraining"):
         epochs: dict[int, list[list[str]]] = {}
         for index, call in enumerate(calls):
             if call["function"] != declared["epoch"]:

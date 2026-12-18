@@ -118,17 +118,29 @@ def rangeConditions (range configuration value : Expr) (inputs : Array Expr) : M
     | none => return Json.mkObj fields
   return Json.arr conditions
 
+open Lean Meta in
+/-- 文字の字面の並びを読む。 -/
+partial def stringLiterals (e : Expr) : MetaM (List String) := do
+  let e ← whnf e
+  if e.isAppOfArity ``List.nil 1 then return []
+  if e.isAppOfArity ``List.cons 3 then
+    let .lit (.strVal head) ← whnf e.appFn!.appArg! | throwError "文字の字面の並びでない"
+    return head :: (← stringLiterals e.appArg!)
+  throwError "文字の字面の並びでない"
+
 open Lean Elab Command Meta in
 /-- 仕様の入力と出力の範囲を、∧ で分けた条件ごとに、1 行で出す。値の範囲の検証が、実験コードの Annotated と突き合わせるのに使う。
-arguments は、実験コードの、仕様の入力に当たる引数の名前（検証器が渡す）。入力の変数は、その名前にする。返り値の変数は result。 -/
-elab "#print_ranges " password:str id:ident arguments:ident* : command => do
+入力の変数の名前は、仕様の振る舞いの inputs（実験コードの、仕様の入力に当たる引数の名前）。返り値の変数は result。 -/
+elab "#print_ranges " password:str id:ident : command => do
   let line ← try
       let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
       liftTermElabM do
         let specification := mkConst name
+        let behavior ← mkAppM ``Specifications.Specification.behavior #[specification]
+        let arguments := (← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[behavior])).toArray.map Name.mkSimple
         let configuration ← mkAppM ``Specifications.Specification.configuration #[specification]
         -- 入力の引数が無いときも、入力の値は要る。その変数は、条件の引数として数えない
-        let names := if arguments.isEmpty then #[`input] else arguments.map (·.getId)
+        let names := if arguments.isEmpty then #[`input] else arguments
         let some types ← splitProduct (← mkAppM ``Specifications.Specification.Input #[specification]) names.size
           | throwError "仕様の入力を、{names.size} 個の引数に分けられない"
         withLocalDeclsDND (names.zip types.toArray) fun inputs => do
@@ -173,16 +185,6 @@ elab "#print_configuration " password:str id:ident : command => do
         pure s!"{id.getId} {(← configurationTerm configuration).compress}"
     catch error => pure s!"{id.getId} error {(← error.toMessageData.toString).replace "\n" " "}"
   logInfo s!"SPECIFICATION_CONFIGURATION {password.getString} {line}"
-
-open Lean Meta in
-/-- 文字の字面の並びを読む。 -/
-partial def stringLiterals (e : Expr) : MetaM (List String) := do
-  let e ← whnf e
-  if e.isAppOfArity ``List.nil 1 then return []
-  if e.isAppOfArity ``List.cons 3 then
-    let .lit (.strVal head) ← whnf e.appFn!.appArg! | throwError "文字の字面の並びでない"
-    return head :: (← stringLiterals e.appArg!)
-  throwError "文字の字面の並びでない"
 
 open Lean Elab Command Meta in
 /-- 仕様の振る舞い（実験コードの場所）を、1 行で出す。実験コードを読む検証器が、どのファイルの、どの関数を読むか、仕様の入力に当たる引数はどれかを決めるのに使う。 -/

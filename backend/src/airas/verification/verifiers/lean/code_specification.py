@@ -6,14 +6,9 @@
 """
 
 import re
-import secrets
 
 from airas.verification import declarations
-from airas.verification._shared.declared_specification import (
-    NAMESPACE,
-    ask_lean,
-    lean_cache,
-)
+from airas.verification._shared.declared_specification import NAMESPACE
 
 LIBRARY_PREFIX = NAMESPACE + "Library."
 
@@ -40,14 +35,10 @@ def read_checks(lean_output: str, password: str) -> dict[str, dict]:
     return checks
 
 
-@lean_cache
 def _checks() -> dict[str, dict]:
-    """宣言の中の仕様 S を、Lean に通して、検査 1 と検査 2 の結果を取る。"""
-    password = secrets.token_hex(16)
+    """宣言の中の仕様 S を、Lean に通して、検査 1 と検査 2 の結果を取る（宣言への問い合わせ declarations.answers の出力から読む）。"""
+    output, password = declarations.answers()
     names = declarations.specification_names()
-    output = ask_lean(
-        [f'#check_specification "{password}" {NAMESPACE}{name}' for name in names]
-    )
     checks = read_checks(output, password)
     missing = [name for name in names if name not in checks]
     if missing:

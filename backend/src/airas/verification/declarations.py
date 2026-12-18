@@ -3,9 +3,12 @@
 仕様 S は、Declarations.lean の namespace Specifications の中に置く。宣言した実験コードの commit は、`def declaredCommit : String := "<commit>"`。
 """
 
+import functools
 import json
 import re
+import secrets
 import shutil
+import threading
 from pathlib import Path
 
 from airas.infra import lake
@@ -19,6 +22,31 @@ MECHANISM_FILES = {
 SPECIFICATION = re.compile(
     r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*:\s*Specification\s*:=", re.M
 )
+ENTRY = re.compile(r"^def (\w+) : DeclaredEntry\b", re.M)
+# 仕様 S への問い合わせのコマンド
+SPECIFICATION_COMMANDS = (
+    Path(__file__).parent / "_shared" / "declared_specification.lean"
+)
+SPECIFICATION_QUERIES = (
+    "check_specification",
+    "print_interface",
+    "print_ranges",
+    "print_configuration",
+    "print_behavior",
+)
+# 宣言の値を問い合わせる型と、出す欄（JSON の名前 → 宣言の欄）
+DECLARED_VALUE_FIELDS = {
+    "DeclaredInteraction": {
+        "function": "function.name",
+        "environment": "environmentArgument",
+        "inputs": "inputsArgument",
+    },
+    "DeclaredInference": {"function": "function.name"},
+    "DeclaredTraining": {"function": "function.name", "epoch": "epochFunction"},
+}
+ENTRY_JSON = """def entryJson (e : DeclaredEntry) : Lean.Json :=
+  Lean.Json.mkObj [("location", e.location), ("content", e.content), ("meaning", Lean.toJson e.meaning)]"""
+_ASKING = threading.Lock()
 
 
 def write_mechanism_files() -> None:
@@ -76,29 +104,82 @@ def declared_call(name: str) -> str:
     return found[0]
 
 
-def declared_values(type_name: str, fields: dict[str, str]) -> list[dict]:
-    """型 type_name の宣言（`def <名前> : <型> :=`）ごとの、欄の値。Lean が JSON で出す。fields は、JSON の名前と、宣言の欄（`function.name` など）。"""
-    names = re.findall(rf"^def (\w+) : {type_name} :=", _text(), re.M)
-    if not names:
-        return []
-    path = LEAN / "DeclaredValues.lean"
-    shown = ", ".join(
-        "Lean.Json.mkObj ["
-        + ", ".join(
-            f'("{key}", Lean.toJson {name}.{field})' for key, field in fields.items()
+def _names(type_name: str) -> list[str]:
+    return re.findall(rf"^def (\w+) : {type_name} :=", _text(), re.M)
+
+
+def _json_line(tag: str, password: str, values: str) -> str:
+    return f'#eval IO.println ("{tag} {password} " ++ ({values}).compress)'
+
+
+def answers() -> tuple[str, str]:
+    """宣言への問い合わせを、1 本の Lean でまとめて動かした出力と、その合言葉。最初の 1 回だけ Lean を動かし、ほかはそれを使う。
+    問い合わせは、仕様 S の検査・型・範囲・構成・振る舞い（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared（Judge.lean）。
+    どの行にも、その場で作る合言葉を付け、読む側は合言葉の付いた行だけを読む（宣言のファイルが出す行は読まない）。"""
+    with _ASKING:
+        return _answers()
+
+
+@functools.cache
+def _answers() -> tuple[str, str]:
+    password = secrets.token_hex(16)
+    lines = [
+        f'#{query} "{password}" Specifications.{name}'
+        for name in specification_names()
+        for query in SPECIFICATION_QUERIES
+    ]
+    for type_name, fields in DECLARED_VALUE_FIELDS.items():
+        if names := _names(type_name):
+            shown = ", ".join(
+                "Lean.Json.mkObj ["
+                + ", ".join(
+                    f'("{key}", Lean.toJson {name}.{field})'
+                    for key, field in fields.items()
+                )
+                + "]"
+                for name in names
+            )
+            lines.append(
+                _json_line(
+                    f"DECLARED_VALUES.{type_name}",
+                    password,
+                    f"Lean.Json.arr #[{shown}]",
+                )
+            )
+    if entries := ENTRY.findall(_text()):
+        shown = ", ".join(f"entryJson {name}" for name in entries)
+        lines.append(
+            _json_line("DECLARED_ENTRIES", password, f"Lean.Json.arr #[{shown}]")
         )
-        + "]"
-        for name in names
-    )
+    lines.append(f'#declared "{password}" Declarations')
+    path = LEAN / "DeclaredValues.lean"
     path.write_text(
-        f"import Declarations\nopen MlReliabilityConditions\n\n#eval IO.println (Lean.Json.arr #[{shown}]).compress\n",
+        "import Lean\nimport CodeSpecificationTemplate\nimport Declarations\nimport Judge\n\n"
+        + SPECIFICATION_COMMANDS.read_text(encoding="utf-8").strip()
+        + f"\n\nopen MlReliabilityConditions\n\n{ENTRY_JSON}\n\n"
+        + "\n".join(lines)
+        + "\n",
         encoding="utf-8",
     )
+    lake.build(LEAN, "Declarations", "Judge")
     try:
-        lake.build(LEAN, "Declarations")
-        output = lake.run_lean_file(LEAN, path.name, check=True).stdout
+        output = lake.run_lean_file(LEAN, path.name).stdout
     finally:
         path.unlink()
-    return json.loads(
-        next(line for line in output.splitlines() if line.startswith("["))
-    )
+    return output, password
+
+
+def tagged(tag: str) -> str:
+    """answers() の出力の、印 tag と合言葉の付いた 1 行の残り。行が無ければ、Lean の出力の終わりを添えて止める。"""
+    output, password = answers()
+    found = re.search(rf"^{re.escape(tag)} {password} (.*)$", output, re.M)
+    if found is None:
+        raise ValueError(f"Lean の出力に {tag} の行が無い\n{output[-2000:]}")
+    return found.group(1)
+
+
+def declared_values(type_name: str) -> list[dict]:
+    """型 type_name の宣言（`def <名前> : <型> :=`）ごとの、欄（DECLARED_VALUE_FIELDS）の値。answers() の Lean が JSON で出す。"""
+    if not _names(type_name):
+        return []
+    return json.loads(tagged(f"DECLARED_VALUES.{type_name}"))

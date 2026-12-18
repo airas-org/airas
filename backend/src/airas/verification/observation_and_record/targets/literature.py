@@ -15,13 +15,12 @@ import re
 import tarfile
 import urllib.request
 
-from airas.infra import lake
-from airas.verification.constants import DECLARATIONS, LEAN, RUN_OUTPUT
+from airas.verification import declarations
+from airas.verification.constants import DECLARATIONS, RUN_OUTPUT
 
 LOCATION = re.compile(
     r"^(?P<source>[^/]+)/(?P<path>.+)#L(?P<first>\d+)-L(?P<last>\d+)$"
 )
-ENTRY = re.compile(r"^def (\w+) : DeclaredEntry\b", re.M)
 SINGLE_FILE = "main.tex"
 
 
@@ -56,25 +55,10 @@ def entry_content(files: dict[str, bytes], path: str, first: int, last: int) -> 
 
 
 def declared_entries() -> list[dict]:
-    """宣言した記載の、場所、記載、意味。Lean が出す。"""
-    names = ENTRY.findall(DECLARATIONS.read_text(encoding="utf-8"))
-    if not names:
+    """宣言した記載の、場所、記載、意味。宣言への問い合わせ（declarations.answers）の Lean が出す。"""
+    if not declarations.ENTRY.findall(DECLARATIONS.read_text(encoding="utf-8")):
         return []
-    path = LEAN / "DeclaredEntries.lean"
-    shown = ", ".join(f"entryJson {name}" for name in names)
-    path.write_text(
-        "import Declarations\nopen MlReliabilityConditions\n\n"
-        "def entryJson (e : DeclaredEntry) : Lean.Json :=\n"
-        '  Lean.Json.mkObj [("location", e.location), ("content", e.content), ("meaning", Lean.toJson e.meaning)]\n\n'
-        f"#eval IO.println (Lean.Json.arr #[{shown}]).compress\n",
-        encoding="utf-8",
-    )
-    lake.build(LEAN, "Declarations")
-    output = lake.run_lean_file(LEAN, path.name, check=True).stdout
-    path.unlink()
-    return json.loads(
-        next(line for line in output.splitlines() if line.startswith("["))
-    )
+    return json.loads(declarations.tagged("DECLARED_ENTRIES"))
 
 
 def fetch_literature(literature: list[dict]) -> list[dict]:
