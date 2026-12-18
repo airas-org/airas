@@ -132,7 +132,8 @@ def lean_literal(
     if type_.startswith("List "):
         inner = type_[len("List ") :]
         items = [lean_literal(inner, item, parts, shared) for item in value]
-        # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ
+        # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ。
+        # ++ でつなぐと、左から写し直した途中の並びが評価の間残り、メモリが短い並びの数の 2 乗で増えるので、List.flatten でつなぐ
         chunks = [
             "[" + ", ".join(items[start : start + LIST_CHUNK]) + "]"
             for start in range(0, len(items), LIST_CHUNK)
@@ -145,7 +146,7 @@ def lean_literal(
                 names.append(f"part{len(parts)}")
                 parts.append(f"def {names[-1]} : List ({inner}) := {chunk}")
             chunks = names
-        return "(" + " ++ ".join(chunks) + ")"
+        return "List.flatten [" + ", ".join(chunks) + "]"
     fields = STRUCTURES[type_]
     literal = (
         "{ "

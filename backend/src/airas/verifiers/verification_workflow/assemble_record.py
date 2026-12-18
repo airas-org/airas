@@ -11,6 +11,7 @@ Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は verify_wit
 - メモリの値の場所は「memory」。中身（SHA-256、数、項目の名前）で追う。関数の入口の検査（pydantic など）で値が写し直されても、同じ値として追える。
   中身を読めない値（辞書やオブジェクト、それを含む並び）の場所は「memory@<アドレス>」。同じオブジェクトだけが同じ値になる。
 - 行（rows）は、行ごとの SHA-256 を持つメモリの値（numpy の配列）の、中身の SHA-256 と、行の SHA-256。
+- モデルの構造（modelStructures）は、呼び出しの引数と戻り値の torch のモデルの、重みの SHA-256 ごとの層（型の名前と、整数の属性の値）。
 - シードと乱数生成器（呼び出しの seed と generator）は、引数 seed を受けて乱数生成器を返した呼び出しから取り、その生成器（アドレス）を受け取った呼び出しに入れる。
 - ファイルの値の場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力（outputs/）か、データの用意の記録から取る。
 - やりとり（exchanges）は、中継の記録。送った関数は、リクエストのプロンプトと同じ中身のファイルを読んだ呼び出しの関数。
@@ -196,6 +197,25 @@ def _arrays(arguments: dict) -> list[dict]:
     ]
 
 
+def model_structures(raw: list[dict]) -> list[tuple[str, list[dict]]]:
+    """呼び出しの引数と戻り値（戻る時点の引数も）の torch のモデルの、重みの SHA-256 → 層。"""
+    found = {
+        item["sha256"]: [
+            {"kind": layer["kind"], "size": layer["size"]} for layer in item["layers"]
+        ]
+        for original in raw
+        for group in (
+            original.get("arguments") or {},
+            original.get("argumentsAfter") or {},
+            {"": original.get("returned")},
+        )
+        for value in group.values()
+        for item in _elements(value)
+        if item and "layers" in item and "sha256" in item
+    }
+    return sorted(found.items())
+
+
 def _text_values(value: dict | None) -> list[str]:
     """値の中の文字列（並びの中も）。取り出しの照合で、呼び出しに渡された文として使う。"""
     if value is None:
@@ -352,10 +372,9 @@ class Builder:
                     )
                 }.items()
             ),
-            "modelStructures": [],
+            "modelStructures": model_structures(trace["calls"] or []),
             "trialScores": [],
             "saveEpochs": [],
-            "modelStates": [],
             "literatureDownloads": [
                 {"source": entry["source"], "checksum": entry["checksum"]}
                 for entry in self.json(LITERATURE_FILE)

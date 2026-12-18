@@ -58,6 +58,7 @@ CHECK_FIELDS = (
     "agentLog",
     "trainingChecks",
     "interactionChecks",
+    "modelStates",
     "selectiveChecks",
     "paperCheck",
     "paperJudgements",

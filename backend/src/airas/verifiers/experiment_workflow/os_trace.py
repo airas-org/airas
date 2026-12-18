@@ -136,6 +136,41 @@ PERF_MAP = re.compile(r"^/tmp/perf-\d+\.map$")
 SPY = Path(sys.executable).parent / "py-spy"
 STEP_LIMIT = 2000  # 関数の枠が、いまの枠になるまでに進める命令の数の上限（3.12 と 3.13 では、30 ほど）
 VALUE_LIMIT = 100_000  # 1 つの値の中で読む、並びの要素の数の上限
+
+# 型（PyTypeObject）の中の位置（3.12 と 3.13）: tp_name、tp_flags、tp_base、tp_dictoffset
+TYPE_NAME, TYPE_FLAGS, TYPE_BASE, TYPE_DICT_OFFSET = 24, 168, 256, 288
+# Py_TPFLAGS_MANAGED_DICT と、その辞書の場所（値の前）
+MANAGED_DICT, MANAGED_DICT_OFFSET = 1 << 4, -24
+TENSOR_BASE = "torch._C.TensorBase"
+# torch のテンソル（C++ の TensorImpl）の中の位置は、torch の版で変わるので、相手と同じ Python と torch で割り出す。
+# 形・間隔・始まりの位置・要素の数がどれも違う値になるテンソルを作り、TensorImpl と StorageImpl の中から、その値の場所を探す
+TORCH_LAYOUT = """
+import ctypes, json, sys
+sys.path.insert(0, sys.argv[1])
+import torch
+def words(address, count): return list((ctypes.c_uint64 * count).from_address(address))
+def where(values, found): return next(8 * i for i in range(len(values) - len(found) + 1) if values[i:i + len(found)] == found)
+t = torch.arange(5 * 6 * 7, dtype=torch.float64).reshape(5, 6, 7)[2:]
+impl, storage = t._cdata, t.untyped_storage()._cdata
+inside = words(impl, 64)
+layout = {"impl": where(words(id(t), 8), [impl]), "storage": where(inside, [storage]),
+          "data": where(words(storage, 16), [t.untyped_storage().data_ptr()]), "sizes": where(inside, [3, 6, 7]),
+          "strides": where(inside, [42, 7, 1]), "offset": where(inside, [84])}
+assert words(impl + layout["sizes"] - 8, 1) == [3]
+types = [getattr(torch, name) for name in ("uint8", "int8", "int16", "int32", "int64", "float16", "float32", "float64", "bool", "bfloat16")]
+# 最初の 8 つの型の番号（ScalarType）は 0〜7。その番号が 2 バイトで並ぶ場所が、型の場所
+places = None
+for number, dtype in enumerate(types[:8]):
+    raw = ctypes.string_at(torch.zeros(1, dtype=dtype)._cdata, 512)
+    found = {i for i in range(0, 510, 2) if int.from_bytes(raw[i:i + 2], "little") == number}
+    places = found if places is None else places & found
+layout["dtype"] = min(places)
+layout["types"] = {}
+for dtype in types:
+    x = torch.zeros(1, dtype=dtype)
+    layout["types"][str(int.from_bytes(ctypes.string_at(x._cdata + layout["dtype"], 2), "little"))] = [str(dtype).removeprefix("torch."), x.element_size()]
+print(json.dumps(layout))
+"""
 # 3.12 と 3.13 の、関数の枠（_PyInterpreterFrame）と関数のコード（PyCodeObject）の中の位置。枠の先頭はコード、引数の値の場所は 72 バイト目から並ぶ。
 # コードの 48 バイト目から co_flags、co_argcount、co_posonlyargcount、co_kwonlyargcount（4 バイトずつ）、96 バイト目が co_localsplusnames、128 バイト目が co_qualname
 FRAME_ARGUMENTS, CODE_COUNTS, CODE_NAMES, CODE_QUALIFIED_NAME = 72, 48, 96, 128
@@ -416,8 +451,9 @@ def python_object(
 
     contents（CPython 3.12 と 3.13）なら、中身も読む。None、真偽、整数、小数、文字列は、値。バイト列は、長さと SHA-256。
     並び（list、tuple）は、要素ごとに同じ形（要素の数の上限は VALUE_LIMIT）。numpy の配列は、形と、C の並びで隙間なく並ぶなら、値のバイト列の SHA-256 と、
-    行（先頭の次元）ごとのバイト列の SHA-256（行の数の上限は VALUE_LIMIT）。
-    ほかの型（辞書、モデルなど）は、型の名前と場所だけ。"""
+    行（先頭の次元）ごとのバイト列の SHA-256（行の数の上限は VALUE_LIMIT）。torch のテンソル（CPU）も、numpy の配列と同じ取り方。
+    torch のモデル（nn.Module）は、層、学習モードか、重みの SHA-256（read_module）。
+    ほかの型（辞書など）は、型の名前と場所だけ。"""
     if address == 0:
         return None
     try:
@@ -432,9 +468,8 @@ def python_object(
 
 
 def read_object(thread: int, address: int, contents: bool, budget: list[int]) -> dict:
-    name = read_string(
-        thread, read_word(thread, read_word(thread, address + 8) + 24)
-    )  # ob_type の tp_name
+    kind = read_word(thread, address + 8)  # ob_type
+    name = read_string(thread, read_word(thread, kind + TYPE_NAME))
     value = {"type": name, "address": address}
     if not contents:
         return value
@@ -514,16 +549,213 @@ def read_object(thread: int, address: int, contents: bool, budget: list[int]) ->
             stride for length, stride in zip(shape, strides, strict=False) if length > 1
         ]
         if flags & 1 and spans and spans[-1] > 0:
-            raw = read_bytes(thread, data, spans[-1] * math.prod(shape))
-            value["sha256"] = hashlib.sha256(raw).hexdigest()
-            if shape[0] <= budget[0]:
-                budget[0] -= shape[0]
-                size = len(raw) // shape[0]
-                value["rows"] = [
-                    hashlib.sha256(raw[index * size : (index + 1) * size]).hexdigest()
-                    for index in range(shape[0])
-                ]
+            add_bytes(
+                value,
+                read_bytes(thread, data, spans[-1] * math.prod(shape)),
+                list(shape),
+                budget,
+            )
+    elif TENSOR_BASE in (chain := type_chain(thread, kind)):
+        read_tensor(thread, address, value, budget)
+    elif "Module" in chain:
+        read_module(thread, address, value)
     return value
+
+
+def add_bytes(value: dict, raw: bytes, shape: list[int], budget: list[int]) -> None:
+    """配列の値のバイト列の SHA-256 と、行（先頭の次元）ごとのバイト列の SHA-256（行の数の上限は、残りの budget）。"""
+    value["sha256"] = hashlib.sha256(raw).hexdigest()
+    if shape and shape[0] <= budget[0]:
+        budget[0] -= shape[0]
+        size = len(raw) // shape[0] if shape[0] else 0
+        value["rows"] = [
+            hashlib.sha256(raw[index * size : (index + 1) * size]).hexdigest()
+            for index in range(shape[0])
+        ]
+
+
+def type_chain(thread: int, kind: int) -> list[str]:
+    """型と、その基底の型（tp_base をたどる）の名前。"""
+    names: list[str] = []
+    while kind and len(names) < 64:
+        names.append(read_string(thread, read_word(thread, kind + TYPE_NAME)))
+        kind = read_word(thread, kind + TYPE_BASE)
+    return names
+
+
+MINORS: dict[int, int | None] = {}
+
+
+def read_dict(thread: int, address: int) -> dict[str, int]:
+    """辞書（3.12 と 3.13）の、文字列の鍵 → 値の場所。並びは、鍵の表の順（分割された表では、型の初めのインスタンスで鍵を足した順）。"""
+    if thread not in MINORS:
+        MINORS[thread] = python_minor(thread)
+    # ma_keys、ma_values
+    keys, values = read_word(thread, address + 32), read_word(thread, address + 40)
+    header = read_bytes(thread, keys, 32)
+    index_bytes, general = 1 << header[9], header[10] == 0
+    count = struct.unpack_from("q", header, 24)[0]
+    size = 24 if general else 16  # 鍵の表の 1 項目（hash、key、value か、key、value）
+    entries = read_bytes(thread, keys + 32 + index_bytes, size * count)
+    slots: tuple[int, ...] = ()
+    if values:
+        # 3.13 は、値の並びの前に 8 バイト（capacity など）がある
+        start, capacity = (
+            (8, read_bytes(thread, values, 1)[0])
+            if MINORS[thread] == 13
+            else (0, count)
+        )
+        slots = struct.unpack(
+            f"{min(count, capacity)}Q",
+            read_bytes(thread, values + start, 8 * min(count, capacity)),
+        )
+    result = {}
+    for index in range(count):
+        key = struct.unpack_from("Q", entries, index * size + (8 if general else 0))[0]
+        item = (
+            (slots[index] if index < len(slots) else 0)
+            if values
+            else struct.unpack_from("Q", entries, index * size + size - 8)[0]
+        )
+        name = python_object(thread, key, True) if key and item else None
+        if name and name.get("type") == "str" and "value" in name:
+            result[name["value"]] = item
+    return result
+
+
+def attributes(thread: int, address: int) -> dict[str, int]:
+    """インスタンスの属性の辞書（鍵 → 値の場所）。辞書がまだ作られていない（値だけ持つ）インスタンスは、空。"""
+    kind = read_word(thread, address + 8)
+    if read_word(thread, kind + TYPE_FLAGS) & MANAGED_DICT:
+        dictionary = read_word(thread, address + MANAGED_DICT_OFFSET)
+    else:
+        offset = struct.unpack("q", read_bytes(thread, kind + TYPE_DICT_OFFSET, 8))[0]
+        dictionary = read_word(thread, address + offset) if offset > 0 else 0
+    return read_dict(thread, dictionary) if dictionary and not dictionary & 1 else {}
+
+
+LAYOUTS: dict[tuple[str, str], dict | None] = {}
+TORCH_PLACES: dict[int, tuple[str, str] | None] = {}
+
+
+def torch_layout(thread: int) -> dict | None:
+    """相手の torch のテンソルの中の位置。相手の Python で、相手が読み込んだ torch を import して割り出す（torch ごとに 1 回）。"""
+    if thread not in TORCH_PLACES:
+        found = re.search(
+            r"(/\S+)/torch/lib/libtorch_python\.so",
+            Path(f"/proc/{thread}/maps").read_text(),
+        )
+        TORCH_PLACES[thread] = (
+            (os.readlink(f"/proc/{thread}/exe"), found[1]) if found else None
+        )
+    place = TORCH_PLACES[thread]
+    if place is None:
+        return None
+    if place not in LAYOUTS:
+        done = subprocess.run(
+            [place[0], "-I", "-c", TORCH_LAYOUT, place[1]],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        LAYOUTS[place] = json.loads(done.stdout) if done.returncode == 0 else None
+    return LAYOUTS[place]
+
+
+def read_tensor(thread: int, address: int, value: dict, budget: list[int]) -> None:
+    """torch のテンソル（CPU）の、形、型、C の並びで隙間なく並ぶなら、値のバイト列の SHA-256 と行ごとの SHA-256（numpy の配列と同じ取り方）。"""
+    layout = torch_layout(thread)
+    if layout is None:
+        return
+    impl = read_word(thread, address + layout["impl"])
+    rank = read_word(thread, impl + layout["sizes"] - 8)
+    if rank > 5:  # 6 次元以上は、形を別の場所に置く
+        return
+    shape = list(
+        struct.unpack(f"{rank}q", read_bytes(thread, impl + layout["sizes"], 8 * rank))
+    )
+    strides = list(
+        struct.unpack(
+            f"{rank}q", read_bytes(thread, impl + layout["strides"], 8 * rank)
+        )
+    )
+    dtype = layout["types"].get(
+        str(struct.unpack("H", read_bytes(thread, impl + layout["dtype"], 2))[0])
+    )
+    if dtype is None:
+        return
+    value["shape"], value["dtype"] = shape, dtype[0]
+    expected = [math.prod(shape[index + 1 :]) for index in range(rank)]
+    if any(
+        length > 1 and stride != step
+        for length, stride, step in zip(shape, strides, expected, strict=True)
+    ):
+        return
+    data = read_word(
+        thread, read_word(thread, impl + layout["storage"]) + layout["data"]
+    )
+    offset = read_word(thread, impl + layout["offset"])
+    add_bytes(
+        value,
+        read_bytes(thread, data + offset * dtype[1], dtype[1] * math.prod(shape)),
+        shape,
+        budget,
+    )
+
+
+def read_module(thread: int, address: int, value: dict) -> None:
+    """torch のモデル（nn.Module）の、層（子の無い部品ごとの、型の名前と、整数の属性の値）、学習モードか、
+    重み（パラメータとバッファ）の、名前・形・型・SHA-256 の並びの SHA-256。"""
+    top = attributes(thread, address)
+    if not {"_parameters", "_buffers", "_modules", "training"} <= top.keys():
+        return
+    weights: list[list] = []
+    layers: list[dict] = []
+
+    def walk(prefix: str, place: int, own: dict[str, int]) -> None:
+        for kind in ("_parameters", "_buffers"):
+            for name, item in read_dict(thread, own[kind]).items():
+                tensor = python_object(thread, item, True, [0])
+                if tensor and tensor.get("type") != "NoneType":
+                    if "sha256" not in tensor:
+                        raise ValueError(f"重み {prefix}{name} が読めない")
+                    weights.append(
+                        [
+                            prefix + name,
+                            tensor["shape"],
+                            tensor["dtype"],
+                            tensor["sha256"],
+                        ]
+                    )
+        children = read_dict(thread, own["_modules"])
+        if not children:
+            sizes = [
+                python_object(thread, item, True, [0]) or {}
+                for name, item in own.items()
+                if not name.startswith("_")
+            ]
+            layers.append(
+                {
+                    "kind": read_string(
+                        thread,
+                        read_word(thread, read_word(thread, place + 8) + TYPE_NAME),
+                    ),
+                    "size": [
+                        size["value"]
+                        for size in sizes
+                        if size.get("type") == "int" and size.get("value", -1) >= 0
+                    ],
+                }
+            )
+        for name, child in children.items():
+            walk(f"{prefix}{name}.", child, attributes(thread, child))
+
+    walk("", address, top)
+    value["layers"] = layers
+    value["training"] = read_object(thread, top["training"], True, [0]).get("value")
+    value["sha256"] = hashlib.sha256(
+        json.dumps(weights, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 def socket_address(thread: int, address: int, length: int) -> tuple[str, int] | None:
@@ -770,6 +1002,12 @@ def trace(
                     call["returned"] = python_object(
                         thread, address, minors.get(process) in (12, 13)
                     )
+                # 引数のモデルは、戻る時点でも読む（推論の前後で、重みとモードが変わったか）
+                call["argumentsAfter"] = {
+                    name: python_object(thread, value["address"], True)
+                    for name, value in (call["arguments"] or {}).items()
+                    if value and "layers" in value
+                }
             return True
         return False
 

@@ -5,6 +5,8 @@
   入力は、inputsArgument の引数の値（行、または行の並び）の、（項目の名前、数）。
 - 学習の照合（trainingChecks）は、Declarations.lean の DeclaredTraining の関数の呼び出しごと。データは、配列の引数の SHA-256。
   エポックごとの行は、その呼び出しの中の epochFunction の呼び出しごとの、配列の引数の行の SHA-256。
+- 推論の前後のモデル（modelStates）は、Declarations.lean の DeclaredInference の関数の呼び出しごとの、引数のモデルの、
+  入口と戻る時点の重みの SHA-256 と、戻る時点のモード（train か eval。読めなければ空）。引数にモデルが無い呼び出しは、数えない。
 - プロンプトのひな形の照合は、引数 template と placeholder を受ける関数ごと。データの行のどれかの値を、印に入れたものと、書いたプロンプトを比べる。
 - 取り出しの照合は、ファイルを書く関数ごと。書いたファイルのどの行も、その呼び出しに渡されたもの（読んだファイル、文字列の値）の中にあるか。
 検証できなかった欄は、その欄の行が成り立たない値にし、理由を verification/values_errors.json に残す。
@@ -82,10 +84,11 @@ def verify_without_lean(
         "runValueChecks": lambda: run_value_checks(
             calls, builder.metrics, builder.mode
         ),
-        # 学習とやり取りは、どちらも宣言を同じファイル（DeclaredValues.lean）で問い合わせるので、続けて回す
+        # 学習とやり取りと推論は、どれも宣言を同じファイル（DeclaredValues.lean）で問い合わせるので、続けて回す
         "trainingAndInteractionChecks": lambda: (
             training_checks(calls, raw),
             interaction_checks(calls, raw),
+            model_states(calls, raw),
         ),
         "agentLog": lambda: agent_log_check(builder),
         "literatureJudgements": lambda: builder.attempt(
@@ -112,7 +115,7 @@ def verify_without_lean(
     with ThreadPoolExecutor(max_workers=CHECK_WORKERS) as pool:
         results = dict(zip(tasks, pool.map(run, tasks), strict=False))
     report_time("Lean 以外の検証", started)
-    training, interaction = results.pop("trainingAndInteractionChecks")
+    training, interaction, states = results.pop("trainingAndInteractionChecks")
     return {
         key: value
         for key, value in results.items()
@@ -121,6 +124,7 @@ def verify_without_lean(
         "codeChecks": [results[f"codeChecks.{name}"] for name in names],
         "trainingChecks": training,
         "interactionChecks": interaction,
+        "modelStates": states,
         "selectiveChecks": [],
         "paperCheck": EMPTY_PAPER_CHECK,
         "paperJudgements": [],
@@ -287,6 +291,30 @@ def interaction_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
                 }
             )
     return checks
+
+
+def model_states(calls: list[dict], raw: list[dict]) -> list[dict]:
+    states = []
+    for declared in declarations.declared_values(
+        "DeclaredInference", {"function": "function.name"}
+    ):
+        for call, original in zip(calls, raw, strict=False):
+            if call["function"] != declared["function"]:
+                continue
+            after = original.get("argumentsAfter") or {}
+            states += [
+                {
+                    "function": declared["function"],
+                    "before": value.get("sha256", ""),
+                    "after": after.get(name, {}).get("sha256", ""),
+                    "mode": {True: "train", False: "eval"}.get(
+                        after.get(name, {}).get("training"), ""
+                    ),
+                }
+                for name, value in (original.get("arguments") or {}).items()
+                if value and "layers" in value
+            ]
+    return states
 
 
 def training_checks(calls: list[dict], raw: list[dict]) -> list[dict]:

@@ -188,6 +188,7 @@ def _prepare_parquet(dataset: dict, mode: str) -> dict:
         "name": dataset["name"],
         "location": location,
         "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "kind": "table",
         "fields": [
             {
                 "name": field.name,
@@ -207,7 +208,9 @@ def _prepare_parquet(dataset: dict, mode: str) -> dict:
 
 
 def _prepare_npz(dataset: dict, mode: str) -> dict:
-    """データのファイル（npz）を、実験が読む場所に用意する。試運転では、乱数の配列を書く（本番のデータで先に実験しないため）。"""
+    """データのファイル（npz）を、実験が読む場所に用意する。試運転では、乱数の配列を書く（本番のデータで先に実験しないため）。
+
+    rows は、arrays に書いた順の、配列ごとの値のバイト列の SHA-256（実験コードが返す配列と、同じ取り方で比べる）。"""
     path = Path(dataset["path"])
     path.parent.mkdir(parents=True, exist_ok=True)
     if mode == "sanity":
@@ -246,6 +249,7 @@ def _prepare_npz(dataset: dict, mode: str) -> dict:
         "name": dataset["name"],
         "location": location,
         "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "kind": "arrays",
         "fields": [
             {
                 "name": key,
@@ -254,6 +258,11 @@ def _prepare_npz(dataset: dict, mode: str) -> dict:
                 "shape": arrays[key][0][1:],
             }
             for key in sorted(arrays)
+        ],
+        "path": str(path),
+        "folder": str(path.parent),
+        "rows": [
+            hashlib.sha256(arrays[key][2]).hexdigest() for key in dataset["arrays"]
         ],
         "testRowSha256s": test_rows,
     }

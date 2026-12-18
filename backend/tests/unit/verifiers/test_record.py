@@ -38,8 +38,8 @@ def test_lean_literal_splits_long_lists():
     written = write_lean_files.lean_literal(
         "List ℕ", list(range(write_lean_files.LIST_CHUNK + 1))
     )
-    assert written.startswith("([0, ") and written.endswith(
-        f"] ++ [{write_lean_files.LIST_CHUNK}])"
+    assert written.startswith("List.flatten [[0, ") and written.endswith(
+        f"], [{write_lean_files.LIST_CHUNK}]]"
     )
 
 
@@ -48,7 +48,7 @@ def test_lean_literal_moves_chunks_of_long_lists_to_parts():
     written = write_lean_files.lean_literal(
         "List (List ℕ)", [list(range(write_lean_files.LIST_CHUNK + 1))], parts
     )
-    assert written == "[(part0 ++ part1)]"
+    assert written == "[List.flatten [part0, part1]]"
     assert parts == [
         f"def part0 : List (ℕ) := [{', '.join(map(str, range(write_lean_files.LIST_CHUNK)))}]",
         f"def part1 : List (ℕ) := [{write_lean_files.LIST_CHUNK}]",
@@ -679,3 +679,60 @@ def test_a_node_with_an_undetermined_child_and_no_false_child_is_undetermined():
         "C2": judged_node("C2", "C", "undetermined"),
     }
     assert verify_with_lean._filled(tree, claims)["verdict"] == "undetermined"
+
+
+def _model(address, sha256, training):
+    return {
+        "type": "Sequential",
+        "address": address,
+        "sha256": sha256,
+        "training": training,
+        "layers": [{"kind": "Linear", "size": [4, 3]}, {"kind": "ReLU", "size": []}],
+    }
+
+
+def test_models_give_their_structures_and_the_states_around_inference(monkeypatch):
+    monkeypatch.setattr(
+        verify_without_lean.declarations,
+        "declared_values",
+        lambda *_: [{"function": "steps.predict"}],
+    )
+    inputs = _array("x", ["x1"])
+    raw = [
+        {
+            "arguments": {"seed": {"type": "int", "value": 0}},
+            "returned": _model(1, "m0", True),
+        },
+        {
+            "arguments": {"model": _model(1, "m0", True), "inputs": inputs},
+            "argumentsAfter": {"model": _model(1, "m1", True)},
+            "returned": _model(1, "m1", True),
+        },
+        {
+            "arguments": {"model": _model(1, "m1", True), "inputs": inputs},
+            "argumentsAfter": {"model": _model(1, "m1", False)},
+        },
+        {"arguments": {"inputs": inputs}},
+    ]
+    calls = [
+        {"function": name}
+        for name in (
+            "steps.initialize",
+            "steps.train",
+            "steps.predict",
+            "steps.predict",
+        )
+    ]
+    layers = [{"kind": "Linear", "size": [4, 3]}, {"kind": "ReLU", "size": []}]
+    assert assemble_record.model_structures(raw) == [("m0", layers), ("m1", layers)]
+    assert verify_without_lean.model_states(calls, raw) == [
+        {"function": "steps.predict", "before": "m1", "after": "m1", "mode": "eval"}
+    ]
+
+
+def test_judge_workers_fits_memory():
+    # 本番の MNIST の記録: 1 本 18 GiB、120 GiB で 30 コア → 5 本。32 GiB なら 1 本。小さい記録はコアの数まで
+    gib = 1 << 30
+    assert verify_with_lean.judge_workers(18 * gib, 118 * gib, 30) == 5
+    assert verify_with_lean.judge_workers(18 * gib, 30 * gib, 8) == 1
+    assert verify_with_lean.judge_workers(gib // 2, 30 * gib, 8) == 8

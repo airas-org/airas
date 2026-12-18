@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+import resource
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -69,6 +71,11 @@ def declared() -> dict:
         )
 
 
+def judge_workers(peak: int, available: int, cpus: int) -> int:
+    """同時に動かす判定の Lean の数。1 本の最大のメモリ peak で、使えるメモリ available の 8 割を割った数（1 以上、コアの数以下）。"""
+    return max(1, min(cpus, int(available * 0.8) // max(peak, 1)))
+
+
 def verify_with_lean(root: str, module: str = "TargetClaims") -> dict:
     """Lean の検証。Values.lean をビルドし、根の T（モジュール module の定義）の木の判定を出す。
     #judgeTree で木の形を出し、C ごとに #judge を別の Lean で同時に動かして、木にはめる。C には、判定にかかった秒数（seconds）を付ける。"""
@@ -93,8 +100,19 @@ def verify_with_lean(root: str, module: str = "TargetClaims") -> dict:
             )
             return judged | {"seconds": round(time.monotonic() - started, 1)}
 
-        # C は記録だけを受け取り、ほかの C の判定を使わないので、同時に判定できる。木の 2 か所に出る C も、判定は 1 回
-        with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
+        # C は記録だけを受け取り、ほかの C の判定を使わないので、同時に判定できる。木の 2 か所に出る C も、判定は 1 回。
+        # 大きな記録では Lean 1 本のメモリが大きくなるので、同時に動かす数は、それまでの Lean（ビルドと木の形）の最大のメモリから決める
+        peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024
+        meminfo = Path("/proc/meminfo").read_text()
+        found = re.search(r"MemAvailable:\s+(\d+)", meminfo)
+        available = int(found[1]) * 1024 if found else 0
+        workers = judge_workers(peak, available, os.cpu_count() or 1)
+        print(
+            f"判定の Lean: 1 本の最大のメモリ {peak >> 20} MiB、"
+            f"使えるメモリ {available >> 20} MiB、同時に {workers} 本",
+            flush=True,
+        )
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             claims = dict(zip(names, pool.map(claim, names), strict=False))
     report_time("Lean の検証（R の計算と伝播）", started)
     return _filled(tree, claims)
