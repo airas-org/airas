@@ -5,6 +5,7 @@ agent の実行環境の設定から呼ばれる（hook の入力は、標準入
 1 回に、commit を 1 つ足す。commit のファイルは、前回から増えたログの行（生ログ）。commit の文は、道具の番号と、ログごとの行数とハッシュチェーンの値。
 ハッシュチェーンは、ログの 1 行ごとに、前の値と合わせて、ハッシュ値を取ったもの。足した後で、ログを書き換えると、値が合わなくなる。
 GitHub に出さない文字（メールアドレスなど）は、手元のファイル（~/.config/formal-first-verification/hidden.txt。1 行に 1 つ）に書いておくと、伏せてから足す。
+クレデンシャルのファイル（~/.airas/credentials.json）の値も、実行のたびに読んで、伏せてから足す（秘密でない名前の値は除く）。
 ハッシュチェーンの値は、伏せる前のログから取る。なので、伏せた行より後ろの値は、足したログと合わなくなり、検証は「改変されていない」を偽にする。
 --from-now を付けると、まだ足していない会話のログは、その時点の行数とハッシュチェーンの値だけを足し（logs/<ログの名前>/start.json）、中身は、その後の行から足す。
 会話の途中から記録を始めるとき（研究の前の会話を出さないとき）に使う。subagent のログは、いつも 1 行目から足す。
@@ -23,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # 相対 import にしない: このファイルは、ファイル名を指して直に動かされることがある
+from airas.core.credentials import CREDENTIAL_SPECS, CREDENTIALS_PATH
 from airas.verification.constants import AGENT_LOG_BRANCH
 
 # ブランチの中の、ログの置き場。logs/<ログの名前>/<最初の行>-<最後の行>.jsonl
@@ -62,10 +64,24 @@ def complete_lines(transcript: Path) -> list[bytes]:
         return [line for line in lines if line.endswith(b"\n")]
 
 
+def credential_values() -> list[bytes]:
+    """クレデンシャルのファイルの値。秘密でない名前（CREDENTIAL_SPECS の is_secret=False）の値は除く。"""
+    if not CREDENTIALS_PATH.exists():
+        return []
+    # 読めないときはエラーにして、伏せないまま足すことはしない（load_credentials は空にして続けるので使わない）
+    credentials = json.loads(CREDENTIALS_PATH.read_text(encoding="utf-8"))
+    non_secret = {spec.name for spec in CREDENTIAL_SPECS if not spec.is_secret}
+    return [
+        value.encode()
+        for name, value in credentials.items()
+        if name not in non_secret and isinstance(value, str) and value
+    ]
+
+
 def hidden_strings() -> list[bytes]:
     """GitHub に出さない文字。手元のファイルから読む（リポジトリには置かない）。"""
     listed = Path.home() / ".config" / "formal-first-verification" / "hidden.txt"
-    return (
+    hidden = (
         [
             line.encode()
             for line in listed.read_text(encoding="utf-8").splitlines()
@@ -74,6 +90,8 @@ def hidden_strings() -> list[bytes]:
         if listed.exists()
         else []
     )
+    # 長いものから伏せる: 短い値が長い値の一部のとき、長い値の残りが出ないように
+    return sorted(hidden + credential_values(), key=len, reverse=True)
 
 
 def hide(line: bytes, hidden: list[bytes]) -> bytes:

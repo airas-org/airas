@@ -438,6 +438,63 @@ def test_a_hidden_string_is_not_pushed_and_makes_the_later_anchors_mismatch(tmp_
     ] == [3, 4]
 
 
+def test_the_values_of_the_credentials_file_are_not_pushed(tmp_path):
+    """クレデンシャルのファイルの値は、伏せてから足す。名前と、秘密でない名前（GITHUB_OWNER）の値は、そのまま。"""
+    remote, project = make_project(tmp_path)
+    home = tmp_path / "home"
+    (home / ".airas").mkdir(parents=True)
+    (home / ".airas" / "credentials.json").write_text(
+        json.dumps(
+            {"SAMPLE": "aaa-secret", "SAMPLE2": "bk-ddd", "GITHUB_OWNER": "someone"}
+        )
+    )
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_bytes(
+        b"".join(log("SAMPLE uses aaa-secret and bk-ddd for someone"))
+    )
+    run_hook(
+        {
+            "session_id": "s",
+            "transcript_path": str(transcript),
+            "hook_event_name": "Stop",
+            "tool_use_id": None,
+        },
+        project,
+        home,
+    )
+    logs, _, _ = assemble_record.read_branch(remote, "agent-log")
+    pushed_text = b"".join(logs["session.jsonl"])
+    assert b"aaa-secret" not in pushed_text and b"bk-ddd" not in pushed_text
+    assert b"SAMPLE uses [hidden] and [hidden] for someone" in pushed_text
+
+
+def test_a_credentials_file_that_is_not_json_pushes_nothing(tmp_path):
+    """クレデンシャルのファイルが JSON として読めないと、伏せないまま足すことはせず、何も足さない。"""
+    import subprocess
+
+    remote, project = make_project(tmp_path)
+    home = tmp_path / "home"
+    (home / ".airas").mkdir(parents=True)
+    (home / ".airas" / "credentials.json").write_text("SAMPLE2=bk-ddd\n")
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_bytes(b"".join(log("bk-ddd")))
+    process = run_hook(
+        {
+            "session_id": "s",
+            "transcript_path": str(transcript),
+            "hook_event_name": "Stop",
+            "tool_use_id": None,
+        },
+        project,
+        home,
+        wait=False,
+    )
+    assert process.wait() != 0
+    assert not subprocess.run(
+        ["git", "ls-remote", str(remote)], check=True, capture_output=True, text=True
+    ).stdout
+
+
 def test_hooks_running_at_the_same_time_all_push(tmp_path):
     """道具の呼び出しが並んで走ると、hook も並んで走る。どの値も、足される。"""
     remote, project = make_project(tmp_path)
