@@ -136,32 +136,32 @@ abbrev judgedPass (record : Record) (s : String) : Prop :=
   AtMost ((record.codeChecksOf s).map (·.judgement.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.codeChecksOf s).map (·.judgement.verdict))
 end Specification
 
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
-abbrev SettingsMatch (record : Record) (F : DeclaredFunction) : Prop :=
-  ∀ c ∈ record.callsOf F.name, ∀ u ∈ F.settings, ∃ v ∈ c.settings, AtMost u v ∧ AtMost v u
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
+abbrev SettingsMatch (record : Record) (function : DeclaredFunction) : Prop :=
+  ∀ c ∈ record.callsOf function.name, ∀ u ∈ function.settings, ∃ v ∈ c.settings, AtMost u v ∧ AtMost v u
 
-/-- 乱数の条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する。 -/
-abbrev SeedMatches (record : Record) (f : String) (seed : Option ℕ) : Prop := ∀ c ∈ record.callsOf f, OptionMatches c.seed seed
+/-- 乱数の条件（Lean、A4）：関数 functionName のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する。 -/
+abbrev SeedMatches (record : Record) (functionName : String) (seed : Option ℕ) : Prop := ∀ c ∈ record.callsOf functionName, OptionMatches c.seed seed
 
-/-- 乱数の条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する。 -/
-abbrev GeneratorMatches (record : Record) (f : String) (generator : Option String) : Prop :=
-  ∀ c ∈ record.callsOf f, OptionMatches c.generator generator
+/-- 乱数の条件（Lean、A4）：関数 functionName のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する。 -/
+abbrev GeneratorMatches (record : Record) (functionName : String) (generator : Option String) : Prop :=
+  ∀ c ∈ record.callsOf functionName, OptionMatches c.generator generator
 
-/-- artifact への記録条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する。 -/
-abbrev ArgumentsRead (record : Record) (f : String) : Prop := ∀ c ∈ record.callsOf f, AtMost c.argumentsRead true ∧ AtMost true c.argumentsRead
+/-- artifact への記録条件（Lean、A4）：関数 functionName のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する。 -/
+abbrev ArgumentsRead (record : Record) (functionName : String) : Prop := ∀ c ∈ record.callsOf functionName, AtMost c.argumentsRead true ∧ AtMost true c.argumentsRead
 
-/-- 入力と出力の条件（Lean、A4）：どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する。 -/
-abbrev FromEarlierInSeries (record : Record) (f : String) (X : List ObservedValue) : Prop :=
-  ∀ s ∈ record.series, ∀ c ∈ s, AtMost c.function f ∧ AtMost f c.function → ∀ x ∈ c.inputs, (∃ y ∈ X, ObservedValueMatches x y) →
+/-- 入力と出力の条件（Lean、A4）：どの系列でも、関数 functionName のどの呼び出しでも、渡された inputs のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する。 -/
+abbrev FromEarlierInSeries (record : Record) (functionName : String) (inputs : List ObservedValue) : Prop :=
+  ∀ s ∈ record.series, ∀ c ∈ s, AtMost c.function functionName ∧ AtMost functionName c.function → ∀ x ∈ c.inputs, (∃ y ∈ inputs, ObservedValueMatches x y) →
     ∃ r ∈ ((s.filter fun c' => decide (AtMost c'.order c.order ∧ ¬ AtMost c.order c'.order)).flatMap fun c' => c'.returned ++ c'.writes), ObservedValueMatches x r
 
-/-- コードの条件（Lean、A4）：（上限を宣言した場合）どの系列でも、Lean に渡された関数 F の呼び出しの数は、宣言した上限以下である。 -/
-abbrev CallsWithinSeriesLimit (record : Record) (f : String) (n : Option ℕ) : Prop :=
-  ∀ m ∈ n.toList, ∀ s ∈ record.series, AtMost (s.filter fun c => decide (AtMost c.function f ∧ AtMost f c.function)).length m
+/-- コードの条件（Lean、A4）：（上限を宣言した場合）どの系列でも、Lean に渡された関数 functionName の呼び出しの数は、宣言した上限以下である。 -/
+abbrev CallsWithinSeriesLimit (record : Record) (functionName : String) (limit : Option ℕ) : Prop :=
+  ∀ m ∈ limit.toList, ∀ s ∈ record.series, AtMost (s.filter fun c => decide (AtMost c.function functionName ∧ AtMost functionName c.function)).length m
 
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する。 -/
-abbrev CallsInSeries (record : Record) (f : String) : Prop :=
-  ∀ c ∈ record.callsOf f, ∃ r ∈ record.series.flatten, CallMatches c r
+/-- コードの条件（Lean、A4）：関数 functionName のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する。 -/
+abbrev CallsInSeries (record : Record) (functionName : String) : Prop :=
+  ∀ c ∈ record.callsOf functionName, ∃ r ∈ record.series.flatten, CallMatches c r
 
 /-- ログの改変の条件（Agentのログを検証する（ログの改変の検知）、一致）：Lean に渡された、ログの改変の検知の数（hook がハッシュチェーンの値を足していない道具の呼び出しの数、ログから計算し直したハッシュチェーンと合わない値の数、GitHub にあるログの書き換えと削除の数）は、どれも 0 と一致する。 -/
 abbrev AgentLogIntact (record : Record) : Prop :=
@@ -171,14 +171,14 @@ abbrev AgentLogIntact (record : Record) : Prop :=
 /-- リーク防止の条件（Agentのログを検証する（ログの改変の検知）、A4）：Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である。 -/
 abbrev AgentLogContinues (record : Record) : Prop := AtMost 1 record.agentLog.pushCountAfterRunStart
 
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：宣言したブラックリスト B（場所、中身の行ごとのハッシュ値）のどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
-abbrev BlacklistChecked (record : Record) (B : Blacklist) : Prop :=
-  (∀ u ∈ B.locations, ∃ v ∈ record.agentLog.checkedLocations, AtMost u v ∧ AtMost v u)
-    ∧ ∀ u ∈ B.rowHashes, ∃ v ∈ record.agentLog.checkedRowHashes, AtMost u v ∧ AtMost v u
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：宣言したブラックリスト blacklist（場所、中身の行ごとのハッシュ値）のどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
+abbrev BlacklistChecked (record : Record) (blacklist : Blacklist) : Prop :=
+  (∀ u ∈ blacklist.locations, ∃ v ∈ record.agentLog.checkedLocations, AtMost u v ∧ AtMost v u)
+    ∧ ∀ u ∈ blacklist.rowHashes, ∃ v ∈ record.agentLog.checkedRowHashes, AtMost u v ∧ AtMost v u
 
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：Lean に渡された、ブラックリストとの照合で一致があった場所（道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト B の場所のどれとも一致しない。 -/
-abbrev BlacklistNotHit (record : Record) (B : Blacklist) : Prop :=
-  ∀ u ∈ record.agentLog.locationHits ++ record.agentLog.contentHits, ∀ v ∈ B.locations, ¬ (AtMost u v ∧ AtMost v u)
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：Lean に渡された、ブラックリストとの照合で一致があった場所（道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト blacklist の場所のどれとも一致しない。 -/
+abbrev BlacklistNotHit (record : Record) (blacklist : Blacklist) : Prop :=
+  ∀ u ∈ record.agentLog.locationHits ++ record.agentLog.contentHits, ∀ v ∈ blacklist.locations, ¬ (AtMost u v ∧ AtMost v u)
 
 namespace FolderUse
 /-- コードの条件（Lean、A4）：Lean に渡された、フォルダ u の operation の関数の並びは、宣言した関数の並びと一致する。 -/
@@ -246,9 +246,9 @@ abbrev readByParser (record : Record) : Prop :=
 abbrev passedToLean (record : Record) : Prop :=
   PassedToLean (record.environment, record.parallelism, record.sampledUsage, record.maxMemoryMebibytes, record.remoteRun)
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された計算機の値は、宣言した計算機の値と一致する。 -/
-abbrev environmentMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop := EnvironmentMatches record.environment E.environment
+abbrev environmentMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := EnvironmentMatches record.environment hardwareAndOs.environment
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された並列数は、宣言した並列数と一致する。 -/
-abbrev parallelismMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop := ParallelismMatches record.parallelism E.parallelism
+abbrev parallelismMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := ParallelismMatches record.parallelism hardwareAndOs.parallelism
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
 abbrev usageWithinParallelism (record : Record) : Prop :=
   AtMost record.sampledUsage.peakThreadCount (record.parallelism.threadCount * record.parallelism.processCount) ∧
@@ -257,34 +257,34 @@ abbrev usageWithinParallelism (record : Record) : Prop :=
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中のメモリ使用量は、Lean に渡された最大メモリ使用量以下である。 -/
 abbrev usageWithinMaxMemory (record : Record) : Prop := AtMost record.sampledUsage.peakMemoryMebibytes record.maxMemoryMebibytes
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された最大メモリ使用量は、宣言した上限以下である。 -/
-abbrev maxMemoryWithinLimit (record : Record) (E : DeclaredHardwareAndOs) : Prop := AtMost record.maxMemoryMebibytes E.memoryUsageLimitMebibytes
+abbrev maxMemoryWithinLimit (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := AtMost record.maxMemoryMebibytes hardwareAndOs.memoryUsageLimitMebibytes
 /-- 宣言一致の条件（Lean、A4）：宣言した、別の計算機で動かすかどうかは、Lean に渡された、別の計算機で動かした実行があるかどうかと一致する。 -/
-abbrev remoteMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop := AtMost E.remote record.remoteRun.isSome ∧ AtMost record.remoteRun.isSome E.remote
+abbrev remoteMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := AtMost hardwareAndOs.remote record.remoteRun.isSome ∧ AtMost record.remoteRun.isSome hardwareAndOs.remote
 /-- 宣言一致の条件（Lean、A4）：（別の計算機で動かす場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する。 -/
-abbrev sentCodeMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
-  AtMost E.remote true ∧ AtMost true E.remote → OptionMatches (record.remoteRun.map (·.sentCodeChecksum)) (record.remoteRun.map (·.declaredCodeChecksum))
+abbrev sentCodeMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
+  AtMost hardwareAndOs.remote true ∧ AtMost true hardwareAndOs.remote → OptionMatches (record.remoteRun.map (·.sentCodeChecksum)) (record.remoteRun.map (·.declaredCodeChecksum))
 /-- 宣言一致の条件（Lean、A4）：（別の計算機で動かす場合）どの値でも、計算機の作業の場所の最初のファイルのうちその値と一致するものの数は、送ったコードのファイルのうちその値と一致するものの数と一致する。 -/
-abbrev freshWorkspace (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
-  AtMost E.remote true ∧ AtMost true E.remote → ∀ r ∈ record.remoteRun.toList,
+abbrev freshWorkspace (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
+  AtMost hardwareAndOs.remote true ∧ AtMost true hardwareAndOs.remote → ∀ r ∈ record.remoteRun.toList,
     ∀ u ∈ r.initialWorkspaceFiles ++ r.sentCodeFiles,
       AtMost ((r.initialWorkspaceFiles).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((r.sentCodeFiles).countP fun v => decide (AtMost u v ∧ AtMost v u)) ∧ AtMost ((r.sentCodeFiles).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((r.initialWorkspaceFiles).countP fun v => decide (AtMost u v ∧ AtMost v u))
 /-- 宣言一致の条件（Lean、A4）：（別の計算機で動かす場合）持ち帰った記録のチェックサムは、計算機の側で計算したチェックサムと一致する。 -/
-abbrev returnedRecordMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
-  AtMost E.remote true ∧ AtMost true E.remote → OptionMatches (record.remoteRun.map (·.returnedChecksum)) (record.remoteRun.map (·.remoteChecksum))
+abbrev returnedRecordMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
+  AtMost hardwareAndOs.remote true ∧ AtMost true hardwareAndOs.remote → OptionMatches (record.remoteRun.map (·.returnedChecksum)) (record.remoteRun.map (·.remoteChecksum))
 end UsesEnvironment
 
 /-! ### 定義 -/
-/-- 計算環境 E を使用する。 -/
-abbrev UsesEnvironment (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
+/-- 計算環境 hardwareAndOs を使用する。 -/
+abbrev UsesEnvironment (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
   CommitCondition record
   ∧ UsesEnvironment.machineObserved record ∧ UsesEnvironment.machineRecorded record ∧ UsesEnvironment.parallelismObserved record ∧ UsesEnvironment.parallelismRecorded record
   ∧ UsesEnvironment.usageObserved record ∧ UsesEnvironment.usageRecorded record ∧ UsesEnvironment.maxMemoryObserved record ∧ UsesEnvironment.maxMemoryRecorded record ∧ UsesEnvironment.remoteRunObserved record ∧ UsesEnvironment.remoteRunRecorded record
   ∧ DigestMatches record ∧ UsesEnvironment.readByParser record ∧ UsesEnvironment.passedToLean record
-  ∧ UsesEnvironment.environmentMatches record E ∧ UsesEnvironment.parallelismMatches record E
+  ∧ UsesEnvironment.environmentMatches record hardwareAndOs ∧ UsesEnvironment.parallelismMatches record hardwareAndOs
   ∧ UsesEnvironment.usageWithinParallelism record ∧ UsesEnvironment.usageWithinMaxMemory record
-  ∧ UsesEnvironment.maxMemoryWithinLimit record E ∧ UsesEnvironment.remoteMatches record E
-  ∧ UsesEnvironment.sentCodeMatches record E ∧ UsesEnvironment.freshWorkspace record E
-  ∧ UsesEnvironment.returnedRecordMatches record E
+  ∧ UsesEnvironment.maxMemoryWithinLimit record hardwareAndOs ∧ UsesEnvironment.remoteMatches record hardwareAndOs
+  ∧ UsesEnvironment.sentCodeMatches record hardwareAndOs ∧ UsesEnvironment.freshWorkspace record hardwareAndOs
+  ∧ UsesEnvironment.returnedRecordMatches record hardwareAndOs
 
 /-! ## コード・依存ライブラリ -/
 
@@ -307,22 +307,22 @@ abbrev readByParser (record : Record) : Prop := Observed .parser record.code
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.code
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された言語と依存ライブラリの値は、宣言した言語と依存ライブラリの値と一致する。 -/
-abbrev languageMatches (record : Record) (K : DeclaredCode) : Prop :=
-  AtMost record.code.language K.language ∧ AtMost K.language record.code.language ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.code.dependencies K.dependencies
+abbrev languageMatches (record : Record) (code : DeclaredCode) : Prop :=
+  AtMost record.code.language code.language ∧ AtMost code.language record.code.language ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.code.dependencies code.dependencies
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された git から入れたライブラリの取得元と commit は、宣言した取得元と commit と一致する。 -/
-abbrev gitDependenciesMatch (record : Record) (K : DeclaredCode) : Prop := AtMost record.code.gitDependencies K.gitDependencies ∧ AtMost K.gitDependencies record.code.gitDependencies
+abbrev gitDependenciesMatch (record : Record) (code : DeclaredCode) : Prop := AtMost record.code.gitDependencies code.gitDependencies ∧ AtMost code.gitDependencies record.code.gitDependencies
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行の値は、宣言した実行の値と一致する。 -/
-abbrev executionMatches (record : Record) (K : DeclaredCode) : Prop :=
-  AtMost record.code.setupCommand K.setupCommand ∧ AtMost K.setupCommand record.code.setupCommand ∧ AtMost record.code.command K.command ∧ AtMost K.command record.code.command
-    ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.code.environmentVariables K.environmentVariables
+abbrev executionMatches (record : Record) (code : DeclaredCode) : Prop :=
+  AtMost record.code.setupCommand code.setupCommand ∧ AtMost code.setupCommand record.code.setupCommand ∧ AtMost record.code.command code.command ∧ AtMost code.command record.code.command
+    ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.code.environmentVariables code.environmentVariables
 end UsesCode
 
 /-! ### 定義 -/
-/-- コードと依存ライブラリ K を使用する。 -/
-abbrev UsesCode (record : Record) (K : DeclaredCode) : Prop :=
+/-- コードと依存ライブラリ code を使用する。 -/
+abbrev UsesCode (record : Record) (code : DeclaredCode) : Prop :=
   CommitCondition record ∧ UsesCode.languageObserved record ∧ UsesCode.languageRecorded record ∧ UsesCode.executionObserved record ∧ UsesCode.executionRecorded record
   ∧ DigestMatches record ∧ UsesCode.readByParser record ∧ UsesCode.passedToLean record
-  ∧ UsesCode.languageMatches record K ∧ UsesCode.gitDependenciesMatch record K ∧ UsesCode.executionMatches record K
+  ∧ UsesCode.languageMatches record code ∧ UsesCode.gitDependenciesMatch record code ∧ UsesCode.executionMatches record code
 
 /-! ## データセットのダウンロード -/
 
@@ -336,32 +336,32 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.da
 abbrev readByParser (record : Record) : Prop := Observed .parser record.datasetDownloads
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.datasetDownloads
-/-- 入力と出力の条件（Lean、A4）：ファイル Z の値（パス、チェックサム、件数、項目）は、Lean に渡されたダウンロードしたファイルの値のどれかと一致する。 -/
-abbrev inRecord (record : Record) (Z : ObservedDatasetFile) : Prop :=
-  ∃ r ∈ record.datasetDownloads, ObservedDatasetFileMatches Z r
+/-- 入力と出力の条件（Lean、A4）：ファイル file の値（パス、チェックサム、件数、項目）は、Lean に渡されたダウンロードしたファイルの値のどれかと一致する。 -/
+abbrev inRecord (record : Record) (file : ObservedDatasetFile) : Prop :=
+  ∃ r ∈ record.datasetDownloads, ObservedDatasetFileMatches file r
 /-- 宣言一致の条件（Lean、A4）：宣言したデータセットの URL またはパスは、Lean に渡された URL またはパスのどれかと一致する。 -/
-abbrev declaredInRecord (record : Record) (X : DeclaredDataset) : Prop :=
-  ∃ r ∈ record.datasetDownloads.map (·.location), AtMost X.location r ∧ AtMost r X.location
+abbrev declaredInRecord (record : Record) (dataset : DeclaredDataset) : Prop :=
+  ∃ r ∈ record.datasetDownloads.map (·.location), AtMost dataset.location r ∧ AtMost r dataset.location
 /-- 宣言一致の条件（Lean、A4）：Lean に渡されたどのダウンロードでも、URL またはパスは、宣言したデータセットの URL またはパスと一致する。 -/
-abbrev onlyDeclared (record : Record) (X : DeclaredDataset) : Prop := ∀ d ∈ record.datasetDownloads, AtMost d.location X.location ∧ AtMost X.location d.location
+abbrev onlyDeclared (record : Record) (dataset : DeclaredDataset) : Prop := ∀ d ∈ record.datasetDownloads, AtMost d.location dataset.location ∧ AtMost dataset.location d.location
 /-- 宣言一致の条件（Lean、A4）：Lean に渡されたどのダウンロードでも、ファイルのチェックサムは、宣言したチェックサムと一致する。 -/
-abbrev checksumMatches (record : Record) (X : DeclaredDataset) : Prop := ∀ d ∈ record.datasetDownloads, AtMost d.checksum X.checksum ∧ AtMost X.checksum d.checksum
+abbrev checksumMatches (record : Record) (dataset : DeclaredDataset) : Prop := ∀ d ∈ record.datasetDownloads, AtMost d.checksum dataset.checksum ∧ AtMost dataset.checksum d.checksum
 /-- 宣言一致の条件（Lean、A4）：Lean に渡されたどのダウンロードでも、項目の数は、宣言した項目の数と一致する。 -/
-abbrev fieldCountMatches (record : Record) (X : DeclaredDataset) : Prop :=
-  ∀ d ∈ record.datasetDownloads, AtMost d.fields.length X.fields.length ∧ AtMost X.fields.length d.fields.length
+abbrev fieldCountMatches (record : Record) (dataset : DeclaredDataset) : Prop :=
+  ∀ d ∈ record.datasetDownloads, AtMost d.fields.length dataset.fields.length ∧ AtMost dataset.fields.length d.fields.length
 /-- 宣言一致の条件（Lean、A4）：Lean に渡されたどのダウンロードでも、項目（名前、型、件数、形）のどれも、宣言した項目のどれかと一致する。 -/
-abbrev fieldsMatch (record : Record) (X : DeclaredDataset) : Prop :=
-  ∀ d ∈ record.datasetDownloads, ∀ u ∈ d.fields, ∃ v ∈ X.fields, FieldMatches u v
+abbrev fieldsMatch (record : Record) (dataset : DeclaredDataset) : Prop :=
+  ∀ d ∈ record.datasetDownloads, ∀ u ∈ d.fields, ∃ v ∈ dataset.fields, FieldMatches u v
 end DownloadsDataset
 
 /-! ### 定義 -/
-/-- データセット X をダウンロードし、ファイル Z を得る。 -/
-abbrev DownloadsDataset (record : Record) (X : DeclaredDataset) (Z : ObservedDatasetFile) : Prop :=
+/-- データセット dataset をダウンロードし、ファイル file を得る。 -/
+abbrev DownloadsDataset (record : Record) (dataset : DeclaredDataset) (file : ObservedDatasetFile) : Prop :=
   CommitCondition record ∧ DownloadsDataset.observed record ∧ DownloadsDataset.recorded record
   ∧ DigestMatches record ∧ DownloadsDataset.readByParser record ∧ DownloadsDataset.passedToLean record
-  ∧ DownloadsDataset.inRecord record Z
-  ∧ DownloadsDataset.declaredInRecord record X ∧ DownloadsDataset.onlyDeclared record X
-  ∧ DownloadsDataset.checksumMatches record X ∧ DownloadsDataset.fieldCountMatches record X ∧ DownloadsDataset.fieldsMatch record X
+  ∧ DownloadsDataset.inRecord record file
+  ∧ DownloadsDataset.declaredInRecord record dataset ∧ DownloadsDataset.onlyDeclared record dataset
+  ∧ DownloadsDataset.checksumMatches record dataset ∧ DownloadsDataset.fieldCountMatches record dataset ∧ DownloadsDataset.fieldsMatch record dataset
 
 /-! ## データセットの読み込み -/
 
@@ -376,62 +376,62 @@ abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, 
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.folderOperations, record.rows)
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した数と一致する。 -/
-abbrev callCountMatches (record : Record) (F : DeclaredLoad) : Prop :=
-  ∀ n ∈ F.callCount.exactly?.toList, AtMost (record.callsOf F.function.name).length n ∧ AtMost n (record.callsOf F.function.name).length
+abbrev callCountMatches (record : Record) (function : DeclaredLoad) : Prop :=
+  ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した上限以下である。 -/
-abbrev callCountWithinLimit (record : Record) (F : DeclaredLoad) : Prop :=
-  ∀ n ∈ F.callCount.atMost?.toList, AtMost (record.callsOf F.function.name).length n
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredLoad) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、データセット Yᵢ は、ファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (Z : List ObservedDatasetFile) (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z y => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∃ d ∈ c.reads, OptionMatches d.checksum (some z.checksum)).map (·.returned), List.Forall₂ ObservedValueMatches y r
-/-- 入力と出力の条件（Lean、A4）：（表のファイルの場合）どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する。 -/
-abbrev rowCountMatches (Z : List ObservedDatasetFile) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z y => AtMost z.kind "table" ∧ AtMost "table" z.kind → ∀ field ∈ z.fields, AtMost field.count y.length ∧ AtMost y.length field.count
-/-- 入力と出力の条件（Lean、A4）：（表のファイルの場合）どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する。 -/
-abbrev fieldNamesMatch (Z : List ObservedDatasetFile) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z y => AtMost z.kind "table" ∧ AtMost "table" z.kind → ∀ v ∈ y, AtMost v.fields (z.fields.map (·.name)) ∧ AtMost (z.fields.map (·.name)) v.fields
-/-- 入力と出力の条件（Lean、A4）：どの i でも、データセット Yᵢ の値は、ファイル Zᵢ の値と一致する。 -/
-abbrev valuesMatch (Z : List ObservedDatasetFile) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z y => List.Forall₂ (fun v r => OptionMatches v.checksum (some r)) y z.rows
-/-- 入力と出力の条件（Lean、A4）：どの i でも、Lean に渡された、ファイル Zᵢ のフォルダへの書き込みの集まりは、空の集まりと一致する。 -/
-abbrev folderUnchanged (record : Record) (Z : List ObservedDatasetFile) : Prop := ∀ z ∈ Z, AtMost (record.operationsOn "write" z.folder).length 0 ∧ AtMost 0 (record.operationsOn "write" z.folder).length
-/-- 宣言一致の条件（Lean、A4）：（表のファイルの場合）どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する。 -/
-abbrev fieldsDeclared (Z : List ObservedDatasetFile) (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z ys => AtMost z.kind "table" ∧ AtMost "table" z.kind → ∀ y ∈ ys, ∀ u ∈ y.fields ++ (F.features ++ F.targets),
-      AtMost ((y.fields).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((F.features ++ F.targets).countP fun v => decide (AtMost u v ∧ AtMost v u)) ∧ AtMost ((F.features ++ F.targets).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((y.fields).countP fun v => decide (AtMost u v ∧ AtMost v u))
+abbrev callCountWithinLimit (record : Record) (function : DeclaredLoad) : Prop :=
+  ∀ n ∈ function.callCount.atMost?.toList, AtMost (record.callsOf function.function.name).length n
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredLoad) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、データセット datasetᵢ は、ファイル filesᵢ を読んだ関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (files : List ObservedDatasetFile) (function : DeclaredLoad) (dataset : List (List ObservedValue)) : Prop :=
+  ForEachIndex files dataset fun z y => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∃ d ∈ c.reads, OptionMatches d.checksum (some z.checksum)).map (·.returned), List.Forall₂ ObservedValueMatches y r
+/-- 入力と出力の条件（Lean、A4）：（表のファイルの場合）どの i でも、データセット datasetᵢ の件数は、ファイル filesᵢ のどの項目の件数とも一致する。 -/
+abbrev rowCountMatches (files : List ObservedDatasetFile) (dataset : List (List ObservedValue)) : Prop :=
+  ForEachIndex files dataset fun z y => AtMost z.kind "table" ∧ AtMost "table" z.kind → ∀ field ∈ z.fields, AtMost field.count y.length ∧ AtMost y.length field.count
+/-- 入力と出力の条件（Lean、A4）：（表のファイルの場合）どの i でも、データセット datasetᵢ のどの値でも、項目は、ファイル filesᵢ の項目と一致する。 -/
+abbrev fieldNamesMatch (files : List ObservedDatasetFile) (dataset : List (List ObservedValue)) : Prop :=
+  ForEachIndex files dataset fun z y => AtMost z.kind "table" ∧ AtMost "table" z.kind → ∀ v ∈ y, AtMost v.fields (z.fields.map (·.name)) ∧ AtMost (z.fields.map (·.name)) v.fields
+/-- 入力と出力の条件（Lean、A4）：どの i でも、データセット datasetᵢ の値は、ファイル filesᵢ の値と一致する。 -/
+abbrev valuesMatch (files : List ObservedDatasetFile) (dataset : List (List ObservedValue)) : Prop :=
+  ForEachIndex files dataset fun z y => List.Forall₂ (fun v r => OptionMatches v.checksum (some r)) y z.rows
+/-- 入力と出力の条件（Lean、A4）：どの i でも、Lean に渡された、ファイル filesᵢ のフォルダへの書き込みの集まりは、空の集まりと一致する。 -/
+abbrev folderUnchanged (record : Record) (files : List ObservedDatasetFile) : Prop := ∀ z ∈ files, AtMost (record.operationsOn "write" z.folder).length 0 ∧ AtMost 0 (record.operationsOn "write" z.folder).length
+/-- 宣言一致の条件（Lean、A4）：（表のファイルの場合）どのデータセット datasetᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する。 -/
+abbrev fieldsDeclared (files : List ObservedDatasetFile) (function : DeclaredLoad) (dataset : List (List ObservedValue)) : Prop :=
+  ForEachIndex files dataset fun z ys => AtMost z.kind "table" ∧ AtMost "table" z.kind → ∀ y ∈ ys, ∀ u ∈ y.fields ++ (function.features ++ function.targets),
+      AtMost ((y.fields).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((function.features ++ function.targets).countP fun v => decide (AtMost u v ∧ AtMost v u)) ∧ AtMost ((function.features ++ function.targets).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((y.fields).countP fun v => decide (AtMost u v ∧ AtMost v u))
 /-- リーク防止の条件（Lean、A4）：（正解が別のファイルの場合）Lean に渡された、正解のファイルを読んだ呼び出しの関数のどれも、宣言した評価指標の関数のどれかと一致する。 -/
-abbrev answerReadOnlyByEvaluation (record : Record) (F : DeclaredLoad) : Prop :=
-  ∀ a ∈ F.answerFile.toList,
-    ∀ u ∈ (record.calls.filter fun c => decide (∃ d ∈ c.reads, AtMost d.location a ∧ AtMost a d.location)).map (·.function), ∃ v ∈ F.evaluationFunctions, AtMost u v ∧ AtMost v u
+abbrev answerReadOnlyByEvaluation (record : Record) (function : DeclaredLoad) : Prop :=
+  ∀ a ∈ function.answerFile.toList,
+    ∀ u ∈ (record.calls.filter fun c => decide (∃ d ∈ c.reads, AtMost d.location a ∧ AtMost a d.location)).map (·.function), ∃ v ∈ function.evaluationFunctions, AtMost u v ∧ AtMost v u
 /-- ログの改変の条件（Agentのログを検証する（ログの改変の検知）、一致）：（分割の関数が無い場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する。 -/
-abbrev testLogIntact (record : Record) (F : DeclaredLoad) : Prop := ¬ (AtMost F.testData.locations [] ∧ AtMost [] F.testData.locations) → AgentLogIntact record
+abbrev testLogIntact (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → AgentLogIntact record
 /-- リーク防止の条件（Agentのログを検証する（ログの改変の検知）、A4）：（分割の関数が無い場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である。 -/
-abbrev testLogContinues (record : Record) (F : DeclaredLoad) : Prop := ¬ (AtMost F.testData.locations [] ∧ AtMost [] F.testData.locations) → AgentLogContinues record
+abbrev testLogContinues (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → AgentLogContinues record
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（分割の関数が無い場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
-abbrev testBlacklistChecked (record : Record) (F : DeclaredLoad) : Prop := ¬ (AtMost F.testData.locations [] ∧ AtMost [] F.testData.locations) → BlacklistChecked record F.testData
+abbrev testBlacklistChecked (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → BlacklistChecked record function.testData
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（分割の関数が無い場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない。 -/
-abbrev testDataNotViewed (record : Record) (F : DeclaredLoad) : Prop := ¬ (AtMost F.testData.locations [] ∧ AtMost [] F.testData.locations) → BlacklistNotHit record F.testData
+abbrev testDataNotViewed (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → BlacklistNotHit record function.testData
 end LoadsDataset
 
 /-! ### 定義 -/
-/-- ファイル Z を、関数 F で読み込み、データセット Y を得る。 -/
-abbrev LoadsDataset (record : Record) (Z : List ObservedDatasetFile) (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
+/-- ファイル files を、関数 function で読み込み、データセット dataset を得る。 -/
+abbrev LoadsDataset (record : Record) (files : List ObservedDatasetFile) (function : DeclaredLoad) (dataset : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ LoadsDataset.observed record ∧ LoadsDataset.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ LoadsDataset.readByParser record ∧ LoadsDataset.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ LoadsDataset.callCountMatches record F ∧ LoadsDataset.callCountWithinLimit record F ∧ LoadsDataset.functionMatches record F
-  ∧ LoadsDataset.callMaps record Z F Y ∧ LoadsDataset.rowCountMatches Z Y ∧ LoadsDataset.fieldNamesMatch Z Y ∧ LoadsDataset.valuesMatch Z Y
-  ∧ LoadsDataset.folderUnchanged record Z ∧ LoadsDataset.fieldsDeclared Z F Y
-  ∧ LoadsDataset.answerReadOnlyByEvaluation record F
-  ∧ LoadsDataset.testLogIntact record F ∧ LoadsDataset.testLogContinues record F
-  ∧ LoadsDataset.testBlacklistChecked record F ∧ LoadsDataset.testDataNotViewed record F
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ LoadsDataset.readByParser record ∧ LoadsDataset.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ LoadsDataset.callCountMatches record function ∧ LoadsDataset.callCountWithinLimit record function ∧ LoadsDataset.functionMatches record function
+  ∧ LoadsDataset.callMaps record files function dataset ∧ LoadsDataset.rowCountMatches files dataset ∧ LoadsDataset.fieldNamesMatch files dataset ∧ LoadsDataset.valuesMatch files dataset
+  ∧ LoadsDataset.folderUnchanged record files ∧ LoadsDataset.fieldsDeclared files function dataset
+  ∧ LoadsDataset.answerReadOnlyByEvaluation record function
+  ∧ LoadsDataset.testLogIntact record function ∧ LoadsDataset.testLogContinues record function
+  ∧ LoadsDataset.testBlacklistChecked record function ∧ LoadsDataset.testDataNotViewed record function
 
 /-! ## データセットの取り出し・生成 -/
 
@@ -446,50 +446,50 @@ abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された生成の呼び出しの数は、宣言した数と一致する。 -/
-abbrev callCountMatches (record : Record) (F : DeclaredGeneration) : Prop :=
-  ∀ n ∈ F.callCount.exactly?.toList, AtMost (record.callsOf F.function.name).length n ∧ AtMost n (record.callsOf F.function.name).length
+abbrev callCountMatches (record : Record) (function : DeclaredGeneration) : Prop :=
+  ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された生成の呼び出しの数は、宣言した上限以下である。 -/
-abbrev callCountWithinLimit (record : Record) (F : DeclaredGeneration) : Prop :=
-  ∀ n ∈ F.callCount.atMost?.toList, AtMost (record.callsOf F.function.name).length n
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredGeneration) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：データセット Y のどの値も、関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (F : DeclaredGeneration) (Y : List ObservedValue) : Prop :=
-  ∀ y ∈ Y, ∃ r ∈ (record.callsOf F.function.name).flatMap (·.returned), ObservedValueMatches y r
-/-- 宣言一致の条件（Lean、A4）：宣言したどの項目でも、件数は、データセット Y の件数と一致する。 -/
-abbrev rowCountMatches (F : DeclaredGeneration) (Y : List ObservedValue) : Prop := ∀ field ∈ F.fields, AtMost field.count Y.length ∧ AtMost Y.length field.count
-/-- 宣言一致の条件（Lean、A4）：データセット Y のどの値でも、項目は、宣言した項目と一致する。 -/
-abbrev fieldsMatch (F : DeclaredGeneration) (Y : List ObservedValue) : Prop := ∀ y ∈ Y, AtMost y.fields (F.fields.map (·.name)) ∧ AtMost (F.fields.map (·.name)) y.fields
+abbrev callCountWithinLimit (record : Record) (function : DeclaredGeneration) : Prop :=
+  ∀ n ∈ function.callCount.atMost?.toList, AtMost (record.callsOf function.function.name).length n
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredGeneration) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：データセット dataset のどの値も、関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop :=
+  ∀ y ∈ dataset, ∃ r ∈ (record.callsOf function.function.name).flatMap (·.returned), ObservedValueMatches y r
+/-- 宣言一致の条件（Lean、A4）：宣言したどの項目でも、件数は、データセット dataset の件数と一致する。 -/
+abbrev rowCountMatches (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop := ∀ field ∈ function.fields, AtMost field.count dataset.length ∧ AtMost dataset.length field.count
+/-- 宣言一致の条件（Lean、A4）：データセット dataset のどの値でも、項目は、宣言した項目と一致する。 -/
+abbrev fieldsMatch (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop := ∀ y ∈ dataset, AtMost y.fields (function.fields.map (·.name)) ∧ AtMost (function.fields.map (·.name)) y.fields
 /-- リーク防止の条件（Lean、A4）：Lean に渡された、正解の項目を入力に受け取った呼び出しの関数のどれも、宣言した関数のどれかと一致する。 -/
-abbrev answerOnlyToDeclared (record : Record) (F : DeclaredGeneration) (Y : List ObservedValue) : Prop :=
-  ∀ u ∈ (record.calls.filter fun c => decide (∃ d ∈ c.inputs, (∃ y ∈ Y, ObservedValueMatches d y) ∧ ∃ a ∈ F.answerFields, ∃ f ∈ d.fields, AtMost a f ∧ AtMost f a)).map (·.function),
-    ∃ v ∈ F.answerReaders, AtMost u v ∧ AtMost v u
+abbrev answerOnlyToDeclared (record : Record) (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop :=
+  ∀ u ∈ (record.calls.filter fun c => decide (∃ d ∈ c.inputs, (∃ y ∈ dataset, ObservedValueMatches d y) ∧ ∃ a ∈ function.answerFields, ∃ f ∈ d.fields, AtMost a f ∧ AtMost f a)).map (·.function),
+    ∃ v ∈ function.answerReaders, AtMost u v ∧ AtMost v u
 /-- ログの改変の条件（Agentのログを検証する（ログの改変の検知）、一致）：（正解の場所を宣言した場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する。 -/
-abbrev answerLogIntact (record : Record) (F : DeclaredGeneration) : Prop := ¬ (AtMost F.answers.locations [] ∧ AtMost [] F.answers.locations) → AgentLogIntact record
+abbrev answerLogIntact (record : Record) (function : DeclaredGeneration) : Prop := ¬ (AtMost function.answers.locations [] ∧ AtMost [] function.answers.locations) → AgentLogIntact record
 /-- リーク防止の条件（Agentのログを検証する（ログの改変の検知）、A4）：（正解の場所を宣言した場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である。 -/
-abbrev answerLogContinues (record : Record) (F : DeclaredGeneration) : Prop := ¬ (AtMost F.answers.locations [] ∧ AtMost [] F.answers.locations) → AgentLogContinues record
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）宣言したデータセット Y の正解のブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
-abbrev answerBlacklistChecked (record : Record) (F : DeclaredGeneration) : Prop := ¬ (AtMost F.answers.locations [] ∧ AtMost [] F.answers.locations) → BlacklistChecked record F.answers
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したデータセット Y の正解の場所のどれとも一致しない。 -/
-abbrev answersNotViewed (record : Record) (F : DeclaredGeneration) : Prop := ¬ (AtMost F.answers.locations [] ∧ AtMost [] F.answers.locations) → BlacklistNotHit record F.answers
+abbrev answerLogContinues (record : Record) (function : DeclaredGeneration) : Prop := ¬ (AtMost function.answers.locations [] ∧ AtMost [] function.answers.locations) → AgentLogContinues record
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）宣言したデータセット dataset の正解のブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
+abbrev answerBlacklistChecked (record : Record) (function : DeclaredGeneration) : Prop := ¬ (AtMost function.answers.locations [] ∧ AtMost [] function.answers.locations) → BlacklistChecked record function.answers
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したデータセット dataset の正解の場所のどれとも一致しない。 -/
+abbrev answersNotViewed (record : Record) (function : DeclaredGeneration) : Prop := ¬ (AtMost function.answers.locations [] ∧ AtMost [] function.answers.locations) → BlacklistNotHit record function.answers
 end GeneratesDataset
 
 /-! ### 定義 -/
-/-- 関数 F で、データセット Y を取り出す、または生成する（ライブラリの中のデータセットを取り出す場合を含む）。 -/
-abbrev GeneratesDataset (record : Record) (F : DeclaredGeneration) (Y : List ObservedValue) : Prop :=
+/-- 関数 function で、データセット dataset を取り出す、または生成する（ライブラリの中のデータセットを取り出す場合を含む）。 -/
+abbrev GeneratesDataset (record : Record) (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop :=
   CommitCondition record ∧ GeneratesDataset.observed record ∧ GeneratesDataset.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ GeneratesDataset.readByParser record ∧ GeneratesDataset.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ GeneratesDataset.callCountMatches record F ∧ GeneratesDataset.callCountWithinLimit record F ∧ GeneratesDataset.functionMatches record F
-  ∧ GeneratesDataset.callMaps record F Y ∧ GeneratesDataset.rowCountMatches F Y ∧ GeneratesDataset.fieldsMatch F Y
-  ∧ GeneratesDataset.answerOnlyToDeclared record F Y
-  ∧ GeneratesDataset.answerLogIntact record F ∧ GeneratesDataset.answerLogContinues record F
-  ∧ GeneratesDataset.answerBlacklistChecked record F ∧ GeneratesDataset.answersNotViewed record F
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ GeneratesDataset.readByParser record ∧ GeneratesDataset.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ GeneratesDataset.callCountMatches record function ∧ GeneratesDataset.callCountWithinLimit record function ∧ GeneratesDataset.functionMatches record function
+  ∧ GeneratesDataset.callMaps record function dataset ∧ GeneratesDataset.rowCountMatches function dataset ∧ GeneratesDataset.fieldsMatch function dataset
+  ∧ GeneratesDataset.answerOnlyToDeclared record function dataset
+  ∧ GeneratesDataset.answerLogIntact record function ∧ GeneratesDataset.answerLogContinues record function
+  ∧ GeneratesDataset.answerBlacklistChecked record function ∧ GeneratesDataset.answersNotViewed record function
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## 環境との相互作用 -/
 
@@ -507,48 +507,48 @@ abbrev readByParser (record : Record) : Prop :=
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
   PassedToLean (record.calls, record.processes, record.interactionChecks)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredInteraction) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、観測 Yᵢ は、環境 E のどれかと入力 Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (E : List ObservedValue) (X : List (List ObservedValue)) (F : DeclaredInteraction) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex X Y fun x y => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ e ∈ E, ∃ i ∈ c.inputs, ObservedValueMatches e i) ∧ ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches y r
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡されたどの入力の値も、宣言した範囲の下限以上、上限以下である。 -/
-abbrev inputsInRanges (record : Record) (F : DeclaredInteraction) : Prop :=
-  ∀ k ∈ record.interactionChecks, AtMost k.function F.function.name ∧ AtMost F.function.name k.function →
-    ∀ i ∈ k.inputs, ∃ r ∈ F.inputRanges.filter fun r => decide (AtMost r.1 i.1 ∧ AtMost i.1 r.1), AtMost r.2.1 i.2 ∧ AtMost i.2 r.2.2
-/-- リーク防止の条件（Lean、A4）：観測 Y のどの値でも、項目のどれも、宣言した観測の項目のどれかと一致する。 -/
-abbrev observedFieldsOnly (F : DeclaredInteraction) (Y : List (List ObservedValue)) : Prop :=
-  ∀ ys ∈ Y, ∀ y ∈ ys, ∀ u ∈ y.fields, ∃ v ∈ F.observedFields, AtMost u v ∧ AtMost v u
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredInteraction) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、観測 observationsᵢ は、環境 environment のどれかと入力 inputsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (environment : List ObservedValue) (inputs : List (List ObservedValue)) (function : DeclaredInteraction) (observations : List (List ObservedValue)) : Prop :=
+  ForEachIndex inputs observations fun x y => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ e ∈ environment, ∃ i ∈ c.inputs, ObservedValueMatches e i) ∧ ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches y r
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、Lean に渡されたどの入力の値も、宣言した範囲の下限以上、上限以下である。 -/
+abbrev inputsInRanges (record : Record) (function : DeclaredInteraction) : Prop :=
+  ∀ k ∈ record.interactionChecks, AtMost k.function function.function.name ∧ AtMost function.function.name k.function →
+    ∀ i ∈ k.inputs, ∃ r ∈ function.inputRanges.filter fun r => decide (AtMost r.1 i.1 ∧ AtMost i.1 r.1), AtMost r.2.1 i.2 ∧ AtMost i.2 r.2.2
+/-- リーク防止の条件（Lean、A4）：観測 observations のどの値でも、項目のどれも、宣言した観測の項目のどれかと一致する。 -/
+abbrev observedFieldsOnly (function : DeclaredInteraction) (observations : List (List ObservedValue)) : Prop :=
+  ∀ ys ∈ observations, ∀ y ∈ ys, ∀ u ∈ y.fields, ∃ v ∈ function.observedFields, AtMost u v ∧ AtMost v u
 /-- コードの条件（Lean、A4）：どの環境でも、Lean に渡された呼び出しの数は、宣言した上限以下である。 -/
-abbrev callsWithinLimit (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
-  ∀ e ∈ E, AtMost (record.interactionChecks.filter fun k => decide (AtMost k.function F.function.name ∧ AtMost F.function.name k.function ∧ OptionMatches e.checksum (some k.environment))).length F.callLimit
-/-- 入力と出力の条件（Lean、A4）：どの系列でも、関数 F のどの 2 つの呼び出しでも、環境 E のどの値も、一方が受け取ったもののどれかと一致するときに限り、もう一方が受け取ったもののどれかと一致する。 -/
-abbrev oneEnvironmentPerSeries (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
-  ∀ s ∈ record.series, ∀ c ∈ s, ∀ c' ∈ s, AtMost c.function F.function.name ∧ AtMost F.function.name c.function → AtMost c'.function F.function.name ∧ AtMost F.function.name c'.function →
-    ∀ e ∈ E, ((∃ i ∈ c.inputs, ObservedValueMatches e i) ↔ ∃ i ∈ c'.inputs, ObservedValueMatches e i)
-/-- 入力と出力の条件（Lean、A4）：どの環境でも、関数 F の呼び出しがある系列の数は、1 以下である。 -/
-abbrev oneSeriesPerEnvironment (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
-  ∀ e ∈ E, AtMost (record.series.filter fun s => s.any fun c => decide (AtMost c.function F.function.name ∧ AtMost F.function.name c.function ∧ ∃ i ∈ c.inputs, ObservedValueMatches e i)).length 1
+abbrev callsWithinLimit (record : Record) (environment : List ObservedValue) (function : DeclaredInteraction) : Prop :=
+  ∀ e ∈ environment, AtMost (record.interactionChecks.filter fun k => decide (AtMost k.function function.function.name ∧ AtMost function.function.name k.function ∧ OptionMatches e.checksum (some k.environment))).length function.callLimit
+/-- 入力と出力の条件（Lean、A4）：どの系列でも、関数 function のどの 2 つの呼び出しでも、環境 environment のどの値も、一方が受け取ったもののどれかと一致するときに限り、もう一方が受け取ったもののどれかと一致する。 -/
+abbrev oneEnvironmentPerSeries (record : Record) (environment : List ObservedValue) (function : DeclaredInteraction) : Prop :=
+  ∀ s ∈ record.series, ∀ c ∈ s, ∀ c' ∈ s, AtMost c.function function.function.name ∧ AtMost function.function.name c.function → AtMost c'.function function.function.name ∧ AtMost function.function.name c'.function →
+    ∀ e ∈ environment, ((∃ i ∈ c.inputs, ObservedValueMatches e i) ↔ ∃ i ∈ c'.inputs, ObservedValueMatches e i)
+/-- 入力と出力の条件（Lean、A4）：どの環境でも、関数 function の呼び出しがある系列の数は、1 以下である。 -/
+abbrev oneSeriesPerEnvironment (record : Record) (environment : List ObservedValue) (function : DeclaredInteraction) : Prop :=
+  ∀ e ∈ environment, AtMost (record.series.filter fun s => s.any fun c => decide (AtMost c.function function.function.name ∧ AtMost function.function.name c.function ∧ ∃ i ∈ c.inputs, ObservedValueMatches e i)).length 1
 end InteractsWithEnvironment
 
 /-! ### 定義 -/
-/-- 環境 E に、関数 F で入力 X を渡し、観測 Y を得る。 -/
-abbrev InteractsWithEnvironment (record : Record) (E : List ObservedValue) (X : List (List ObservedValue)) (F : DeclaredInteraction) (Y : List (List ObservedValue)) : Prop :=
+/-- 環境 environment に、関数 function で入力 inputs を渡し、観測 observations を得る。 -/
+abbrev InteractsWithEnvironment (record : Record) (environment : List ObservedValue) (inputs : List (List ObservedValue)) (function : DeclaredInteraction) (observations : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ InteractsWithEnvironment.observed record ∧ InteractsWithEnvironment.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ InteractsWithEnvironment.readByParser record ∧ InteractsWithEnvironment.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ InteractsWithEnvironment.functionMatches record F ∧ CallsInSeries record F.function.name
-  ∧ InteractsWithEnvironment.callMaps record E X F Y
-  ∧ FromEarlierInSeries record F.function.name X.flatten
-  ∧ InteractsWithEnvironment.oneEnvironmentPerSeries record E F ∧ InteractsWithEnvironment.oneSeriesPerEnvironment record E F
-  ∧ InteractsWithEnvironment.inputsInRanges record F ∧ InteractsWithEnvironment.observedFieldsOnly F Y
-  ∧ InteractsWithEnvironment.callsWithinLimit record E F
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ InteractsWithEnvironment.readByParser record ∧ InteractsWithEnvironment.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ InteractsWithEnvironment.functionMatches record function ∧ CallsInSeries record function.function.name
+  ∧ InteractsWithEnvironment.callMaps record environment inputs function observations
+  ∧ FromEarlierInSeries record function.function.name inputs.flatten
+  ∧ InteractsWithEnvironment.oneEnvironmentPerSeries record environment function ∧ InteractsWithEnvironment.oneSeriesPerEnvironment record environment function
+  ∧ InteractsWithEnvironment.inputsInRanges record function ∧ InteractsWithEnvironment.observedFieldsOnly function observations
+  ∧ InteractsWithEnvironment.callsWithinLimit record environment function
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## データセットの統計量の計算 -/
 
@@ -562,29 +562,29 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredStatisticsComputation) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、統計量 Sᵢ は、データセット Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (X : List (List ObservedValue)) (F : DeclaredStatisticsComputation) (S : List (List ObservedValue)) : Prop :=
-  ForEachIndex X S fun x s => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches s r
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、どれか 1 つのデータセット Xᵢ で、Lean に渡された、渡されたデータのどれも、Xᵢ のどれかと一致する。 -/
-abbrev onlyInputData (record : Record) (X : List (List ObservedValue)) (F : DeclaredStatisticsComputation) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∃ xs ∈ X, ∀ u ∈ c.inputs, ∃ v ∈ xs, ObservedValueMatches u v
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredStatisticsComputation) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、統計量 statisticsᵢ は、データセット datasetᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredStatisticsComputation) (statistics : List (List ObservedValue)) : Prop :=
+  ForEachIndex dataset statistics fun x s => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches s r
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、どれか 1 つのデータセット datasetᵢ で、Lean に渡された、渡されたデータのどれも、datasetᵢ のどれかと一致する。 -/
+abbrev onlyInputData (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredStatisticsComputation) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∃ xs ∈ dataset, ∀ u ∈ c.inputs, ∃ v ∈ xs, ObservedValueMatches u v
 end ComputesStatistics
 
 /-! ### 定義 -/
-/-- データセット X から、関数 F で、前処理の統計量 S を計算する。 -/
-abbrev ComputesStatistics (record : Record) (X : List (List ObservedValue)) (F : DeclaredStatisticsComputation) (S : List (List ObservedValue)) : Prop :=
+/-- データセット dataset から、関数 function で、前処理の統計量 statistics を計算する。 -/
+abbrev ComputesStatistics (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredStatisticsComputation) (statistics : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ ComputesStatistics.observed record ∧ ComputesStatistics.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ ComputesStatistics.readByParser record ∧ ComputesStatistics.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ ComputesStatistics.functionMatches record F ∧ ComputesStatistics.callMaps record X F S
-  ∧ ComputesStatistics.onlyInputData record X F
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ ComputesStatistics.readByParser record ∧ ComputesStatistics.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ ComputesStatistics.functionMatches record function ∧ ComputesStatistics.callMaps record dataset function statistics
+  ∧ ComputesStatistics.onlyInputData record dataset function
 
 /-! ## データセットの前処理 -/
 
@@ -599,32 +599,32 @@ abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された前処理の呼び出しの数は、宣言した数と一致する。 -/
-abbrev callCountMatches (record : Record) (F : DeclaredPreprocess) : Prop :=
-  ∀ n ∈ F.callCount.exactly?.toList, AtMost (record.callsOf F.function.name).length n ∧ AtMost n (record.callsOf F.function.name).length
+abbrev callCountMatches (record : Record) (function : DeclaredPreprocess) : Prop :=
+  ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された前処理の呼び出しの数は、宣言した上限以下である。 -/
-abbrev callCountWithinLimit (record : Record) (F : DeclaredPreprocess) : Prop :=
-  ∀ n ∈ F.callCount.atMost?.toList, AtMost (record.callsOf F.function.name).length n
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredPreprocess) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、データセット Yᵢ は、データセット Xᵢ と統計量 Sᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (X S : List (List ObservedValue)) (F : DeclaredPreprocess) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ X S Y fun x s y => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)) ∧ ∀ v ∈ s, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches y r
+abbrev callCountWithinLimit (record : Record) (function : DeclaredPreprocess) : Prop :=
+  ∀ n ∈ function.callCount.atMost?.toList, AtMost (record.callsOf function.function.name).length n
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredPreprocess) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、データセット preprocessedᵢ は、データセット datasetᵢ と統計量 statisticsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (dataset statistics : List (List ObservedValue)) (function : DeclaredPreprocess) (preprocessed : List (List ObservedValue)) : Prop :=
+  ForEachIndex₃ dataset statistics preprocessed fun x s y => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)) ∧ ∀ v ∈ s, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches y r
 end Preprocesses
 
 /-! ### 定義 -/
-/-- データセット X を、統計量 S を使い、関数 F で前処理し、データセット Y を得る（統計量を使わない前処理では、Sᵢ は空）。 -/
-abbrev Preprocesses (record : Record) (X S : List (List ObservedValue)) (F : DeclaredPreprocess) (Y : List (List ObservedValue)) : Prop :=
+/-- データセット dataset を、統計量 statistics を使い、関数 function で前処理し、データセット preprocessed を得る（統計量を使わない前処理では、statisticsᵢ は空）。 -/
+abbrev Preprocesses (record : Record) (dataset statistics : List (List ObservedValue)) (function : DeclaredPreprocess) (preprocessed : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Preprocesses.observed record ∧ Preprocesses.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Preprocesses.readByParser record ∧ Preprocesses.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ Preprocesses.callCountMatches record F ∧ Preprocesses.callCountWithinLimit record F ∧ Preprocesses.functionMatches record F
-  ∧ Preprocesses.callMaps record X S F Y
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ Preprocesses.readByParser record ∧ Preprocesses.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ Preprocesses.callCountMatches record function ∧ Preprocesses.callCountWithinLimit record function ∧ Preprocesses.functionMatches record function
+  ∧ Preprocesses.callMaps record dataset statistics function preprocessed
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## データセットの分割 -/
 
@@ -639,51 +639,51 @@ abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, 
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.rows)
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された分割の呼び出しの数は、宣言した数と一致する。 -/
-abbrev callCountMatches (record : Record) (F : DeclaredSplit) : Prop :=
-  ∀ n ∈ F.callCount.exactly?.toList, AtMost (record.callsOf F.function.name).length n ∧ AtMost n (record.callsOf F.function.name).length
+abbrev callCountMatches (record : Record) (function : DeclaredSplit) : Prop :=
+  ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された分割の呼び出しの数は、宣言した上限以下である。 -/
-abbrev callCountWithinLimit (record : Record) (F : DeclaredSplit) : Prop :=
-  ∀ n ∈ F.callCount.atMost?.toList, AtMost (record.callsOf F.function.name).length n
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredSplit) : Prop := SettingsMatch record F.function
-/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の行のどれも、入力 Xᵢ の行のどれかと一致する。 -/
-abbrev outputRowsFromInput (record : Record) (X Y₁ Y₂ : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ X Y₁ Y₂ fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂), ∃ v ∈ record.rowsOf x, AtMost u v ∧ AtMost v u
-/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の件数は、それぞれ宣言した件数（訓練データ、テストデータ）と一致する。 -/
-abbrev countsMatch (record : Record) (F : DeclaredSplit) (Y₁ Y₂ : List (List ObservedValue)) : Prop :=
-  ForEachIndex Y₁ Y₂ fun y₁ y₂ => AtMost (record.rowsOf y₁).length F.trainCount ∧ AtMost F.trainCount (record.rowsOf y₁).length ∧ AtMost (record.rowsOf y₂).length F.testCount ∧ AtMost F.testCount (record.rowsOf y₂).length
-/-- 入力と出力の条件（Lean、A4）：どの i でも、訓練データ Y₁ᵢ とテストデータ Y₂ᵢ は、データセット Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (X : List (List ObservedValue)) (F : DeclaredSplit) (Y₁ Y₂ : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ X Y₁ Y₂ fun x y₁ y₂ => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches (y₁ ++ y₂) r
-/-- リーク防止の条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 Y₁ᵢ の行のどれも、分割の出力 Y₂ᵢ の行のどれとも一致しない。 -/
-abbrev noOverlap (record : Record) (Y₁ Y₂ : List (List ObservedValue)) : Prop :=
-  ForEachIndex Y₁ Y₂ fun y₁ y₂ => ∀ u ∈ record.rowsOf y₁, ∀ v ∈ record.rowsOf y₂, ¬ (AtMost u v ∧ AtMost v u)
+abbrev callCountWithinLimit (record : Record) (function : DeclaredSplit) : Prop :=
+  ∀ n ∈ function.callCount.atMost?.toList, AtMost (record.callsOf function.function.name).length n
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredSplit) : Prop := SettingsMatch record function.function
+/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 trainᵢ と testᵢ の行のどれも、入力 datasetᵢ の行のどれかと一致する。 -/
+abbrev outputRowsFromInput (record : Record) (dataset train test : List (List ObservedValue)) : Prop :=
+  ForEachIndex₃ dataset train test fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂), ∃ v ∈ record.rowsOf x, AtMost u v ∧ AtMost v u
+/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 trainᵢ と testᵢ の件数は、それぞれ宣言した件数（訓練データ、テストデータ）と一致する。 -/
+abbrev countsMatch (record : Record) (function : DeclaredSplit) (train test : List (List ObservedValue)) : Prop :=
+  ForEachIndex train test fun y₁ y₂ => AtMost (record.rowsOf y₁).length function.trainCount ∧ AtMost function.trainCount (record.rowsOf y₁).length ∧ AtMost (record.rowsOf y₂).length function.testCount ∧ AtMost function.testCount (record.rowsOf y₂).length
+/-- 入力と出力の条件（Lean、A4）：どの i でも、訓練データ trainᵢ とテストデータ testᵢ は、データセット datasetᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredSplit) (train test : List (List ObservedValue)) : Prop :=
+  ForEachIndex₃ dataset train test fun x y₁ y₂ => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches (y₁ ++ y₂) r
+/-- リーク防止の条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 trainᵢ の行のどれも、分割の出力 testᵢ の行のどれとも一致しない。 -/
+abbrev noOverlap (record : Record) (train test : List (List ObservedValue)) : Prop :=
+  ForEachIndex train test fun y₁ y₂ => ∀ u ∈ record.rowsOf y₁, ∀ v ∈ record.rowsOf y₂, ¬ (AtMost u v ∧ AtMost v u)
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：宣言したテストデータの場所の数は、1 以上である。 -/
-abbrev testDataDeclared (F : DeclaredSplit) : Prop := AtMost 1 F.testData.locations.length
-/-- チェリーピックの条件（Lean、A4）：どの i でも、どの行でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ を合わせた行のうちその行と一致するものの数は、入力 Xᵢ の行のうちその行と一致するものの数と一致する。 -/
-abbrev allRowsUsed (record : Record) (X Y₁ Y₂ : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ X Y₁ Y₂ fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂) ++ record.rowsOf x,
+abbrev testDataDeclared (function : DeclaredSplit) : Prop := AtMost 1 function.testData.locations.length
+/-- チェリーピックの条件（Lean、A4）：どの i でも、どの行でも、Lean に渡された分割の出力 trainᵢ と testᵢ を合わせた行のうちその行と一致するものの数は、入力 datasetᵢ の行のうちその行と一致するものの数と一致する。 -/
+abbrev allRowsUsed (record : Record) (dataset train test : List (List ObservedValue)) : Prop :=
+  ForEachIndex₃ dataset train test fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂) ++ record.rowsOf x,
       AtMost ((record.rowsOf (y₁ ++ y₂)).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((record.rowsOf x).countP fun v => decide (AtMost u v ∧ AtMost v u)) ∧ AtMost ((record.rowsOf x).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((record.rowsOf (y₁ ++ y₂)).countP fun v => decide (AtMost u v ∧ AtMost v u))
 end Splits
 
 /-! ### 定義 -/
-/-- データセット X を、関数 F で分割し、訓練データ Y₁ とテストデータ Y₂ を得る。 -/
-abbrev Splits (record : Record) (X : List (List ObservedValue)) (F : DeclaredSplit) (Y₁ Y₂ : List (List ObservedValue)) : Prop :=
+/-- データセット dataset を、関数 function で分割し、訓練データ train とテストデータ test を得る。 -/
+abbrev Splits (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredSplit) (train test : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Splits.observed record ∧ Splits.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Splits.readByParser record ∧ Splits.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ Splits.callCountMatches record F ∧ Splits.callCountWithinLimit record F ∧ Splits.functionMatches record F
-  ∧ Splits.outputRowsFromInput record X Y₁ Y₂ ∧ Splits.countsMatch record F Y₁ Y₂
-  ∧ Splits.callMaps record X F Y₁ Y₂ ∧ Splits.noOverlap record Y₁ Y₂
-  ∧ Splits.testDataDeclared F ∧ AgentLogIntact record ∧ AgentLogContinues record
-  ∧ BlacklistChecked record F.testData ∧ BlacklistNotHit record F.testData
-  ∧ Splits.allRowsUsed record X Y₁ Y₂
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ Splits.readByParser record ∧ Splits.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ Splits.callCountMatches record function ∧ Splits.callCountWithinLimit record function ∧ Splits.functionMatches record function
+  ∧ Splits.outputRowsFromInput record dataset train test ∧ Splits.countsMatch record function train test
+  ∧ Splits.callMaps record dataset function train test ∧ Splits.noOverlap record train test
+  ∧ Splits.testDataDeclared function ∧ AgentLogIntact record ∧ AgentLogContinues record
+  ∧ BlacklistChecked record function.testData ∧ BlacklistNotHit record function.testData
+  ∧ Splits.allRowsUsed record dataset train test
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## モデルのダウンロード -/
 
@@ -697,22 +697,22 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.mo
 abbrev readByParser (record : Record) : Prop := Observed .parser record.modelDownloads
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.modelDownloads
-/-- 入力と出力の条件（Lean、A4）：ファイル Z の値（パス、チェックサム）は、Lean に渡されたダウンロードしたモデルのファイルの値のどれかと一致する。 -/
-abbrev inRecord (record : Record) (Z : ObservedFile) : Prop := ∃ r ∈ record.modelDownloads, ObservedFileMatches Z r
+/-- 入力と出力の条件（Lean、A4）：ファイル file の値（パス、チェックサム）は、Lean に渡されたダウンロードしたモデルのファイルの値のどれかと一致する。 -/
+abbrev inRecord (record : Record) (file : ObservedFile) : Prop := ∃ r ∈ record.modelDownloads, ObservedFileMatches file r
 /-- 宣言一致の条件（Lean、A4）：宣言したモデルの重みの URL またはパス（識別子、revision）は、Lean に渡された URL またはパスのどれかと一致する。 -/
-abbrev declaredInRecord (record : Record) (M : DeclaredModel) : Prop :=
-  ∃ r ∈ record.modelDownloads.map (·.location), AtMost M.location r ∧ AtMost r M.location
+abbrev declaredInRecord (record : Record) (model : DeclaredModel) : Prop :=
+  ∃ r ∈ record.modelDownloads.map (·.location), AtMost model.location r ∧ AtMost r model.location
 /-- 宣言一致の条件（Lean、A4）：宣言した場所からのどのダウンロードでも、Lean に渡されたモデルのファイルのチェックサムは、宣言したチェックサムと一致する。 -/
-abbrev checksumMatches (record : Record) (M : DeclaredModel) : Prop :=
-  ∀ d ∈ record.modelDownloads, AtMost d.location M.location ∧ AtMost M.location d.location → AtMost d.checksum M.checksum ∧ AtMost M.checksum d.checksum
+abbrev checksumMatches (record : Record) (model : DeclaredModel) : Prop :=
+  ∀ d ∈ record.modelDownloads, AtMost d.location model.location ∧ AtMost model.location d.location → AtMost d.checksum model.checksum ∧ AtMost model.checksum d.checksum
 end DownloadsModel
 
 /-! ### 定義 -/
-/-- モデル M をダウンロードし、ファイル Z を得る。 -/
-abbrev DownloadsModel (record : Record) (M : DeclaredModel) (Z : ObservedFile) : Prop :=
+/-- モデル model をダウンロードし、ファイル file を得る。 -/
+abbrev DownloadsModel (record : Record) (model : DeclaredModel) (file : ObservedFile) : Prop :=
   CommitCondition record ∧ DownloadsModel.observed record ∧ DownloadsModel.recorded record
   ∧ DigestMatches record ∧ DownloadsModel.readByParser record ∧ DownloadsModel.passedToLean record
-  ∧ DownloadsModel.inRecord record Z ∧ DownloadsModel.declaredInRecord record M ∧ DownloadsModel.checksumMatches record M
+  ∧ DownloadsModel.inRecord record file ∧ DownloadsModel.declaredInRecord record model ∧ DownloadsModel.checksumMatches record model
 
 /-! ## モデルの初期化 -/
 
@@ -726,29 +726,29 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.modelStructures)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.modelStructures)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredInitialize) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル Mᵢ は、（重みを読む場合は）重みのファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (F : DeclaredInitialize) (Z : List (Option ObservedFile)) (M : List ObservedValue) : Prop :=
-  ForEachIndex Z M fun z m => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ w ∈ z.toList, ∃ d ∈ c.reads, OptionMatches d.checksum (some w.checksum)).flatMap (·.returned), ObservedValueMatches m r
-/-- 宣言一致の条件（Lean、A4）：どのモデル Mᵢ でも、Lean に渡されたモデルの構造（層の種類と大きさ）は、宣言した構造と一致する。 -/
-abbrev layersMatch (record : Record) (F : DeclaredInitialize) (M : List ObservedValue) : Prop :=
-  ∀ m ∈ M, List.Forall₂ (List.Forall₂ LayerMatches) (valuesAt record.modelStructures m.key) [F.layers]
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredInitialize) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル modelᵢ は、（重みを読む場合は）重みのファイル weightFilesᵢ を読んだ関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (function : DeclaredInitialize) (weightFiles : List (Option ObservedFile)) (model : List ObservedValue) : Prop :=
+  ForEachIndex weightFiles model fun z m => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ w ∈ z.toList, ∃ d ∈ c.reads, OptionMatches d.checksum (some w.checksum)).flatMap (·.returned), ObservedValueMatches m r
+/-- 宣言一致の条件（Lean、A4）：どのモデル modelᵢ でも、Lean に渡されたモデルの構造（層の種類と大きさ）は、宣言した構造と一致する。 -/
+abbrev layersMatch (record : Record) (function : DeclaredInitialize) (model : List ObservedValue) : Prop :=
+  ∀ m ∈ model, List.Forall₂ (List.Forall₂ LayerMatches) (valuesAt record.modelStructures m.key) [function.layers]
 end InitializesModel
 
 /-! ### 定義 -/
-/-- 関数 F でモデルを初期化し、モデル M を得る（重みを読む場合は、ファイル Z から）。 -/
-abbrev InitializesModel (record : Record) (F : DeclaredInitialize) (Z : List (Option ObservedFile)) (M : List ObservedValue) : Prop :=
+/-- 関数 function でモデルを初期化し、モデル model を得る（重みを読む場合は、ファイル weightFiles から）。 -/
+abbrev InitializesModel (record : Record) (function : DeclaredInitialize) (weightFiles : List (Option ObservedFile)) (model : List ObservedValue) : Prop :=
   CommitCondition record ∧ InitializesModel.observed record ∧ InitializesModel.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ InitializesModel.readByParser record ∧ InitializesModel.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ InitializesModel.functionMatches record F ∧ InitializesModel.callMaps record F Z M ∧ InitializesModel.layersMatch record F M
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ InitializesModel.readByParser record ∧ InitializesModel.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ InitializesModel.functionMatches record function ∧ InitializesModel.callMaps record function weightFiles model ∧ InitializesModel.layersMatch record function model
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## 学習・フィッティング -/
 
@@ -762,50 +762,50 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.trainingChecks)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.trainingChecks)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、設定値 θ の引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev settingsMatch (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∀ u ∈ θ.settings, ∃ v ∈ c.settings, AtMost u v ∧ AtMost v u
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、設定値 settings の引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev settingsMatch (record : Record) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∀ u ∈ settings.settings, ∃ v ∈ c.settings, AtMost u v ∧ AtMost v u
 /-- コードの条件（Lean、A4）：（設定値をその場で生成する探索の場合）どの試行でも、Lean に渡された引数（設定値）は、宣言した範囲の下限以上、上限以下である。 -/
-abbrev settingsInRanges (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
-  ∀ ranges ∈ θ.ranges.toList, ∀ c ∈ record.callsOf F.function.name, ∀ r ∈ ranges,
+abbrev settingsInRanges (record : Record) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) : Prop :=
+  ∀ ranges ∈ settings.ranges.toList, ∀ c ∈ record.callsOf function.function.name, ∀ r ∈ ranges,
     ∃ v ∈ valuesAt c.numericSettings r.1, AtMost r.2.1 v ∧ AtMost v r.2.2
-/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル M′ᵢ は、モデル Mᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredTraining) (M' : List ObservedValue) : Prop :=
-  ForEachIndex₃ M D M' fun m d m' => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches m i) ∧ ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.returned), ObservedValueMatches m' r
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、どれか 1 つのモデル Mᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Mᵢ と Dᵢ を合わせたもののどれかと一致する。 -/
-abbrev onlyInputData (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredTraining) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∃ p ∈ M.zip D, ∀ u ∈ c.inputs, ∃ v ∈ p.1 :: p.2, ObservedValueMatches u v
-/-- チェリーピックの条件（Lean、A4）：（数を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言したエポック数と一致する。 -/
-abbrev epochCountMatches (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
-  ∀ k ∈ record.trainingChecks, AtMost k.function F.function.name ∧ AtMost F.function.name k.function → ∀ n ∈ θ.epochs.exactly?.toList, AtMost k.epochRows.length n ∧ AtMost n k.epochRows.length
-/-- チェリーピックの条件（Lean、A4）：（上限を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言した上限以下である。 -/
-abbrev epochCountWithinLimit (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
-  ∀ k ∈ record.trainingChecks, AtMost k.function F.function.name ∧ AtMost F.function.name k.function → ∀ n ∈ θ.epochs.atMost?.toList, AtMost k.epochRows.length n
-/-- チェリーピックの条件（Lean、A4）：関数 F のどの呼び出しでも、どれか 1 つのデータ Dᵢ で、Lean に渡された学習のデータ（値の鍵）のどれも、Dᵢ の鍵のどれかと一致する。 -/
-abbrev epochDataDeclared (record : Record) (D : List (List ObservedValue)) (F : DeclaredTraining) : Prop :=
-  ∀ k ∈ record.trainingChecks, AtMost k.function F.function.name ∧ AtMost F.function.name k.function → ∃ ds ∈ D, ∀ u ∈ k.data, ∃ v ∈ ds, AtMost u v.key ∧ AtMost v.key u
+/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル trainedModelᵢ は、モデル modelᵢ とデータ dataᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredTraining) (trainedModel : List ObservedValue) : Prop :=
+  ForEachIndex₃ model data trainedModel fun m d m' => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches m i) ∧ ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.returned), ObservedValueMatches m' r
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、どれか 1 つのモデル modelᵢ とデータ dataᵢ で、Lean に渡された、渡されたもののどれも、modelᵢ と dataᵢ を合わせたもののどれかと一致する。 -/
+abbrev onlyInputData (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredTraining) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∃ p ∈ model.zip data, ∀ u ∈ c.inputs, ∃ v ∈ p.1 :: p.2, ObservedValueMatches u v
+/-- チェリーピックの条件（Lean、A4）：（数を宣言した場合）関数 function のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言したエポック数と一致する。 -/
+abbrev epochCountMatches (record : Record) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) : Prop :=
+  ∀ k ∈ record.trainingChecks, AtMost k.function function.function.name ∧ AtMost function.function.name k.function → ∀ n ∈ settings.epochs.exactly?.toList, AtMost k.epochRows.length n ∧ AtMost n k.epochRows.length
+/-- チェリーピックの条件（Lean、A4）：（上限を宣言した場合）関数 function のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言した上限以下である。 -/
+abbrev epochCountWithinLimit (record : Record) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) : Prop :=
+  ∀ k ∈ record.trainingChecks, AtMost k.function function.function.name ∧ AtMost function.function.name k.function → ∀ n ∈ settings.epochs.atMost?.toList, AtMost k.epochRows.length n
+/-- チェリーピックの条件（Lean、A4）：関数 function のどの呼び出しでも、どれか 1 つのデータ dataᵢ で、Lean に渡された学習のデータ（値の鍵）のどれも、dataᵢ の鍵のどれかと一致する。 -/
+abbrev epochDataDeclared (record : Record) (data : List (List ObservedValue)) (function : DeclaredTraining) : Prop :=
+  ∀ k ∈ record.trainingChecks, AtMost k.function function.function.name ∧ AtMost function.function.name k.function → ∃ ds ∈ data, ∀ u ∈ k.data, ∃ v ∈ ds, AtMost u v.key ∧ AtMost v.key u
 /-- チェリーピックの条件（Lean、A4）：どの呼び出しのどのエポックでも、どの行でも、Lean に渡された学習の入力の行のうちその行と一致するものの数は、その呼び出しのデータの行のうちその行と一致するものの数と一致する。 -/
-abbrev epochRowsMatch (record : Record) (F : DeclaredTraining) : Prop :=
-  ∀ k ∈ record.trainingChecks, AtMost k.function F.function.name ∧ AtMost F.function.name k.function → ∀ e ∈ k.epochRows, 
+abbrev epochRowsMatch (record : Record) (function : DeclaredTraining) : Prop :=
+  ∀ k ∈ record.trainingChecks, AtMost k.function function.function.name ∧ AtMost function.function.name k.function → ∀ e ∈ k.epochRows, 
     SameRows e (record.rowsOfKeys k.data)
 end Trains
 
 /-! ### 定義 -/
-/-- モデル M を、データ D で、関数 F（設定値 θ）で学習し、モデル M′ を得る。 -/
-abbrev Trains (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) (M' : List ObservedValue) : Prop :=
+/-- モデル model を、データ data で、関数 function（設定値 settings）で学習し、モデル trainedModel を得る。 -/
+abbrev Trains (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) (trainedModel : List ObservedValue) : Prop :=
   CommitCondition record ∧ Trains.observed record ∧ Trains.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Trains.readByParser record ∧ Trains.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ Trains.settingsMatch record F θ ∧ Trains.settingsInRanges record F θ
-  ∧ Trains.callMaps record M D F M' ∧ Trains.onlyInputData record M D F
-  ∧ Trains.epochCountMatches record F θ ∧ Trains.epochCountWithinLimit record F θ
-  ∧ Trains.epochDataDeclared record D F ∧ Trains.epochRowsMatch record F
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ Trains.readByParser record ∧ Trains.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ Trains.settingsMatch record function settings ∧ Trains.settingsInRanges record function settings
+  ∧ Trains.callMaps record model data function trainedModel ∧ Trains.onlyInputData record model data function
+  ∧ Trains.epochCountMatches record function settings ∧ Trains.epochCountWithinLimit record function settings
+  ∧ Trains.epochDataDeclared record data function ∧ Trains.epochRowsMatch record function
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## モデル選択 -/
 
@@ -819,59 +819,59 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.trialScores)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.trialScores)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredSelection) : Prop := SettingsMatch record F.function
-/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された選択の出力の試行 Mᵢ は、入力の試行 Θᵢ のどれかと一致する。 -/
-abbrev selectedFromTrials (Θ : List (List ObservedValue)) (M : List ObservedValue) : Prop :=
-  ForEachIndex Θ M fun ts m => ∃ r ∈ ts, ObservedValueMatches m r
-/-- コードの条件（Lean、A4）：どの i でも、入力の試行 Θᵢ の場所のどれも、Lean に渡された、評価値のある試行の場所のどれかと一致する。 -/
-abbrev trialsScored (record : Record) (Θ : List (List ObservedValue)) (M : List ObservedValue) : Prop :=
-  ForEachIndex Θ M fun ts _ => ∀ u ∈ ts.map (·.location), ∃ v ∈ record.trialScores.map (·.1), AtMost u v ∧ AtMost v u
-/-- コードの条件（Lean、A4）：（大きいほどよい基準の場合）どの i でも、Lean に渡された入力の試行 Θᵢ のどの評価値も、出力の試行 Mᵢ の評価値以下である。 -/
-abbrev bestByMaximum (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) (M : List ObservedValue) : Prop :=
-  AtMost F.maximize true ∧ AtMost true F.maximize → ForEachIndex Θ M fun ts m =>
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredSelection) : Prop := SettingsMatch record function.function
+/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された選択の出力の試行 modelᵢ は、入力の試行 candidatesᵢ のどれかと一致する。 -/
+abbrev selectedFromTrials (candidates : List (List ObservedValue)) (model : List ObservedValue) : Prop :=
+  ForEachIndex candidates model fun ts m => ∃ r ∈ ts, ObservedValueMatches m r
+/-- コードの条件（Lean、A4）：どの i でも、入力の試行 candidatesᵢ の場所のどれも、Lean に渡された、評価値のある試行の場所のどれかと一致する。 -/
+abbrev trialsScored (record : Record) (candidates : List (List ObservedValue)) (model : List ObservedValue) : Prop :=
+  ForEachIndex candidates model fun ts _ => ∀ u ∈ ts.map (·.location), ∃ v ∈ record.trialScores.map (·.1), AtMost u v ∧ AtMost v u
+/-- コードの条件（Lean、A4）：（大きいほどよい基準の場合）どの i でも、Lean に渡された入力の試行 candidatesᵢ のどの評価値も、出力の試行 modelᵢ の評価値以下である。 -/
+abbrev bestByMaximum (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
+  AtMost function.maximize true ∧ AtMost true function.maximize → ForEachIndex candidates model fun ts m =>
     ∀ s ∈ valuesAt record.trialScores m.location, ∀ t ∈ ts, ∀ u ∈ valuesAt record.trialScores t.location, AtMost u s
-/-- コードの条件（Lean、A4）：（小さいほどよい基準の場合）どの i でも、Lean に渡された出力の試行 Mᵢ の評価値は、入力の試行 Θᵢ のどの評価値以下でもある。 -/
-abbrev bestByMinimum (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) (M : List ObservedValue) : Prop :=
-  AtMost F.maximize false ∧ AtMost false F.maximize → ForEachIndex Θ M fun ts m =>
+/-- コードの条件（Lean、A4）：（小さいほどよい基準の場合）どの i でも、Lean に渡された出力の試行 modelᵢ の評価値は、入力の試行 candidatesᵢ のどの評価値以下でもある。 -/
+abbrev bestByMinimum (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
+  AtMost function.maximize false ∧ AtMost false function.maximize → ForEachIndex candidates model fun ts m =>
     ∀ s ∈ valuesAt record.trialScores m.location, ∀ t ∈ ts, ∀ u ∈ valuesAt record.trialScores t.location, AtMost s u
-/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル Mᵢ は、試行の集まり Θᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) (M : List ObservedValue) : Prop :=
-  ForEachIndex Θ M fun ts m => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ t ∈ ts, (∃ i ∈ c.inputs, ObservedValueMatches t i)).flatMap (·.returned), ObservedValueMatches m r
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、どれか 1 つの試行の集まり Θᵢ で、Lean に渡された、渡されたもののどれも、Θᵢ のどれかと一致する。 -/
-abbrev onlyTrials (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∃ ts ∈ Θ, ∀ u ∈ c.inputs, ∃ v ∈ ts, ObservedValueMatches u v
+/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル modelᵢ は、試行の集まり candidatesᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
+  ForEachIndex candidates model fun ts m => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ t ∈ ts, (∃ i ∈ c.inputs, ObservedValueMatches t i)).flatMap (·.returned), ObservedValueMatches m r
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、どれか 1 つの試行の集まり candidatesᵢ で、Lean に渡された、渡されたもののどれも、candidatesᵢ のどれかと一致する。 -/
+abbrev onlyTrials (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∃ ts ∈ candidates, ∀ u ∈ c.inputs, ∃ v ∈ ts, ObservedValueMatches u v
 /-- チェリーピックの条件（Lean、A4）：（数を宣言した場合）Lean に渡された試行の実行の回数は、宣言した試行の回数と一致する。 -/
-abbrev trialCountMatches (record : Record) (F : DeclaredSelection) : Prop :=
-  ∀ n ∈ F.trialCount.exactly?.toList, AtMost (record.callsOf F.trialFunction).length n ∧ AtMost n (record.callsOf F.trialFunction).length
+abbrev trialCountMatches (record : Record) (function : DeclaredSelection) : Prop :=
+  ∀ n ∈ function.trialCount.exactly?.toList, AtMost (record.callsOf function.trialFunction).length n ∧ AtMost n (record.callsOf function.trialFunction).length
 /-- チェリーピックの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された試行の実行の回数は、宣言した上限以下である。 -/
-abbrev trialCountWithinLimit (record : Record) (F : DeclaredSelection) : Prop :=
-  ∀ n ∈ F.trialCount.atMost?.toList, AtMost (record.callsOf F.trialFunction).length n
-/-- チェリーピックの条件（Lean、A4）：Lean に渡された、本番の run で実行された試行の数は、失敗したものも含めて、試行の集まり Θ の試行の数の合計と一致する。 -/
-abbrev trialCountMatchesTrials (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) : Prop :=
-  AtMost (record.callsOf F.trialFunction).length (Θ.map List.length).sum ∧ AtMost (Θ.map List.length).sum (record.callsOf F.trialFunction).length
-/-- チェリーピックの条件（Lean、A4）：Lean に渡された、本番の run で実行された試行のどれも、失敗したものも含めて、試行の集まり Θ を合わせたもののどれかと一致する。 -/
-abbrev trialsPassed (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) : Prop :=
-  ∀ u ∈ (record.callsOf F.trialFunction).flatMap (·.returned), ∃ v ∈ Θ.flatten, ObservedValueMatches u v
+abbrev trialCountWithinLimit (record : Record) (function : DeclaredSelection) : Prop :=
+  ∀ n ∈ function.trialCount.atMost?.toList, AtMost (record.callsOf function.trialFunction).length n
+/-- チェリーピックの条件（Lean、A4）：Lean に渡された、本番の run で実行された試行の数は、失敗したものも含めて、試行の集まり candidates の試行の数の合計と一致する。 -/
+abbrev trialCountMatchesTrials (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) : Prop :=
+  AtMost (record.callsOf function.trialFunction).length (candidates.map List.length).sum ∧ AtMost (candidates.map List.length).sum (record.callsOf function.trialFunction).length
+/-- チェリーピックの条件（Lean、A4）：Lean に渡された、本番の run で実行された試行のどれも、失敗したものも含めて、試行の集まり candidates を合わせたもののどれかと一致する。 -/
+abbrev trialsPassed (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) : Prop :=
+  ∀ u ∈ (record.callsOf function.trialFunction).flatMap (·.returned), ∃ v ∈ candidates.flatten, ObservedValueMatches u v
 end SelectsModel
 
 /-! ### 定義 -/
-/-- 試行の集まり Θ から、関数 F でモデルを選択し、モデル M を得る。 -/
-abbrev SelectsModel (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) (M : List ObservedValue) : Prop :=
+/-- 試行の集まり candidates から、関数 function でモデルを選択し、モデル model を得る。 -/
+abbrev SelectsModel (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
   CommitCondition record ∧ SelectsModel.observed record ∧ SelectsModel.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ SelectsModel.readByParser record ∧ SelectsModel.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ SelectsModel.functionMatches record F
-  ∧ SelectsModel.selectedFromTrials Θ M ∧ SelectsModel.trialsScored record Θ M
-  ∧ SelectsModel.bestByMaximum record Θ F M ∧ SelectsModel.bestByMinimum record Θ F M
-  ∧ SelectsModel.callMaps record Θ F M ∧ SelectsModel.onlyTrials record Θ F
-  ∧ SelectsModel.trialCountMatches record F ∧ SelectsModel.trialCountWithinLimit record F
-  ∧ SelectsModel.trialCountMatchesTrials record Θ F ∧ SelectsModel.trialsPassed record Θ F
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ SelectsModel.readByParser record ∧ SelectsModel.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ SelectsModel.functionMatches record function
+  ∧ SelectsModel.selectedFromTrials candidates model ∧ SelectsModel.trialsScored record candidates model
+  ∧ SelectsModel.bestByMaximum record candidates function model ∧ SelectsModel.bestByMinimum record candidates function model
+  ∧ SelectsModel.callMaps record candidates function model ∧ SelectsModel.onlyTrials record candidates function
+  ∧ SelectsModel.trialCountMatches record function ∧ SelectsModel.trialCountWithinLimit record function
+  ∧ SelectsModel.trialCountMatchesTrials record candidates function ∧ SelectsModel.trialsPassed record candidates function
 
 /-! ## モデルの統合 -/
 
@@ -885,31 +885,31 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredCombination) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル Mᵢ は、モデルの集まり Θᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredCombination) (M : List ObservedValue) : Prop :=
-  ForEachIndex Θ M fun ts m => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ t ∈ ts, (∃ i ∈ c.inputs, ObservedValueMatches t i)).flatMap (·.returned), ObservedValueMatches m r
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、どれか 1 つのモデルの集まり Θᵢ で、Lean に渡された、渡されたもののどれも、Θᵢ のどれかと一致する。 -/
-abbrev onlyModels (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredCombination) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∃ ts ∈ Θ, ∀ u ∈ c.inputs, ∃ v ∈ ts, ObservedValueMatches u v
-/-- 宣言一致の条件（Lean、A4）：どの i でも、モデルの集まり Θᵢ のモデルの数は、宣言した数と一致する。 -/
-abbrev modelCountMatches (F : DeclaredCombination) (Θ : List (List ObservedValue)) : Prop := ∀ ts ∈ Θ, AtMost ts.length F.modelCount ∧ AtMost F.modelCount ts.length
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredCombination) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、モデル modelᵢ は、モデルの集まり modelsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (models : List (List ObservedValue)) (function : DeclaredCombination) (model : List ObservedValue) : Prop :=
+  ForEachIndex models model fun ts m => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ t ∈ ts, (∃ i ∈ c.inputs, ObservedValueMatches t i)).flatMap (·.returned), ObservedValueMatches m r
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、どれか 1 つのモデルの集まり modelsᵢ で、Lean に渡された、渡されたもののどれも、modelsᵢ のどれかと一致する。 -/
+abbrev onlyModels (record : Record) (models : List (List ObservedValue)) (function : DeclaredCombination) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∃ ts ∈ models, ∀ u ∈ c.inputs, ∃ v ∈ ts, ObservedValueMatches u v
+/-- 宣言一致の条件（Lean、A4）：どの i でも、モデルの集まり modelsᵢ のモデルの数は、宣言した数と一致する。 -/
+abbrev modelCountMatches (function : DeclaredCombination) (models : List (List ObservedValue)) : Prop := ∀ ts ∈ models, AtMost ts.length function.modelCount ∧ AtMost function.modelCount ts.length
 end CombinesModels
 
 /-! ### 定義 -/
-/-- モデルの集まり Θ を、関数 F で統合し、モデル M を得る。 -/
-abbrev CombinesModels (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredCombination) (M : List ObservedValue) : Prop :=
+/-- モデルの集まり models を、関数 function で統合し、モデル model を得る。 -/
+abbrev CombinesModels (record : Record) (models : List (List ObservedValue)) (function : DeclaredCombination) (model : List ObservedValue) : Prop :=
   CommitCondition record ∧ CombinesModels.observed record ∧ CombinesModels.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ CombinesModels.readByParser record ∧ CombinesModels.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ CombinesModels.functionMatches record F ∧ CombinesModels.callMaps record Θ F M
-  ∧ CombinesModels.onlyModels record Θ F ∧ CombinesModels.modelCountMatches F Θ
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ CombinesModels.readByParser record ∧ CombinesModels.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ CombinesModels.functionMatches record function ∧ CombinesModels.callMaps record models function model
+  ∧ CombinesModels.onlyModels record models function ∧ CombinesModels.modelCountMatches function models
 
 /-! ## モデルの保存・読み込み -/
 
@@ -923,39 +923,39 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.saveEpochs)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.saveEpochs)
-/-- コードの条件（Lean、A4）：関数 F の保存のどの呼び出しでも、宣言した引数（保存先のパス）のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredSaveLoad) : Prop := SettingsMatch record F.save
-/-- 入力と出力の条件（Lean、A4）：宣言した保存先のパスは、モデル M を受け取った関数 F の保存の呼び出しが書き込んだファイルの場所のどれかと一致する。 -/
-abbrev saveMaps (record : Record) (M : ObservedValue) (F : DeclaredSaveLoad) : Prop :=
-  ∃ r ∈ ((record.callsWhere F.save.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches M i)).flatMap (·.writes)).map (·.location), AtMost F.path r ∧ AtMost r F.path
-/-- 入力と出力の条件（Lean、A4）：モデル M′ は、宣言した保存先のパスのファイルを読んだ関数 F の読み込みの呼び出しの戻り値のどれかと一致する。 -/
-abbrev loadMaps (record : Record) (F : DeclaredSaveLoad) (M' : ObservedValue) : Prop :=
-  ∃ r ∈ (record.callsWhere F.load fun c => ∃ r ∈ c.reads, AtMost r.location F.path ∧ AtMost F.path r.location).flatMap (·.returned), ObservedValueMatches M' r
+/-- コードの条件（Lean、A4）：関数 function の保存のどの呼び出しでも、宣言した引数（保存先のパス）のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredSaveLoad) : Prop := SettingsMatch record function.save
+/-- 入力と出力の条件（Lean、A4）：宣言した保存先のパスは、モデル model を受け取った関数 function の保存の呼び出しが書き込んだファイルの場所のどれかと一致する。 -/
+abbrev saveMaps (record : Record) (model : ObservedValue) (function : DeclaredSaveLoad) : Prop :=
+  ∃ r ∈ ((record.callsWhere function.save.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches model i)).flatMap (·.writes)).map (·.location), AtMost function.path r ∧ AtMost r function.path
+/-- 入力と出力の条件（Lean、A4）：モデル loadedModel は、宣言した保存先のパスのファイルを読んだ関数 function の読み込みの呼び出しの戻り値のどれかと一致する。 -/
+abbrev loadMaps (record : Record) (function : DeclaredSaveLoad) (loadedModel : ObservedValue) : Prop :=
+  ∃ r ∈ (record.callsWhere function.load fun c => ∃ r ∈ c.reads, AtMost r.location function.path ∧ AtMost function.path r.location).flatMap (·.returned), ObservedValueMatches loadedModel r
 /-- 入力と出力の条件（Lean、A4）：宣言したパスへのどの保存とどの読み込みでも、Lean に渡された、読み込んだファイルのチェックサムは、保存したファイルのチェックサムと一致する。 -/
-abbrev savedFileLoaded (record : Record) (F : DeclaredSaveLoad) : Prop :=
-  ∀ c ∈ record.callsOf F.save.name, ∀ w ∈ c.writes, AtMost w.location F.path ∧ AtMost F.path w.location →
-    ∀ c' ∈ record.callsOf F.load, ∀ r ∈ c'.reads, AtMost r.location F.path ∧ AtMost F.path r.location → OptionMatches r.checksum w.checksum
+abbrev savedFileLoaded (record : Record) (function : DeclaredSaveLoad) : Prop :=
+  ∀ c ∈ record.callsOf function.save.name, ∀ w ∈ c.writes, AtMost w.location function.path ∧ AtMost function.path w.location →
+    ∀ c' ∈ record.callsOf function.load, ∀ r ∈ c'.reads, AtMost r.location function.path ∧ AtMost function.path r.location → OptionMatches r.checksum w.checksum
 /-- チェリーピックの条件（Lean、A4）：Lean に渡された、保存の呼び出しの時点の数は、保存の呼び出しの数と一致する。 -/
-abbrev saveEpochCountMatches (record : Record) (F : DeclaredSaveLoad) : Prop :=
-  AtMost (record.saveEpochs.filter fun p => decide (AtMost p.1 F.save.name ∧ AtMost F.save.name p.1)).length (record.callsOf F.save.name).length ∧ AtMost (record.callsOf F.save.name).length (record.saveEpochs.filter fun p => decide (AtMost p.1 F.save.name ∧ AtMost F.save.name p.1)).length
+abbrev saveEpochCountMatches (record : Record) (function : DeclaredSaveLoad) : Prop :=
+  AtMost (record.saveEpochs.filter fun p => decide (AtMost p.1 function.save.name ∧ AtMost function.save.name p.1)).length (record.callsOf function.save.name).length ∧ AtMost (record.callsOf function.save.name).length (record.saveEpochs.filter fun p => decide (AtMost p.1 function.save.name ∧ AtMost function.save.name p.1)).length
 /-- チェリーピックの条件（Lean、A4）：どの保存の呼び出しでも、Lean に渡された時点は、宣言したエポック数と一致する。 -/
-abbrev saveEpochMatches (record : Record) (F : DeclaredSaveLoad) : Prop :=
-  ∀ p ∈ record.saveEpochs, AtMost p.1 F.save.name ∧ AtMost F.save.name p.1 → AtMost p.2 F.epoch ∧ AtMost F.epoch p.2
+abbrev saveEpochMatches (record : Record) (function : DeclaredSaveLoad) : Prop :=
+  ∀ p ∈ record.saveEpochs, AtMost p.1 function.save.name ∧ AtMost function.save.name p.1 → AtMost p.2 function.epoch ∧ AtMost function.epoch p.2
 end SavesAndLoadsModel
 
 /-! ### 定義 -/
-/-- モデル M を、関数 F で保存し、読み込み、モデル M′ を得る。 -/
-abbrev SavesAndLoadsModel (record : Record) (M : ObservedValue) (F : DeclaredSaveLoad) (M' : ObservedValue) : Prop :=
+/-- モデル model を、関数 function で保存し、読み込み、モデル loadedModel を得る。 -/
+abbrev SavesAndLoadsModel (record : Record) (model : ObservedValue) (function : DeclaredSaveLoad) (loadedModel : ObservedValue) : Prop :=
   CommitCondition record ∧ SavesAndLoadsModel.observed record ∧ SavesAndLoadsModel.recorded record
-  ∧ ArgumentsRead record F.save.name ∧ DigestMatches record ∧ SavesAndLoadsModel.readByParser record ∧ SavesAndLoadsModel.passedToLean record
-  ∧ Specification.complete record F.save.specification ∧ Specification.codeAtLocation record F.save.specification
-  ∧ Specification.typesCorrespond record F.save.specification ∧ Specification.rangesMatch record F.save.specification
-  ∧ Specification.configurationInCode record F.save.specification ∧ Specification.callsInConfiguration record F.save.specification
-  ∧ Specification.failuresReported record F.save.specification ∧ Specification.sideEffectsDeclared record F.save.specification
-  ∧ Specification.judgedPass record F.save.specification
-  ∧ SavesAndLoadsModel.functionMatches record F
-  ∧ SavesAndLoadsModel.saveMaps record M F ∧ SavesAndLoadsModel.loadMaps record F M' ∧ SavesAndLoadsModel.savedFileLoaded record F
-  ∧ SavesAndLoadsModel.saveEpochCountMatches record F ∧ SavesAndLoadsModel.saveEpochMatches record F
+  ∧ ArgumentsRead record function.save.name ∧ DigestMatches record ∧ SavesAndLoadsModel.readByParser record ∧ SavesAndLoadsModel.passedToLean record
+  ∧ Specification.complete record function.save.specification ∧ Specification.codeAtLocation record function.save.specification
+  ∧ Specification.typesCorrespond record function.save.specification ∧ Specification.rangesMatch record function.save.specification
+  ∧ Specification.configurationInCode record function.save.specification ∧ Specification.callsInConfiguration record function.save.specification
+  ∧ Specification.failuresReported record function.save.specification ∧ Specification.sideEffectsDeclared record function.save.specification
+  ∧ Specification.judgedPass record function.save.specification
+  ∧ SavesAndLoadsModel.functionMatches record function
+  ∧ SavesAndLoadsModel.saveMaps record model function ∧ SavesAndLoadsModel.loadMaps record function loadedModel ∧ SavesAndLoadsModel.savedFileLoaded record function
+  ∧ SavesAndLoadsModel.saveEpochCountMatches record function ∧ SavesAndLoadsModel.saveEpochMatches record function
 
 /-! ## 推論・予測 -/
 
@@ -969,39 +969,39 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.modelStates)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.modelStates)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredInference) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、予測値 Ŷᵢ は、モデル Mᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredInference) (Yhat : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ M D Yhat fun m d y => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches m i) ∧ ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches y r
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡された推論の入力のデータの項目のどれも、宣言した目的変数の項目のどれとも一致しない。 -/
-abbrev noTargetsInInput (record : Record) (F : DeclaredInference) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∀ d ∈ c.inputs, ∀ u ∈ d.fields, ∀ v ∈ F.targets, ¬ (AtMost u v ∧ AtMost v u)
-/-- リーク防止の条件（Lean、A4）：Lean に渡された、推論の前後のモデルの記録の数は、関数 F の呼び出しの数と一致する。 -/
-abbrev modelStateCountMatches (record : Record) (F : DeclaredInference) : Prop :=
-  AtMost (record.modelStates.filter fun s => decide (AtMost s.function F.function.name ∧ AtMost F.function.name s.function)).length (record.callsOf F.function.name).length ∧ AtMost (record.callsOf F.function.name).length (record.modelStates.filter fun s => decide (AtMost s.function F.function.name ∧ AtMost F.function.name s.function)).length
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡された推論の後のモデルは、Lean に渡された推論の前のモデルと一致する。 -/
-abbrev modelUnchanged (record : Record) (F : DeclaredInference) : Prop :=
-  ∀ s ∈ record.modelStates, AtMost s.function F.function.name ∧ AtMost F.function.name s.function → AtMost s.after s.before ∧ AtMost s.before s.after
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、Lean に渡された推論のモード（学習モードか、評価モードか）は、宣言したモードと一致する。 -/
-abbrev modeMatches (record : Record) (F : DeclaredInference) : Prop :=
-  ∀ s ∈ record.modelStates, AtMost s.function F.function.name ∧ AtMost F.function.name s.function → AtMost s.mode F.mode ∧ AtMost F.mode s.mode
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredInference) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、予測値 predictionsᵢ は、モデル modelᵢ とデータ dataᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredInference) (predictions : List (List ObservedValue)) : Prop :=
+  ForEachIndex₃ model data predictions fun m d y => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches m i) ∧ ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches y r
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、Lean に渡された推論の入力のデータの項目のどれも、宣言した目的変数の項目のどれとも一致しない。 -/
+abbrev noTargetsInInput (record : Record) (function : DeclaredInference) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∀ d ∈ c.inputs, ∀ u ∈ d.fields, ∀ v ∈ function.targets, ¬ (AtMost u v ∧ AtMost v u)
+/-- リーク防止の条件（Lean、A4）：Lean に渡された、推論の前後のモデルの記録の数は、関数 function の呼び出しの数と一致する。 -/
+abbrev modelStateCountMatches (record : Record) (function : DeclaredInference) : Prop :=
+  AtMost (record.modelStates.filter fun s => decide (AtMost s.function function.function.name ∧ AtMost function.function.name s.function)).length (record.callsOf function.function.name).length ∧ AtMost (record.callsOf function.function.name).length (record.modelStates.filter fun s => decide (AtMost s.function function.function.name ∧ AtMost function.function.name s.function)).length
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、Lean に渡された推論の後のモデルは、Lean に渡された推論の前のモデルと一致する。 -/
+abbrev modelUnchanged (record : Record) (function : DeclaredInference) : Prop :=
+  ∀ s ∈ record.modelStates, AtMost s.function function.function.name ∧ AtMost function.function.name s.function → AtMost s.after s.before ∧ AtMost s.before s.after
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、Lean に渡された推論のモード（学習モードか、評価モードか）は、宣言したモードと一致する。 -/
+abbrev modeMatches (record : Record) (function : DeclaredInference) : Prop :=
+  ∀ s ∈ record.modelStates, AtMost s.function function.function.name ∧ AtMost function.function.name s.function → AtMost s.mode function.mode ∧ AtMost function.mode s.mode
 end Infers
 
 /-! ### 定義 -/
-/-- モデル M で、データ D を、関数 F で推論し、予測値 Ŷ を得る。 -/
-abbrev Infers (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredInference) (Yhat : List (List ObservedValue)) : Prop :=
+/-- モデル model で、データ data を、関数 function で推論し、予測値 predictions を得る。 -/
+abbrev Infers (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredInference) (predictions : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Infers.observed record ∧ Infers.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Infers.readByParser record ∧ Infers.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ Infers.functionMatches record F ∧ Infers.callMaps record M D F Yhat ∧ Infers.noTargetsInInput record F
-  ∧ Infers.modelStateCountMatches record F ∧ Infers.modelUnchanged record F ∧ Infers.modeMatches record F
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ Infers.readByParser record ∧ Infers.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ Infers.functionMatches record function ∧ Infers.callMaps record model data function predictions ∧ Infers.noTargetsInInput record function
+  ∧ Infers.modelStateCountMatches record function ∧ Infers.modelUnchanged record function ∧ Infers.modeMatches record function
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## 推論サーバー -/
 
@@ -1047,22 +1047,22 @@ abbrev logRecorded (record : Record) : Prop :=
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.server, record.exchanges)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.server, record.exchanges)
-/-- 入力と出力の条件（Lean、A4）：Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル Z のチェックサムと一致する。 -/
-abbrev loadedModelMatches (record : Record) (Z : ObservedFile) : Prop := AtMost record.server.loadedModelChecksum Z.checksum ∧ AtMost Z.checksum record.server.loadedModelChecksum
+/-- 入力と出力の条件（Lean、A4）：Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル modelFile のチェックサムと一致する。 -/
+abbrev loadedModelMatches (record : Record) (modelFile : ObservedFile) : Prop := AtMost record.server.loadedModelChecksum modelFile.checksum ∧ AtMost modelFile.checksum record.server.loadedModelChecksum
 /-- 入力と出力の条件（Lean、A4）：Lean に渡された chat template の照合の結果（ひな形のチェックサム、思考の有無、合わなかったプロンプトの数）は、それぞれ宣言した chat template と思考の有無を当てたものと一致する場合の値（宣言したチェックサム、宣言した思考の有無、0）と一致する。 -/
-abbrev chatTemplateApplied (record : Record) (H : DeclaredInferenceServer) : Prop :=
-  AtMost record.server.chatTemplateCheck.templateChecksum H.chatTemplateChecksum ∧ AtMost H.chatTemplateChecksum record.server.chatTemplateCheck.templateChecksum ∧
-    AtMost record.server.chatTemplateCheck.thinking H.thinking ∧ AtMost H.thinking record.server.chatTemplateCheck.thinking ∧ AtMost record.server.chatTemplateCheck.mismatchedPromptCount 0 ∧ AtMost 0 record.server.chatTemplateCheck.mismatchedPromptCount
+abbrev chatTemplateApplied (record : Record) (server : DeclaredInferenceServer) : Prop :=
+  AtMost record.server.chatTemplateCheck.templateChecksum server.chatTemplateChecksum ∧ AtMost server.chatTemplateChecksum record.server.chatTemplateCheck.templateChecksum ∧
+    AtMost record.server.chatTemplateCheck.thinking server.thinking ∧ AtMost server.thinking record.server.chatTemplateCheck.thinking ∧ AtMost record.server.chatTemplateCheck.mismatchedPromptCount 0 ∧ AtMost 0 record.server.chatTemplateCheck.mismatchedPromptCount
 /-- 入力と出力の条件（Lean、A4）：どのレスポンスでも、Lean に渡された、推論サーバーがコンテキスト長に達して生成を打ち切ったかどうかは、false と一致する。 -/
 abbrev noTruncation (record : Record) : Prop := ∀ e ∈ record.exchanges, AtMost e.truncated false ∧ AtMost false e.truncated
 /-- 入力と出力の条件（Lean、A4）：Lean に渡された、推論サーバーが処理したリクエストの数は、中継が記録したリクエストの数と一致する。 -/
 abbrev processedCountMatches (record : Record) : Prop := AtMost record.server.processedRequestCount record.exchanges.length ∧ AtMost record.exchanges.length record.server.processedRequestCount
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーのアーカイブのチェックサムは、宣言したチェックサムと一致する。 -/
-abbrev archiveMatches (record : Record) (H : DeclaredInferenceServer) : Prop := AtMost record.server.archive.checksum H.archiveChecksum ∧ AtMost H.archiveChecksum record.server.archive.checksum
+abbrev archiveMatches (record : Record) (server : DeclaredInferenceServer) : Prop := AtMost record.server.archive.checksum server.archiveChecksum ∧ AtMost server.archiveChecksum record.server.archive.checksum
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの実行の値（実行コマンド、引数）は、宣言した実行の値と一致する。 -/
-abbrev commandMatches (record : Record) (H : DeclaredInferenceServer) : Prop := AtMost record.server.command H.command ∧ AtMost H.command record.server.command
+abbrev commandMatches (record : Record) (server : DeclaredInferenceServer) : Prop := AtMost record.server.command server.command ∧ AtMost server.command record.server.command
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの並列数は、宣言した並列数と一致する。 -/
-abbrev parallelismMatches (record : Record) (H : DeclaredInferenceServer) : Prop := ParallelismMatches record.server.parallelism H.parallelism
+abbrev parallelismMatches (record : Record) (server : DeclaredInferenceServer) : Prop := ParallelismMatches record.server.parallelism server.parallelism
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された推論サーバーの並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
 abbrev usageWithinParallelism (record : Record) : Prop :=
   AtMost record.server.sampledUsage.peakThreadCount (record.server.parallelism.threadCount * record.server.parallelism.processCount) ∧
@@ -1072,32 +1072,32 @@ abbrev usageWithinParallelism (record : Record) : Prop :=
 abbrev usageWithinMaxMemory (record : Record) : Prop :=
   AtMost record.server.sampledUsage.peakMemoryMebibytes record.server.maxMemoryMebibytes
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの最大メモリ使用量は、宣言した上限以下である。 -/
-abbrev maxMemoryWithinLimit (record : Record) (H : DeclaredInferenceServer) : Prop :=
-  AtMost record.server.maxMemoryMebibytes H.memoryUsageLimitMebibytes
+abbrev maxMemoryWithinLimit (record : Record) (server : DeclaredInferenceServer) : Prop :=
+  AtMost record.server.maxMemoryMebibytes server.memoryUsageLimitMebibytes
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーのコンテキスト長は、宣言したコンテキスト長と一致する。 -/
-abbrev contextLengthMatches (record : Record) (H : DeclaredInferenceServer) : Prop := AtMost record.server.contextLength H.contextLength ∧ AtMost H.contextLength record.server.contextLength
+abbrev contextLengthMatches (record : Record) (server : DeclaredInferenceServer) : Prop := AtMost record.server.contextLength server.contextLength ∧ AtMost server.contextLength record.server.contextLength
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーのリクエストの同時処理数は、宣言した同時処理数と一致する。 -/
-abbrev concurrencyMatches (record : Record) (H : DeclaredInferenceServer) : Prop :=
-  AtMost record.server.concurrentRequestCount H.concurrentRequestCount ∧ AtMost H.concurrentRequestCount record.server.concurrentRequestCount
+abbrev concurrencyMatches (record : Record) (server : DeclaredInferenceServer) : Prop :=
+  AtMost record.server.concurrentRequestCount server.concurrentRequestCount ∧ AtMost server.concurrentRequestCount record.server.concurrentRequestCount
 /-- 宣言一致の条件（Lean、A4）：どのリクエストでも、Lean に渡された、推論サーバーがキャッシュから使い回したトークンの数は、0 と一致する。 -/
 abbrev noCachedTokens (record : Record) : Prop := ∀ e ∈ record.exchanges, AtMost e.cachedTokenCount 0 ∧ AtMost 0 e.cachedTokenCount
 end RunsInferenceServer
 
 /-! ### 定義 -/
-/-- 推論サーバー H で、ファイル Z のモデルを動かす。 -/
-abbrev RunsInferenceServer (record : Record) (H : DeclaredInferenceServer) (Z : ObservedFile) : Prop :=
+/-- 推論サーバー server で、ファイル modelFile のモデルを動かす。 -/
+abbrev RunsInferenceServer (record : Record) (server : DeclaredInferenceServer) (modelFile : ObservedFile) : Prop :=
   CommitCondition record
   ∧ RunsInferenceServer.archiveObserved record ∧ RunsInferenceServer.archiveRecorded record ∧ RunsInferenceServer.executionObserved record ∧ RunsInferenceServer.executionRecorded record
   ∧ RunsInferenceServer.parallelismObserved record ∧ RunsInferenceServer.parallelismRecorded record ∧ RunsInferenceServer.usageObserved record ∧ RunsInferenceServer.usageRecorded record
   ∧ RunsInferenceServer.maxMemoryObserved record ∧ RunsInferenceServer.maxMemoryRecorded record ∧ RunsInferenceServer.answerObserved record ∧ RunsInferenceServer.answerRecorded record
   ∧ RunsInferenceServer.loadedModelObserved record ∧ RunsInferenceServer.loadedModelRecorded record ∧ RunsInferenceServer.logObserved record ∧ RunsInferenceServer.logRecorded record
   ∧ DigestMatches record ∧ RunsInferenceServer.readByParser record ∧ RunsInferenceServer.passedToLean record
-  ∧ RunsInferenceServer.loadedModelMatches record Z ∧ RunsInferenceServer.chatTemplateApplied record H
+  ∧ RunsInferenceServer.loadedModelMatches record modelFile ∧ RunsInferenceServer.chatTemplateApplied record server
   ∧ RunsInferenceServer.noTruncation record ∧ RunsInferenceServer.processedCountMatches record
-  ∧ RunsInferenceServer.archiveMatches record H ∧ RunsInferenceServer.commandMatches record H
-  ∧ RunsInferenceServer.parallelismMatches record H ∧ RunsInferenceServer.usageWithinParallelism record
-  ∧ RunsInferenceServer.usageWithinMaxMemory record ∧ RunsInferenceServer.maxMemoryWithinLimit record H
-  ∧ RunsInferenceServer.contextLengthMatches record H ∧ RunsInferenceServer.concurrencyMatches record H
+  ∧ RunsInferenceServer.archiveMatches record server ∧ RunsInferenceServer.commandMatches record server
+  ∧ RunsInferenceServer.parallelismMatches record server ∧ RunsInferenceServer.usageWithinParallelism record
+  ∧ RunsInferenceServer.usageWithinMaxMemory record ∧ RunsInferenceServer.maxMemoryWithinLimit record server
+  ∧ RunsInferenceServer.contextLengthMatches record server ∧ RunsInferenceServer.concurrencyMatches record server
   ∧ RunsInferenceServer.noCachedTokens record
 
 /-! ## プロンプトの作成 -/
@@ -1113,46 +1113,46 @@ abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, 
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.processes, record.folderOperations)
 /-- コードの条件（Lean、A4）：Lean に渡されたプロンプトの書き込みの関数の並びは、宣言した関数の並びと一致する。 -/
-abbrev promptWritersMatch (record : Record) (F : DeclaredPromptCreation) : Prop := FolderUse.functionsMatch record "write" F.promptWrites
+abbrev promptWritersMatch (record : Record) (function : DeclaredPromptCreation) : Prop := FolderUse.functionsMatch record "write" function.promptWrites
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの書き込みのファイルの数は、宣言した数と一致する。 -/
-abbrev promptWriteCountsMatch (record : Record) (F : DeclaredPromptCreation) : Prop := FolderUse.countsMatch record "write" F.promptWrites
+abbrev promptWriteCountsMatch (record : Record) (function : DeclaredPromptCreation) : Prop := FolderUse.countsMatch record "write" function.promptWrites
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）どの関数でも、Lean に渡されたプロンプトの書き込みのファイルの数は、宣言した上限以下である。 -/
-abbrev promptWriteCountsWithinLimit (record : Record) (F : DeclaredPromptCreation) : Prop :=
-  FolderUse.countsWithinLimit record "write" F.promptWrites
-/-- 入力と出力の条件（Lean、A4）：どの i でも、プロンプト Pᵢ は、データ Dᵢ を読んだ関数 F の呼び出しが書き込んだプロンプトのどれかと一致する。 -/
-abbrev callsMap (record : Record) (D : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
-  ForEachIndex D P fun d p => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.writes), ObservedValueMatches p r
-/-- 入力と出力の条件（Lean、A4）：どの i でも、プロンプト Pᵢ を書いた関数 F のどれかの呼び出しで、データ Wᵢ のどれも、Lean に渡された、渡されたもののどれかと一致する。 -/
-abbrev requiredDataPassed (record : Record) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
-  ForEachIndex W P fun w p => ∃ c ∈ record.callsWhere F.function.name (fun c => (∃ w' ∈ c.writes, ObservedValueMatches p w')), ∀ u ∈ w, ∃ v ∈ c.inputs, ObservedValueMatches u v
-/-- 入力と出力の条件（Lean、A4）：どの i でも、プロンプト Pᵢ を書いた関数 F のどの呼び出しでも、Lean に渡された、渡されたもののうち W に入るもののどれも、Wᵢ のどれかと一致する。 -/
-abbrev onlyOwnRequiredData (record : Record) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
-  ForEachIndex W P fun w p => ∀ c ∈ record.callsWhere F.function.name (fun c => (∃ w' ∈ c.writes, ObservedValueMatches p w')),
-    ∀ u ∈ (c.inputs.filter fun x => decide (∃ y ∈ W.flatten, ObservedValueMatches x y)), ∃ v ∈ w, ObservedValueMatches u v
-/-- 入力と出力の条件（Lean、A4）：（ひな形を使う場合）Lean に渡された、ひな形の照合の結果（データとプロンプトの組、合わなかった組）は、宣言したプロンプトのひな形に、どの i でもデータ Dᵢ を埋め込んだものがプロンプト Pᵢ である場合の値（D と P の組、空）と一致する。 -/
-abbrev templateApplied (record : Record) (D : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
-  ∀ t ∈ F.template.toList,
+abbrev promptWriteCountsWithinLimit (record : Record) (function : DeclaredPromptCreation) : Prop :=
+  FolderUse.countsWithinLimit record "write" function.promptWrites
+/-- 入力と出力の条件（Lean、A4）：どの i でも、プロンプト promptsᵢ は、データ dataᵢ を読んだ関数 function の呼び出しが書き込んだプロンプトのどれかと一致する。 -/
+abbrev callsMap (record : Record) (data : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
+  ForEachIndex data prompts fun d p => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.writes), ObservedValueMatches p r
+/-- 入力と出力の条件（Lean、A4）：どの i でも、プロンプト promptsᵢ を書いた関数 function のどれかの呼び出しで、データ requiredDataᵢ のどれも、Lean に渡された、渡されたもののどれかと一致する。 -/
+abbrev requiredDataPassed (record : Record) (requiredData : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
+  ForEachIndex requiredData prompts fun w p => ∃ c ∈ record.callsWhere function.function.name (fun c => (∃ w' ∈ c.writes, ObservedValueMatches p w')), ∀ u ∈ w, ∃ v ∈ c.inputs, ObservedValueMatches u v
+/-- 入力と出力の条件（Lean、A4）：どの i でも、プロンプト promptsᵢ を書いた関数 function のどの呼び出しでも、Lean に渡された、渡されたもののうち requiredData に入るもののどれも、requiredDataᵢ のどれかと一致する。 -/
+abbrev onlyOwnRequiredData (record : Record) (requiredData : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
+  ForEachIndex requiredData prompts fun w p => ∀ c ∈ record.callsWhere function.function.name (fun c => (∃ w' ∈ c.writes, ObservedValueMatches p w')),
+    ∀ u ∈ (c.inputs.filter fun x => decide (∃ y ∈ requiredData.flatten, ObservedValueMatches x y)), ∃ v ∈ w, ObservedValueMatches u v
+/-- 入力と出力の条件（Lean、A4）：（ひな形を使う場合）Lean に渡された、ひな形の照合の結果（データとプロンプトの組、合わなかった組）は、宣言したプロンプトのひな形に、どの i でもデータ dataᵢ を埋め込んだものがプロンプト promptsᵢ である場合の値（data と prompts の組、空）と一致する。 -/
+abbrev templateApplied (record : Record) (data : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
+  ∀ t ∈ function.template.toList,
     List.Forall₂ (fun a b => PromptPairsMatch a.1 b.1 ∧ PromptPairsMatch a.2 b.2)
       ((record.promptTemplateChecks.filter fun k => decide (AtMost k.template t.template ∧ AtMost t.template k.template ∧ AtMost k.placeholder t.placeholder ∧ AtMost t.placeholder k.placeholder)).map fun k => (k.pairs, k.mismatched))
-      [(D.zip P, [])]
+      [(data.zip prompts, [])]
 end CreatesPrompts
 
 /-! ### 定義 -/
-/-- データ D から、関数 F で、プロンプト P を作る（どの i でも、データ Wᵢ はプロンプト Pᵢ を書く呼び出しに渡す）。 -/
-abbrev CreatesPrompts (record : Record) (D : List (List ObservedValue)) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
+/-- データ data から、関数 function で、プロンプト prompts を作る（どの i でも、データ requiredDataᵢ はプロンプト promptsᵢ を書く呼び出しに渡す）。 -/
+abbrev CreatesPrompts (record : Record) (data : List (List ObservedValue)) (requiredData : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
   CommitCondition record ∧ CreatesPrompts.observed record ∧ CreatesPrompts.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ CreatesPrompts.readByParser record ∧ CreatesPrompts.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ CreatesPrompts.promptWritersMatch record F ∧ CreatesPrompts.promptWriteCountsMatch record F
-  ∧ CreatesPrompts.promptWriteCountsWithinLimit record F
-  ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
-  ∧ CreatesPrompts.callsMap record D F P ∧ CreatesPrompts.requiredDataPassed record W F P ∧ CreatesPrompts.onlyOwnRequiredData record W F P
-  ∧ CreatesPrompts.templateApplied record D F P
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ CreatesPrompts.readByParser record ∧ CreatesPrompts.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ CreatesPrompts.promptWritersMatch record function ∧ CreatesPrompts.promptWriteCountsMatch record function
+  ∧ CreatesPrompts.promptWriteCountsWithinLimit record function
+  ∧ CallsInSeries record function.function.name ∧ CallsWithinSeriesLimit record function.function.name function.perSeriesLimit
+  ∧ CreatesPrompts.callsMap record data function prompts ∧ CreatesPrompts.requiredDataPassed record requiredData function prompts ∧ CreatesPrompts.onlyOwnRequiredData record requiredData function prompts
+  ∧ CreatesPrompts.templateApplied record data function prompts
 
 /-! ## LLM の呼び出し -/
 
@@ -1169,7 +1169,7 @@ abbrev exchangesObserved (record : Record) : Prop := Observed .relay record.exch
 /-- artifact への記録条件（公理、A2）：実験のプロセスの通信（送り先、リクエスト、レスポンス）の値は、artifact に記録される。 -/
 abbrev exchangesRecorded (record : Record) : Prop := RecordedIn record.artifact record.exchanges
 /-- artifact への記録条件（Lean、A4）：Lean に渡された実験のプロセスの接続先は、宣言した接続先（中継）と一致する。 -/
-abbrev connectionsOnlyRelay (record : Record) (F : DeclaredLlmCall) : Prop := List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.connections F.connections
+abbrev connectionsOnlyRelay (record : Record) (function : DeclaredLlmCall) : Prop := List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.connections function.connections
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop :=
   Observed .parser (record.calls, record.processes, record.folderOperations, record.connections, record.exchanges)
@@ -1177,81 +1177,81 @@ abbrev readByParser (record : Record) : Prop :=
 abbrev passedToLean (record : Record) : Prop :=
   PassedToLean (record.calls, record.processes, record.folderOperations, record.connections, record.exchanges)
 /-- コードの条件（Lean、A4）：Lean に渡されたレスポンスの書き込みの関数の並びは、宣言した関数の並びと一致する。 -/
-abbrev responseWritersMatch (record : Record) (F : DeclaredLlmCall) : Prop := FolderUse.functionsMatch record "write" F.responseWrites
+abbrev responseWritersMatch (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.functionsMatch record "write" function.responseWrites
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの書き込みのファイルの数は、宣言した数と一致する。 -/
-abbrev responseWriteCountsMatch (record : Record) (F : DeclaredLlmCall) : Prop := FolderUse.countsMatch record "write" F.responseWrites
+abbrev responseWriteCountsMatch (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.countsMatch record "write" function.responseWrites
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）どの関数でも、Lean に渡されたレスポンスの書き込みのファイルの数は、宣言した上限以下である。 -/
-abbrev responseWriteCountsWithinLimit (record : Record) (F : DeclaredLlmCall) : Prop :=
-  FolderUse.countsWithinLimit record "write" F.responseWrites
+abbrev responseWriteCountsWithinLimit (record : Record) (function : DeclaredLlmCall) : Prop :=
+  FolderUse.countsWithinLimit record "write" function.responseWrites
 /-- コードの条件（Lean、A4）：どのリクエストでも、Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、宣言した送り先と設定と一致する。 -/
-abbrev requestsMatch (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost e.upstream F.endpoint ∧ AtMost F.endpoint e.upstream ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) e.settings θ.request
+abbrev requestsMatch (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.upstream function.endpoint ∧ AtMost function.endpoint e.upstream ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) e.settings settings.request
 /-- コードの条件（Lean、A4）：Lean に渡されたプロンプトの読み込みの関数の並びは、宣言した関数の並びと一致する。 -/
-abbrev promptReadersMatch (record : Record) (F : DeclaredLlmCall) : Prop := FolderUse.functionsMatch record "read" F.promptReads
+abbrev promptReadersMatch (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.functionsMatch record "read" function.promptReads
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの読み込みのファイルの数は、宣言した数と一致する。 -/
-abbrev promptReadCountsMatch (record : Record) (F : DeclaredLlmCall) : Prop := FolderUse.countsMatch record "read" F.promptReads
+abbrev promptReadCountsMatch (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.countsMatch record "read" function.promptReads
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）どの関数でも、Lean に渡されたプロンプトの読み込みのファイルの数は、宣言した上限以下である。 -/
-abbrev promptReadCountsWithinLimit (record : Record) (F : DeclaredLlmCall) : Prop := FolderUse.countsWithinLimit record "read" F.promptReads
-/-- 入力と出力の条件（Lean、A4）：どの値でも、Lean に渡された、関数 F のリクエストのプロンプトのうちその値と一致するものの数は、プロンプト P のうちその値と一致するものの数と一致する。 -/
-abbrev requestPromptsMatch (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall) : Prop :=
-  ∀ u ∈ (record.exchangesOf F.function.name).map (fun e => some e.prompt) ++ P.map (·.checksum),
-    AtMost (((record.exchangesOf F.function.name).map (fun e => some e.prompt)).countP fun v => decide (OptionMatches u v)) ((P.map (·.checksum)).countP fun v => decide (OptionMatches u v)) ∧ AtMost ((P.map (·.checksum)).countP fun v => decide (OptionMatches u v)) (((record.exchangesOf F.function.name).map (fun e => some e.prompt)).countP fun v => decide (OptionMatches u v))
-/-- 入力と出力の条件（Lean、A4）：どの値でも、Lean に渡された、関数 F が書き込んだレスポンスのうちその値と一致するものの数は、中継が記録したレスポンスのうちその値と一致するものの数と一致する。 -/
-abbrev writtenResponsesMatchRelay (record : Record) (F : DeclaredLlmCall) : Prop :=
-  ∀ u ∈ ((record.callsOf F.function.name).flatMap (·.writes)).map (·.checksum) ++ (record.exchangesOf F.function.name).map (fun e => some e.response),
-    AtMost ((((record.callsOf F.function.name).flatMap (·.writes)).map (·.checksum)).countP fun v => decide (OptionMatches u v)) (((record.exchangesOf F.function.name).map (fun e => some e.response)).countP fun v => decide (OptionMatches u v)) ∧ AtMost (((record.exchangesOf F.function.name).map (fun e => some e.response)).countP fun v => decide (OptionMatches u v)) ((((record.callsOf F.function.name).flatMap (·.writes)).map (·.checksum)).countP fun v => decide (OptionMatches u v))
-/-- 入力と出力の条件（Lean、A4）：どの i でも、レスポンス Aᵢ は、プロンプト Pᵢ を読んだ関数 F の呼び出しが書き込んだレスポンスのどれかと一致する。 -/
-abbrev callsMap (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall) (A : List ObservedValue) : Prop :=
-  ForEachIndex P A fun p a => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches p i)).flatMap (·.writes), ObservedValueMatches a r
+abbrev promptReadCountsWithinLimit (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.countsWithinLimit record "read" function.promptReads
+/-- 入力と出力の条件（Lean、A4）：どの値でも、Lean に渡された、関数 function のリクエストのプロンプトのうちその値と一致するものの数は、プロンプト prompts のうちその値と一致するものの数と一致する。 -/
+abbrev requestPromptsMatch (record : Record) (prompts : List ObservedValue) (function : DeclaredLlmCall) : Prop :=
+  ∀ u ∈ (record.exchangesOf function.function.name).map (fun e => some e.prompt) ++ prompts.map (·.checksum),
+    AtMost (((record.exchangesOf function.function.name).map (fun e => some e.prompt)).countP fun v => decide (OptionMatches u v)) ((prompts.map (·.checksum)).countP fun v => decide (OptionMatches u v)) ∧ AtMost ((prompts.map (·.checksum)).countP fun v => decide (OptionMatches u v)) (((record.exchangesOf function.function.name).map (fun e => some e.prompt)).countP fun v => decide (OptionMatches u v))
+/-- 入力と出力の条件（Lean、A4）：どの値でも、Lean に渡された、関数 function が書き込んだレスポンスのうちその値と一致するものの数は、中継が記録したレスポンスのうちその値と一致するものの数と一致する。 -/
+abbrev writtenResponsesMatchRelay (record : Record) (function : DeclaredLlmCall) : Prop :=
+  ∀ u ∈ ((record.callsOf function.function.name).flatMap (·.writes)).map (·.checksum) ++ (record.exchangesOf function.function.name).map (fun e => some e.response),
+    AtMost ((((record.callsOf function.function.name).flatMap (·.writes)).map (·.checksum)).countP fun v => decide (OptionMatches u v)) (((record.exchangesOf function.function.name).map (fun e => some e.response)).countP fun v => decide (OptionMatches u v)) ∧ AtMost (((record.exchangesOf function.function.name).map (fun e => some e.response)).countP fun v => decide (OptionMatches u v)) ((((record.callsOf function.function.name).flatMap (·.writes)).map (·.checksum)).countP fun v => decide (OptionMatches u v))
+/-- 入力と出力の条件（Lean、A4）：どの i でも、レスポンス responsesᵢ は、プロンプト promptsᵢ を読んだ関数 function の呼び出しが書き込んだレスポンスのどれかと一致する。 -/
+abbrev callsMap (record : Record) (prompts : List ObservedValue) (function : DeclaredLlmCall) (responses : List ObservedValue) : Prop :=
+  ForEachIndex prompts responses fun p a => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches p i)).flatMap (·.writes), ObservedValueMatches a r
 /-- 宣言一致の条件（Lean、A4）：成功したどのレスポンスでも、Lean に渡されたレスポンスのモデルの名前は、宣言したモデルの名前と一致する。 -/
-abbrev modelMatches (record : Record) (F : DeclaredLlmCall) (M : String) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → AtMost e.model M ∧ AtMost M e.model
+abbrev modelMatches (record : Record) (function : DeclaredLlmCall) (modelName : String) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → AtMost e.model modelName ∧ AtMost modelName e.model
 /-- 宣言一致の条件（Lean、A4）：成功したどのレスポンスでも、Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言した設定値と一致する。 -/
-abbrev samplingMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → AtMost e.sampling θ.sampling ∧ AtMost θ.sampling e.sampling
+abbrev samplingMatches (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → AtMost e.sampling settings.sampling ∧ AtMost settings.sampling e.sampling
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された、検証機構が起動した推論サーバーの場所の長さは、1 以上である。 -/
 abbrev serverStarted (record : Record) : Prop := AtMost 1 record.server.address.length
 /-- 宣言一致の条件（Lean、A4）：どのリクエストでも、Lean に渡された、送り先が検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する。 -/
-abbrev sentToStartedServer (record : Record) (F : DeclaredLlmCall) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost (e.upstream.startsWith (record.server.address ++ "/")) true ∧ AtMost true (e.upstream.startsWith (record.server.address ++ "/"))
+abbrev sentToStartedServer (record : Record) (function : DeclaredLlmCall) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost (e.upstream.startsWith (record.server.address ++ "/")) true ∧ AtMost true (e.upstream.startsWith (record.server.address ++ "/"))
 /-- リーク防止の条件（Lean、A4）：どのリクエストでも、Lean に渡された、プロンプトにある正解のデータ（正解だけにある行）の行の数は、0 と一致する。 -/
-abbrev noAnswerInPrompts (record : Record) (F : DeclaredLlmCall) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost e.answerLineCount 0 ∧ AtMost 0 e.answerLineCount
+abbrev noAnswerInPrompts (record : Record) (function : DeclaredLlmCall) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.answerLineCount 0 ∧ AtMost 0 e.answerLineCount
 /-- チェリーピックの条件（Lean、A4）：（数を宣言した場合）Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する。 -/
-abbrev requestCountMatches (record : Record) (F : DeclaredLlmCall) : Prop :=
-  ∀ n ∈ F.requestCount.exactly?.toList, AtMost (record.exchangesOf F.function.name).length n ∧ AtMost n (record.exchangesOf F.function.name).length
+abbrev requestCountMatches (record : Record) (function : DeclaredLlmCall) : Prop :=
+  ∀ n ∈ function.requestCount.exactly?.toList, AtMost (record.exchangesOf function.function.name).length n ∧ AtMost n (record.exchangesOf function.function.name).length
 /-- チェリーピックの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した上限以下である。 -/
-abbrev requestCountWithinLimit (record : Record) (F : DeclaredLlmCall) : Prop :=
-  ∀ n ∈ F.requestCount.atMost?.toList, AtMost (record.exchangesOf F.function.name).length n
+abbrev requestCountWithinLimit (record : Record) (function : DeclaredLlmCall) : Prop :=
+  ∀ n ∈ function.requestCount.atMost?.toList, AtMost (record.exchangesOf function.function.name).length n
 /-- 乱数の条件（Lean、A4）：成功したどのレスポンスでも、Lean に渡されたシードは、宣言したシードと一致する。 -/
-abbrev seedMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → OptionMatches e.seed θ.seed
+abbrev seedMatches (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → OptionMatches e.seed settings.seed
 /-- 乱数の条件（Lean、A4）：成功したどのレスポンスでも、Lean に渡された、推論サーバーが返した版は、宣言した版と一致する。 -/
-abbrev serverVersionMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
-  ∀ e ∈ record.exchangesOf F.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → OptionMatches e.serverVersion θ.serverVersion
+abbrev serverVersionMatches (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → OptionMatches e.serverVersion settings.serverVersion
 end CallsLlm
 
 /-! ### 定義 -/
-/-- プロンプト P を、関数 F で、LLM（モデル M、設定値 θ）に送り、レスポンス A を受け取る。 -/
-abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall) (M : String) (θ : DeclaredLlmSettings) (A : List ObservedValue) : Prop :=
-  CommitCondition record ∧ CallsLlm.observed record ∧ CallsLlm.recorded record ∧ CallsLlm.exchangesObserved record ∧ CallsLlm.exchangesRecorded record ∧ CallsLlm.connectionsOnlyRelay record F
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ CallsLlm.readByParser record ∧ CallsLlm.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ CallsLlm.responseWritersMatch record F ∧ CallsLlm.responseWriteCountsMatch record F ∧ CallsLlm.responseWriteCountsWithinLimit record F
-  ∧ CallsLlm.requestsMatch record F θ
-  ∧ CallsLlm.promptReadersMatch record F ∧ CallsLlm.promptReadCountsMatch record F ∧ CallsLlm.promptReadCountsWithinLimit record F
-  ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
-  ∧ CallsLlm.requestPromptsMatch record P F ∧ CallsLlm.writtenResponsesMatchRelay record F ∧ CallsLlm.callsMap record P F A
-  ∧ FromEarlierInSeries record F.function.name P
-  ∧ CallsLlm.modelMatches record F M ∧ CallsLlm.samplingMatches record F θ
-  ∧ CallsLlm.serverStarted record ∧ CallsLlm.sentToStartedServer record F
-  ∧ CallsLlm.noAnswerInPrompts record F ∧ CallsLlm.requestCountMatches record F ∧ CallsLlm.requestCountWithinLimit record F
-  ∧ CallsLlm.seedMatches record F θ ∧ CallsLlm.serverVersionMatches record F θ
+/-- プロンプト prompts を、関数 function で、LLM（モデル modelName、設定値 settings）に送り、レスポンス responses を受け取る。 -/
+abbrev CallsLlm (record : Record) (prompts : List ObservedValue) (function : DeclaredLlmCall) (modelName : String) (settings : DeclaredLlmSettings) (responses : List ObservedValue) : Prop :=
+  CommitCondition record ∧ CallsLlm.observed record ∧ CallsLlm.recorded record ∧ CallsLlm.exchangesObserved record ∧ CallsLlm.exchangesRecorded record ∧ CallsLlm.connectionsOnlyRelay record function
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ CallsLlm.readByParser record ∧ CallsLlm.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ CallsLlm.responseWritersMatch record function ∧ CallsLlm.responseWriteCountsMatch record function ∧ CallsLlm.responseWriteCountsWithinLimit record function
+  ∧ CallsLlm.requestsMatch record function settings
+  ∧ CallsLlm.promptReadersMatch record function ∧ CallsLlm.promptReadCountsMatch record function ∧ CallsLlm.promptReadCountsWithinLimit record function
+  ∧ CallsInSeries record function.function.name ∧ CallsWithinSeriesLimit record function.function.name function.perSeriesLimit
+  ∧ CallsLlm.requestPromptsMatch record prompts function ∧ CallsLlm.writtenResponsesMatchRelay record function ∧ CallsLlm.callsMap record prompts function responses
+  ∧ FromEarlierInSeries record function.function.name prompts
+  ∧ CallsLlm.modelMatches record function modelName ∧ CallsLlm.samplingMatches record function settings
+  ∧ CallsLlm.serverStarted record ∧ CallsLlm.sentToStartedServer record function
+  ∧ CallsLlm.noAnswerInPrompts record function ∧ CallsLlm.requestCountMatches record function ∧ CallsLlm.requestCountWithinLimit record function
+  ∧ CallsLlm.seedMatches record function settings ∧ CallsLlm.serverVersionMatches record function settings
 
 /-! ## LLM の出力 -/
 
@@ -1266,53 +1266,53 @@ abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, 
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.processes, record.folderOperations)
 /-- コードの条件（Lean、A4）：Lean に渡された出力の書き込みの関数の並びは、宣言した関数の並びと一致する。 -/
-abbrev outputWritersMatch (record : Record) (F : DeclaredExtract) : Prop := FolderUse.functionsMatch record "write" F.outputWrites
+abbrev outputWritersMatch (record : Record) (function : DeclaredExtract) : Prop := FolderUse.functionsMatch record "write" function.outputWrites
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡された出力の書き込みのファイルの数は、宣言した数と一致する。 -/
-abbrev outputWriteCountsMatch (record : Record) (F : DeclaredExtract) : Prop := FolderUse.countsMatch record "write" F.outputWrites
+abbrev outputWriteCountsMatch (record : Record) (function : DeclaredExtract) : Prop := FolderUse.countsMatch record "write" function.outputWrites
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）どの関数でも、Lean に渡された出力の書き込みのファイルの数は、宣言した上限以下である。 -/
-abbrev outputWriteCountsWithinLimit (record : Record) (F : DeclaredExtract) : Prop := FolderUse.countsWithinLimit record "write" F.outputWrites
+abbrev outputWriteCountsWithinLimit (record : Record) (function : DeclaredExtract) : Prop := FolderUse.countsWithinLimit record "write" function.outputWrites
 /-- コードの条件（Lean、A4）：Lean に渡されたレスポンスの読み込みの関数の並びは、宣言した関数の並びと一致する。 -/
-abbrev responseReadersMatch (record : Record) (F : DeclaredExtract) : Prop := FolderUse.functionsMatch record "read" F.responseReads
+abbrev responseReadersMatch (record : Record) (function : DeclaredExtract) : Prop := FolderUse.functionsMatch record "read" function.responseReads
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの読み込みのファイルの数は、宣言した数と一致する。 -/
-abbrev responseReadCountsMatch (record : Record) (F : DeclaredExtract) : Prop := FolderUse.countsMatch record "read" F.responseReads
+abbrev responseReadCountsMatch (record : Record) (function : DeclaredExtract) : Prop := FolderUse.countsMatch record "read" function.responseReads
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）どの関数でも、Lean に渡されたレスポンスの読み込みのファイルの数は、宣言した上限以下である。 -/
-abbrev responseReadCountsWithinLimit (record : Record) (F : DeclaredExtract) : Prop :=
-  FolderUse.countsWithinLimit record "read" F.responseReads
-/-- 入力と出力の条件（Lean、A4）：どの i でも、出力 Oᵢ は、レスポンス Aᵢ を読んだ関数 F の呼び出しが書き込んだ出力のどれかと一致する。 -/
-abbrev callsMap (record : Record) (A : List ObservedValue) (F : DeclaredExtract) (O : List ObservedValue) : Prop :=
-  ForEachIndex A O fun a o => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches a i)).flatMap (·.writes), ObservedValueMatches o r
-/-- 入力と出力の条件（Lean、A4）：Lean に渡された、関数 F の取り出しの出力は、出力 O と一致する。 -/
-abbrev outputsMatch (record : Record) (F : DeclaredExtract) (O : List ObservedValue) : Prop :=
-  List.Forall₂ (List.Forall₂ ObservedValueMatches) ((record.extractionChecks.filter (fun k => decide (AtMost k.function F.function.name ∧ AtMost F.function.name k.function))).map (·.outputs)) [O]
-/-- 入力と出力の条件（Lean、A4）：出力 O のどの値も、Lean に渡された、関数 F に渡されたものの文だけから成る出力（空の出力を含む）のどれかと一致する。 -/
-abbrev fromInputs (record : Record) (F : DeclaredExtract) (O : List ObservedValue) : Prop :=
-  ∀ k ∈ record.extractionChecks.filter (fun k => decide (AtMost k.function F.function.name ∧ AtMost F.function.name k.function)),
-    ∀ u ∈ O, ∃ v ∈ O.filter (·.isEmpty) ++ k.fromInputs, ObservedValueMatches u v
+abbrev responseReadCountsWithinLimit (record : Record) (function : DeclaredExtract) : Prop :=
+  FolderUse.countsWithinLimit record "read" function.responseReads
+/-- 入力と出力の条件（Lean、A4）：どの i でも、出力 outputsᵢ は、レスポンス responsesᵢ を読んだ関数 function の呼び出しが書き込んだ出力のどれかと一致する。 -/
+abbrev callsMap (record : Record) (responses : List ObservedValue) (function : DeclaredExtract) (outputs : List ObservedValue) : Prop :=
+  ForEachIndex responses outputs fun a o => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches a i)).flatMap (·.writes), ObservedValueMatches o r
+/-- 入力と出力の条件（Lean、A4）：Lean に渡された、関数 function の取り出しの出力は、出力 outputs と一致する。 -/
+abbrev outputsMatch (record : Record) (function : DeclaredExtract) (outputs : List ObservedValue) : Prop :=
+  List.Forall₂ (List.Forall₂ ObservedValueMatches) ((record.extractionChecks.filter (fun k => decide (AtMost k.function function.function.name ∧ AtMost function.function.name k.function))).map (·.outputs)) [outputs]
+/-- 入力と出力の条件（Lean、A4）：出力 outputs のどの値も、Lean に渡された、関数 function に渡されたものの文だけから成る出力（空の出力を含む）のどれかと一致する。 -/
+abbrev fromInputs (record : Record) (function : DeclaredExtract) (outputs : List ObservedValue) : Prop :=
+  ∀ k ∈ record.extractionChecks.filter (fun k => decide (AtMost k.function function.function.name ∧ AtMost function.function.name k.function)),
+    ∀ u ∈ outputs, ∃ v ∈ outputs.filter (·.isEmpty) ++ k.fromInputs, ObservedValueMatches u v
 /-- チェリーピックの条件（Lean、A4）：（数を宣言した場合）Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した数と一致する。 -/
-abbrev outputCountMatches (F : DeclaredExtract) (O : List ObservedValue) : Prop := ∀ n ∈ F.outputCount.exactly?.toList, AtMost O.length n ∧ AtMost n O.length
+abbrev outputCountMatches (function : DeclaredExtract) (outputs : List ObservedValue) : Prop := ∀ n ∈ function.outputCount.exactly?.toList, AtMost outputs.length n ∧ AtMost n outputs.length
 /-- チェリーピックの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した上限以下である。 -/
-abbrev outputCountWithinLimit (F : DeclaredExtract) (O : List ObservedValue) : Prop := ∀ n ∈ F.outputCount.atMost?.toList, AtMost O.length n
+abbrev outputCountWithinLimit (function : DeclaredExtract) (outputs : List ObservedValue) : Prop := ∀ n ∈ function.outputCount.atMost?.toList, AtMost outputs.length n
 end ExtractsOutputs
 
 /-! ### 定義 -/
-/-- LLM のレスポンス A から、関数 F で、出力 O を取り出す。 -/
-abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredExtract) (O : List ObservedValue) : Prop :=
+/-- LLM のレスポンス responses から、関数 function で、出力 outputs を取り出す。 -/
+abbrev ExtractsOutputs (record : Record) (responses : List ObservedValue) (function : DeclaredExtract) (outputs : List ObservedValue) : Prop :=
   CommitCondition record ∧ ExtractsOutputs.observed record ∧ ExtractsOutputs.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ ExtractsOutputs.readByParser record ∧ ExtractsOutputs.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ ExtractsOutputs.outputWritersMatch record F ∧ ExtractsOutputs.outputWriteCountsMatch record F
-  ∧ ExtractsOutputs.outputWriteCountsWithinLimit record F
-  ∧ ExtractsOutputs.responseReadersMatch record F ∧ ExtractsOutputs.responseReadCountsMatch record F
-  ∧ ExtractsOutputs.responseReadCountsWithinLimit record F
-  ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
-  ∧ ExtractsOutputs.callsMap record A F O ∧ FromEarlierInSeries record F.function.name A
-  ∧ ExtractsOutputs.outputsMatch record F O ∧ ExtractsOutputs.fromInputs record F O
-  ∧ ExtractsOutputs.outputCountMatches F O ∧ ExtractsOutputs.outputCountWithinLimit F O
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ ExtractsOutputs.readByParser record ∧ ExtractsOutputs.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ ExtractsOutputs.outputWritersMatch record function ∧ ExtractsOutputs.outputWriteCountsMatch record function
+  ∧ ExtractsOutputs.outputWriteCountsWithinLimit record function
+  ∧ ExtractsOutputs.responseReadersMatch record function ∧ ExtractsOutputs.responseReadCountsMatch record function
+  ∧ ExtractsOutputs.responseReadCountsWithinLimit record function
+  ∧ CallsInSeries record function.function.name ∧ CallsWithinSeriesLimit record function.function.name function.perSeriesLimit
+  ∧ ExtractsOutputs.callsMap record responses function outputs ∧ FromEarlierInSeries record function.function.name responses
+  ∧ ExtractsOutputs.outputsMatch record function outputs ∧ ExtractsOutputs.fromInputs record function outputs
+  ∧ ExtractsOutputs.outputCountMatches function outputs ∧ ExtractsOutputs.outputCountWithinLimit function outputs
 
 /-! ## 出力の後処理 -/
 
@@ -1327,38 +1327,38 @@ abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, 
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.processes)
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された後処理の呼び出しの数は、宣言した数と一致する。 -/
-abbrev callCountMatches (record : Record) (F : DeclaredPostprocess) : Prop :=
-  ∀ n ∈ F.callCount.exactly?.toList, AtMost (record.callsOf F.function.name).length n ∧ AtMost n (record.callsOf F.function.name).length
+abbrev callCountMatches (record : Record) (function : DeclaredPostprocess) : Prop :=
+  ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
 /-- コードの条件（Lean、A4）：（上限を宣言した場合）Lean に渡された後処理の呼び出しの数は、宣言した上限以下である。 -/
-abbrev callCountWithinLimit (record : Record) (F : DeclaredPostprocess) : Prop :=
-  ∀ n ∈ F.callCount.atMost?.toList, AtMost (record.callsOf F.function.name).length n
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredPostprocess) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、出力 Oᵢ は、出力 Ŷᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ Yhat D O fun y d o => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∀ v ∈ y, (∃ i ∈ c.inputs, ObservedValueMatches v i)) ∧ ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches o r
-/-- リーク防止の条件（Lean、A4）：関数 F のどの呼び出しでも、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Ŷᵢ と Dᵢ を合わせたもののどれかと一致する。 -/
-abbrev onlyOutputs (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∃ p ∈ Yhat.zip D, ∀ u ∈ c.inputs, ∃ v ∈ p.1 ++ p.2, ObservedValueMatches u v
+abbrev callCountWithinLimit (record : Record) (function : DeclaredPostprocess) : Prop :=
+  ∀ n ∈ function.callCount.atMost?.toList, AtMost (record.callsOf function.function.name).length n
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredPostprocess) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、出力 outputsᵢ は、出力 predictionsᵢ とデータ dataᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (predictions data : List (List ObservedValue)) (function : DeclaredPostprocess) (outputs : List (List ObservedValue)) : Prop :=
+  ForEachIndex₃ predictions data outputs fun y d o => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∀ v ∈ y, (∃ i ∈ c.inputs, ObservedValueMatches v i)) ∧ ∀ v ∈ d, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches o r
+/-- リーク防止の条件（Lean、A4）：関数 function のどの呼び出しでも、どれか 1 つの出力 predictionsᵢ とデータ dataᵢ で、Lean に渡された、渡されたもののどれも、predictionsᵢ と dataᵢ を合わせたもののどれかと一致する。 -/
+abbrev onlyOutputs (record : Record) (predictions data : List (List ObservedValue)) (function : DeclaredPostprocess) : Prop :=
+  ∀ c ∈ record.callsOf function.function.name, ∃ p ∈ predictions.zip data, ∀ u ∈ c.inputs, ∃ v ∈ p.1 ++ p.2, ObservedValueMatches u v
 end Postprocesses
 
 /-! ### 定義 -/
-/-- 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、データ D を使い、関数 F で後処理し、出力 O を得る（データを使わない後処理では、Dᵢ は空）。 -/
-abbrev Postprocesses (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
+/-- 出力 predictions（推論の予測値や、LLM から取り出した出力）を、データ data を使い、関数 function で後処理し、出力 outputs を得る（データを使わない後処理では、dataᵢ は空）。 -/
+abbrev Postprocesses (record : Record) (predictions data : List (List ObservedValue)) (function : DeclaredPostprocess) (outputs : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Postprocesses.observed record ∧ Postprocesses.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Postprocesses.readByParser record ∧ Postprocesses.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ Postprocesses.callCountMatches record F ∧ Postprocesses.callCountWithinLimit record F
-  ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
-  ∧ Postprocesses.functionMatches record F
-  ∧ Postprocesses.callMaps record Yhat D F O ∧ FromEarlierInSeries record F.function.name (Yhat ++ D).flatten
-  ∧ Postprocesses.onlyOutputs record Yhat D F
-  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ Postprocesses.readByParser record ∧ Postprocesses.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ Postprocesses.callCountMatches record function ∧ Postprocesses.callCountWithinLimit record function
+  ∧ CallsInSeries record function.function.name ∧ CallsWithinSeriesLimit record function.function.name function.perSeriesLimit
+  ∧ Postprocesses.functionMatches record function
+  ∧ Postprocesses.callMaps record predictions data function outputs ∧ FromEarlierInSeries record function.function.name (predictions ++ data).flatten
+  ∧ Postprocesses.onlyOutputs record predictions data function
+  ∧ SeedMatches record function.function.name function.seed ∧ GeneratorMatches record function.function.name function.generator
 
 /-! ## 評価指標の計算 -/
 
@@ -1368,52 +1368,52 @@ namespace ComputesMetric
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.fileWriters)
 /-- artifact への記録条件（公理、A2）：実験のプロセスの評価指標（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.fileWriters)
-/-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値の並びは、評価指標の関数が返した値 V の並びと一致する。 -/
-abbrev valuesOutput (record : Record) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
-  AtMost (valuesAt record.outputs F.output) [V.filterMap (·.number)] ∧ AtMost [V.filterMap (·.number)] (valuesAt record.outputs F.output)
+/-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値の並びは、評価指標の関数が返した値 metricValues の並びと一致する。 -/
+abbrev valuesOutput (record : Record) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
+  AtMost (valuesAt record.outputs function.output) [metricValues.filterMap (·.number)] ∧ AtMost [metricValues.filterMap (·.number)] (valuesAt record.outputs function.output)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop :=
   Observed .parser (record.calls, record.fileWriters, record.outputs, record.outputFlags)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
   PassedToLean (record.calls, record.fileWriters, record.outputs, record.outputFlags)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredEvaluate) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、値 Vᵢ は、予測値 Ŷᵢ と正解 Yᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callsMap (record : Record) (Yhat Y : List ObservedValue) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
-  ForEachIndex₃ Yhat Y V fun y a v => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches y i) ∧ (∃ i ∈ c.inputs, ObservedValueMatches a i)).flatMap (·.returned), ObservedValueMatches v r
-/-- 入力と出力の条件（Lean、A4）：どの i でも、正解 Yᵢ は、予測値 Ŷᵢ を受け取った関数 F の呼び出しの入力のどれかと一致する。 -/
-abbrev rowsAligned (record : Record) (Yhat Y : List ObservedValue) (F : DeclaredEvaluate) : Prop :=
-  ForEachIndex Yhat Y fun y a => ∃ r ∈
-    (record.callsWhere F.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches y i)).flatMap (·.inputs), ObservedValueMatches a r
-/-- チェリーピックの条件（Lean、A4）：Lean に渡された artifact の失敗の印の数は、値 V の数と一致する。 -/
-abbrev flagCountMatches (record : Record) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
-  AtMost ((valuesAt record.outputFlags F.flagOutput).map List.length) [V.length] ∧ AtMost [V.length] ((valuesAt record.outputFlags F.flagOutput).map List.length)
-/-- チェリーピックの条件（Lean、A4）：評価指標を計算できなかったどの出力でも、値 Vᵢ は、宣言した値と一致する。 -/
-abbrev failedValueMatches (record : Record) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
-  ∀ flags ∈ valuesAt record.outputFlags F.flagOutput, ∀ p ∈ V.zip flags, AtMost p.2 false ∧ AtMost false p.2 → OptionMatches p.1.number (some F.failedValue)
-/-- チェリーピックの条件（Lean、A4）：予測値 Ŷ のうち、空のものの数は、Lean に渡された、評価指標を計算できなかった出力の数以下である。 -/
-abbrev emptyPredictionsFailed (record : Record) (Yhat : List ObservedValue) (F : DeclaredEvaluate) : Prop :=
-  ∀ flags ∈ valuesAt record.outputFlags F.flagOutput, AtMost (Yhat.countP ObservedValue.isEmpty) (flags.countP fun b => decide (AtMost b false ∧ AtMost false b))
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredEvaluate) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、値 metricValuesᵢ は、予測値 predictionsᵢ と正解 labelsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callsMap (record : Record) (predictions labels : List ObservedValue) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
+  ForEachIndex₃ predictions labels metricValues fun y a v => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches y i) ∧ (∃ i ∈ c.inputs, ObservedValueMatches a i)).flatMap (·.returned), ObservedValueMatches v r
+/-- 入力と出力の条件（Lean、A4）：どの i でも、正解 labelsᵢ は、予測値 predictionsᵢ を受け取った関数 function の呼び出しの入力のどれかと一致する。 -/
+abbrev rowsAligned (record : Record) (predictions labels : List ObservedValue) (function : DeclaredEvaluate) : Prop :=
+  ForEachIndex predictions labels fun y a => ∃ r ∈
+    (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches y i)).flatMap (·.inputs), ObservedValueMatches a r
+/-- チェリーピックの条件（Lean、A4）：Lean に渡された artifact の失敗の印の数は、値 metricValues の数と一致する。 -/
+abbrev flagCountMatches (record : Record) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
+  AtMost ((valuesAt record.outputFlags function.flagOutput).map List.length) [metricValues.length] ∧ AtMost [metricValues.length] ((valuesAt record.outputFlags function.flagOutput).map List.length)
+/-- チェリーピックの条件（Lean、A4）：評価指標を計算できなかったどの出力でも、値 metricValuesᵢ は、宣言した値と一致する。 -/
+abbrev failedValueMatches (record : Record) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
+  ∀ flags ∈ valuesAt record.outputFlags function.flagOutput, ∀ p ∈ metricValues.zip flags, AtMost p.2 false ∧ AtMost false p.2 → OptionMatches p.1.number (some function.failedValue)
+/-- チェリーピックの条件（Lean、A4）：予測値 predictions のうち、空のものの数は、Lean に渡された、評価指標を計算できなかった出力の数以下である。 -/
+abbrev emptyPredictionsFailed (record : Record) (predictions : List ObservedValue) (function : DeclaredEvaluate) : Prop :=
+  ∀ flags ∈ valuesAt record.outputFlags function.flagOutput, AtMost (predictions.countP ObservedValue.isEmpty) (flags.countP fun b => decide (AtMost b false ∧ AtMost false b))
 /-- artifact への記録条件（Lean、A4）：Lean に渡された実験の出力の書き込みの関数は、宣言した関数と一致する。 -/
-abbrev outputWritersMatch (record : Record) (F : DeclaredEvaluate) : Prop :=
-  AtMost (valuesAt record.fileWriters F.outputFile) [F.outputWriters] ∧ AtMost [F.outputWriters] (valuesAt record.fileWriters F.outputFile)
+abbrev outputWritersMatch (record : Record) (function : DeclaredEvaluate) : Prop :=
+  AtMost (valuesAt record.fileWriters function.outputFile) [function.outputWriters] ∧ AtMost [function.outputWriters] (valuesAt record.fileWriters function.outputFile)
 end ComputesMetric
 
 /-! ### 定義 -/
-/-- 予測値 Ŷ と正解 Y から、関数 F で評価指標を計算し、値 V を得る。 -/
-abbrev ComputesMetric (record : Record) (Yhat Y : List ObservedValue) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
-  CommitCondition record ∧ ComputesMetric.observed record ∧ ComputesMetric.recorded record ∧ ComputesMetric.valuesOutput record F V
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ ComputesMetric.readByParser record ∧ ComputesMetric.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ ComputesMetric.functionMatches record F ∧ ComputesMetric.callsMap record Yhat Y F V ∧ ComputesMetric.rowsAligned record Yhat Y F
-  ∧ ComputesMetric.flagCountMatches record F V ∧ ComputesMetric.failedValueMatches record F V
-  ∧ ComputesMetric.emptyPredictionsFailed record Yhat F ∧ ComputesMetric.outputWritersMatch record F
+/-- 予測値 predictions と正解 labels から、関数 function で評価指標を計算し、値 metricValues を得る。 -/
+abbrev ComputesMetric (record : Record) (predictions labels : List ObservedValue) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
+  CommitCondition record ∧ ComputesMetric.observed record ∧ ComputesMetric.recorded record ∧ ComputesMetric.valuesOutput record function metricValues
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ ComputesMetric.readByParser record ∧ ComputesMetric.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ ComputesMetric.functionMatches record function ∧ ComputesMetric.callsMap record predictions labels function metricValues ∧ ComputesMetric.rowsAligned record predictions labels function
+  ∧ ComputesMetric.flagCountMatches record function metricValues ∧ ComputesMetric.failedValueMatches record function metricValues
+  ∧ ComputesMetric.emptyPredictionsFailed record predictions function ∧ ComputesMetric.outputWritersMatch record function
 
 /-! ## 集計 -/
 
@@ -1423,48 +1423,48 @@ namespace Aggregates
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.fileWriters)
 /-- artifact への記録条件（公理、A2）：実験のプロセスの集計（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.fileWriters)
-/-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値は、集計の関数が返した値 G₁, …, Gₙ の並びと一致する。 -/
-abbrev valueOutput (record : Record) (F : DeclaredAggregate) (G : List ObservedValue) : Prop :=
-  AtMost (valuesAt record.outputs F.output) [G.filterMap (·.number)] ∧ AtMost [G.filterMap (·.number)] (valuesAt record.outputs F.output)
+/-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値は、集計の関数が返した値 aggregated₁, …, aggregatedₙ の並びと一致する。 -/
+abbrev valueOutput (record : Record) (function : DeclaredAggregate) (aggregated : List ObservedValue) : Prop :=
+  AtMost (valuesAt record.outputs function.output) [aggregated.filterMap (·.number)] ∧ AtMost [aggregated.filterMap (·.number)] (valuesAt record.outputs function.output)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.fileWriters, record.outputs)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.fileWriters, record.outputs)
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredAggregate) : Prop := SettingsMatch record F.function
-/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された入力の値 Vᵢ と集計の出力の値 Gᵢ が数かどうかは、どちらも true と一致する。 -/
-abbrev valuesAreNumbers (V : List (List ObservedValue)) (G : List ObservedValue) : Prop :=
-  ForEachIndex V G fun vs g => AtMost (vs.all (·.number.isSome)) true ∧ AtMost true (vs.all (·.number.isSome)) ∧ AtMost g.number.isSome true ∧ AtMost true g.number.isSome
-/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された集計の出力の値 Gᵢ と、入力の値 Vᵢ から宣言した方法で計算した値との差は、宣言した幅以下である。 -/
-abbrev computedAsDeclared (V : List (List ObservedValue)) (F : DeclaredAggregate) (G : List ObservedValue) : Prop :=
-  ForEachIndex V G fun vs g => ∀ x ∈ g.number.toList, AtMost |x - F.compute (vs.filterMap (·.number))| F.tolerance
-/-- 入力と出力の条件（Lean、A4）：どの i でも、集計値 Gᵢ は、値の集まり Vᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (V : List (List ObservedValue)) (F : DeclaredAggregate) (G : List ObservedValue) : Prop :=
-  ForEachIndex V G fun vs g => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ v ∈ vs, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.returned), ObservedValueMatches g r
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredAggregate) : Prop := SettingsMatch record function.function
+/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された入力の値 metricValuesᵢ と集計の出力の値 aggregatedᵢ が数かどうかは、どちらも true と一致する。 -/
+abbrev valuesAreNumbers (metricValues : List (List ObservedValue)) (aggregated : List ObservedValue) : Prop :=
+  ForEachIndex metricValues aggregated fun vs g => AtMost (vs.all (·.number.isSome)) true ∧ AtMost true (vs.all (·.number.isSome)) ∧ AtMost g.number.isSome true ∧ AtMost true g.number.isSome
+/-- コードの条件（Lean、A4）：どの i でも、Lean に渡された集計の出力の値 aggregatedᵢ と、入力の値 metricValuesᵢ から宣言した方法で計算した値との差は、宣言した幅以下である。 -/
+abbrev computedAsDeclared (metricValues : List (List ObservedValue)) (function : DeclaredAggregate) (aggregated : List ObservedValue) : Prop :=
+  ForEachIndex metricValues aggregated fun vs g => ∀ x ∈ g.number.toList, AtMost |x - function.compute (vs.filterMap (·.number))| function.tolerance
+/-- 入力と出力の条件（Lean、A4）：どの i でも、集計値 aggregatedᵢ は、値の集まり metricValuesᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (metricValues : List (List ObservedValue)) (function : DeclaredAggregate) (aggregated : List ObservedValue) : Prop :=
+  ForEachIndex metricValues aggregated fun vs g => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ v ∈ vs, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.returned), ObservedValueMatches g r
 /-- チェリーピックの条件（GitHub、Agentのログを検証する、一致）：Lean に渡された、評価指標の値がそのまま集計に渡された本番の run の数は、失敗したものも含めて、Lean に渡された本番の run の数と一致する。 -/
-abbrev runValuesPassed (record : Record) (F : DeclaredAggregate) : Prop :=
-  AtMost (valuesAt record.runValueChecks F.function.name) [record.experimentRunCount] ∧ AtMost [record.experimentRunCount] (valuesAt record.runValueChecks F.function.name)
+abbrev runValuesPassed (record : Record) (function : DeclaredAggregate) : Prop :=
+  AtMost (valuesAt record.runValueChecks function.function.name) [record.experimentRunCount] ∧ AtMost [record.experimentRunCount] (valuesAt record.runValueChecks function.function.name)
 /-- チェリーピックの条件（Lean、A4）：Lean に渡された本番の run の数は、失敗した run も含めて、宣言した数と一致する。 -/
-abbrev runCountMatches (record : Record) (F : DeclaredAggregate) : Prop := AtMost record.experimentRunCount F.runCount ∧ AtMost F.runCount record.experimentRunCount
+abbrev runCountMatches (record : Record) (function : DeclaredAggregate) : Prop := AtMost record.experimentRunCount function.runCount ∧ AtMost function.runCount record.experimentRunCount
 /-- artifact への記録条件（Lean、A4）：Lean に渡された実験の出力の書き込みの関数は、宣言した関数と一致する。 -/
-abbrev outputWritersMatch (record : Record) (F : DeclaredAggregate) : Prop :=
-  AtMost (valuesAt record.fileWriters F.outputFile) [F.outputWriters] ∧ AtMost [F.outputWriters] (valuesAt record.fileWriters F.outputFile)
+abbrev outputWritersMatch (record : Record) (function : DeclaredAggregate) : Prop :=
+  AtMost (valuesAt record.fileWriters function.outputFile) [function.outputWriters] ∧ AtMost [function.outputWriters] (valuesAt record.fileWriters function.outputFile)
 end Aggregates
 
 /-! ### 定義 -/
-/-- 評価指標の値の集まり V を、関数 F で集計し、集計値 G を得る。 -/
-abbrev Aggregates (record : Record) (V : List (List ObservedValue)) (F : DeclaredAggregate) (G : List ObservedValue) : Prop :=
-  CommitCondition record ∧ Aggregates.observed record ∧ Aggregates.recorded record ∧ Aggregates.valueOutput record F G
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Aggregates.readByParser record ∧ Aggregates.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ Aggregates.functionMatches record F ∧ Aggregates.valuesAreNumbers V G ∧ Aggregates.computedAsDeclared V F G
-  ∧ Aggregates.callMaps record V F G
-  ∧ Aggregates.runValuesPassed record F ∧ Aggregates.runCountMatches record F ∧ Aggregates.outputWritersMatch record F
+/-- 評価指標の値の集まり metricValues を、関数 function で集計し、集計値 aggregated を得る。 -/
+abbrev Aggregates (record : Record) (metricValues : List (List ObservedValue)) (function : DeclaredAggregate) (aggregated : List ObservedValue) : Prop :=
+  CommitCondition record ∧ Aggregates.observed record ∧ Aggregates.recorded record ∧ Aggregates.valueOutput record function aggregated
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ Aggregates.readByParser record ∧ Aggregates.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ Aggregates.functionMatches record function ∧ Aggregates.valuesAreNumbers metricValues aggregated ∧ Aggregates.computedAsDeclared metricValues function aggregated
+  ∧ Aggregates.callMaps record metricValues function aggregated
+  ∧ Aggregates.runValuesPassed record function ∧ Aggregates.runCountMatches record function ∧ Aggregates.outputWritersMatch record function
 
 /-! ## 統計的評価 -/
 
@@ -1478,32 +1478,32 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
-/-- コードの条件（Lean、A4）：関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
-abbrev functionMatches (record : Record) (F : DeclaredStatisticalEvaluation) : Prop := SettingsMatch record F.function
-/-- 入力と出力の条件（Lean、A4）：どの i でも、結果 Bᵢ は、値の集まり Vᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する。 -/
-abbrev callMaps (record : Record) (V : List (List ObservedValue)) (F : DeclaredStatisticalEvaluation) (B : List ObservedValue) : Prop :=
-  ForEachIndex V B fun vs b => ∃ r ∈
-    (record.callsWhere F.function.name fun c => ∀ v ∈ vs, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.returned), ObservedValueMatches b r
+/-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
+abbrev functionMatches (record : Record) (function : DeclaredStatisticalEvaluation) : Prop := SettingsMatch record function.function
+/-- 入力と出力の条件（Lean、A4）：どの i でも、結果 resultᵢ は、値の集まり metricValuesᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
+abbrev callMaps (record : Record) (metricValues : List (List ObservedValue)) (function : DeclaredStatisticalEvaluation) (result : List ObservedValue) : Prop :=
+  ForEachIndex metricValues result fun vs b => ∃ r ∈
+    (record.callsWhere function.function.name fun c => ∀ v ∈ vs, (∃ i ∈ c.inputs, ObservedValueMatches v i)).flatMap (·.returned), ObservedValueMatches b r
 /-- チェリーピックの条件（GitHub、Agentのログを検証する、一致）：Lean に渡された、評価指標の値がそのまま統計的評価に渡された本番の run の数は、失敗したものも含めて、Lean に渡された本番の run の数と一致する。 -/
-abbrev runValuesPassed (record : Record) (F : DeclaredStatisticalEvaluation) : Prop :=
-  AtMost (valuesAt record.runValueChecks F.function.name) [record.experimentRunCount] ∧ AtMost [record.experimentRunCount] (valuesAt record.runValueChecks F.function.name)
+abbrev runValuesPassed (record : Record) (function : DeclaredStatisticalEvaluation) : Prop :=
+  AtMost (valuesAt record.runValueChecks function.function.name) [record.experimentRunCount] ∧ AtMost [record.experimentRunCount] (valuesAt record.runValueChecks function.function.name)
 /-- チェリーピックの条件（selective inference 検証器、A4）：（複数の候補から選んだ後に検定する場合）Lean に渡された、selective inference 検証器の「選択を条件付けて補正している」の判定は、true と一致する。 -/
-abbrev selectionCorrected (record : Record) (F : DeclaredStatisticalEvaluation) : Prop :=
-  AtMost F.candidateCount.isSome true ∧ AtMost true F.candidateCount.isSome → AtMost ((record.selectiveChecks.filter (fun k => decide (AtMost k.function F.function.name ∧ AtMost F.function.name k.function))).map (·.corrected)) [true] ∧ AtMost [true] ((record.selectiveChecks.filter (fun k => decide (AtMost k.function F.function.name ∧ AtMost F.function.name k.function))).map (·.corrected))
+abbrev selectionCorrected (record : Record) (function : DeclaredStatisticalEvaluation) : Prop :=
+  AtMost function.candidateCount.isSome true ∧ AtMost true function.candidateCount.isSome → AtMost ((record.selectiveChecks.filter (fun k => decide (AtMost k.function function.function.name ∧ AtMost function.function.name k.function))).map (·.corrected)) [true] ∧ AtMost [true] ((record.selectiveChecks.filter (fun k => decide (AtMost k.function function.function.name ∧ AtMost function.function.name k.function))).map (·.corrected))
 end EvaluatesStatistically
 
 /-! ### 定義 -/
-/-- 評価指標の値の集まり V を、関数 F で統計的に評価し、結果 B を得る。 -/
-abbrev EvaluatesStatistically (record : Record) (V : List (List ObservedValue)) (F : DeclaredStatisticalEvaluation) (B : List ObservedValue) : Prop :=
+/-- 評価指標の値の集まり metricValues を、関数 function で統計的に評価し、結果 result を得る。 -/
+abbrev EvaluatesStatistically (record : Record) (metricValues : List (List ObservedValue)) (function : DeclaredStatisticalEvaluation) (result : List ObservedValue) : Prop :=
   CommitCondition record ∧ EvaluatesStatistically.observed record ∧ EvaluatesStatistically.recorded record
-  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ EvaluatesStatistically.readByParser record ∧ EvaluatesStatistically.passedToLean record
-  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
-  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
-  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
-  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
-  ∧ Specification.judgedPass record F.function.specification
-  ∧ EvaluatesStatistically.functionMatches record F ∧ EvaluatesStatistically.callMaps record V F B
-  ∧ EvaluatesStatistically.runValuesPassed record F ∧ EvaluatesStatistically.selectionCorrected record F
+  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ EvaluatesStatistically.readByParser record ∧ EvaluatesStatistically.passedToLean record
+  ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
+  ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
+  ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
+  ∧ Specification.failuresReported record function.function.specification ∧ Specification.sideEffectsDeclared record function.function.specification
+  ∧ Specification.judgedPass record function.function.specification
+  ∧ EvaluatesStatistically.functionMatches record function ∧ EvaluatesStatistically.callMaps record metricValues function result
+  ∧ EvaluatesStatistically.runValuesPassed record function ∧ EvaluatesStatistically.selectionCorrected record function
 
 /-! ## 文献の取得 -/
 
@@ -1522,97 +1522,97 @@ abbrev readByParser (record : Record) : Prop := Observed .parser record.literatu
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.literatureDownloads
 /-- 宣言一致の条件（Lean、A4）：宣言した識別子と版は、Lean に渡された識別子と版のどれかと一致する。 -/
-abbrev sourceMatches (record : Record) (L : DeclaredLiterature) : Prop :=
-  ∃ r ∈ record.literatureDownloads.map (·.source), AtMost L.source r ∧ AtMost r L.source
+abbrev sourceMatches (record : Record) (literature : DeclaredLiterature) : Prop :=
+  ∃ r ∈ record.literatureDownloads.map (·.source), AtMost literature.source r ∧ AtMost r literature.source
 /-- 宣言一致の条件（Lean、A4）：宣言した文献のどのダウンロードでも、Lean に渡された文献のファイルのチェックサムは、宣言したチェックサムと一致する。 -/
-abbrev checksumMatches (record : Record) (L : DeclaredLiterature) : Prop :=
-  ∀ d ∈ record.literatureDownloads, AtMost d.source L.source ∧ AtMost L.source d.source → AtMost d.checksum L.checksum ∧ AtMost L.checksum d.checksum
+abbrev checksumMatches (record : Record) (literature : DeclaredLiterature) : Prop :=
+  ∀ d ∈ record.literatureDownloads, AtMost d.source literature.source ∧ AtMost literature.source d.source → AtMost d.checksum literature.checksum ∧ AtMost literature.checksum d.checksum
 /-- チェリーピックの条件（Agentのログを検証する（ログの改変の検知）、一致）：Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する。 -/
 abbrev logIntact (record : Record) : Prop := AgentLogIntact record
 /-- チェリーピックの条件（Agentのログを検証する（検索の結果との照合）、一致）：（利用者が文献を渡していない場合）宣言した、使う文献は、Lean に渡された、agent のログにある検索の MCP ツールの結果のどれかと一致する。 -/
-abbrev inSearchResults (record : Record) (L : DeclaredLiterature) : Prop :=
-  AtMost L.givenByUser false ∧ AtMost false L.givenByUser → ∃ r ∈ record.agentLog.searchResults, AtMost L.source r ∧ AtMost r L.source
+abbrev inSearchResults (record : Record) (literature : DeclaredLiterature) : Prop :=
+  AtMost literature.givenByUser false ∧ AtMost false literature.givenByUser → ∃ r ∈ record.agentLog.searchResults, AtMost literature.source r ∧ AtMost r literature.source
 /-- チェリーピックの条件（Agentのログを検証する（ブラックリストとの照合、ログの改変の検知）、一致）：Lean に渡された、agent が検索の MCP ツールを通さずに文献を取得した回数は、0 と一致する。 -/
 abbrev noRetrievalOutsideSearch (record : Record) : Prop := AtMost record.agentLog.retrievalsOutsideSearch 0 ∧ AtMost 0 record.agentLog.retrievalsOutsideSearch
 /-- チェリーピックの条件（Agentのログを検証する（利用者の発言との照合）、一致）：（利用者が文献を渡した場合）宣言した、使う文献（識別子と版）は、Lean に渡された、agent のログにある利用者の発言の URL のどれかと一致する。 -/
-abbrev userGiven (record : Record) (L : DeclaredLiterature) : Prop :=
-  AtMost L.givenByUser true ∧ AtMost true L.givenByUser → ∃ r ∈ record.agentLog.userUrls, AtMost L.source r ∧ AtMost r L.source
+abbrev userGiven (record : Record) (literature : DeclaredLiterature) : Prop :=
+  AtMost literature.givenByUser true ∧ AtMost true literature.givenByUser → ∃ r ∈ record.agentLog.userUrls, AtMost literature.source r ∧ AtMost r literature.source
 end RetrievesLiterature
 
 /-! ### 定義 -/
-/-- AIRAS の検索の MCP ツールから、文献 L を取得する。 -/
-abbrev RetrievesLiterature (record : Record) (L : DeclaredLiterature) : Prop :=
+/-- AIRAS の検索の MCP ツールから、文献 literature を取得する。 -/
+abbrev RetrievesLiterature (record : Record) (literature : DeclaredLiterature) : Prop :=
   CommitCondition record ∧ RetrievesLiterature.searchObserved record ∧ RetrievesLiterature.searchRecorded record ∧ RetrievesLiterature.observed record ∧ RetrievesLiterature.recorded record
   ∧ DigestMatches record ∧ RetrievesLiterature.readByParser record ∧ RetrievesLiterature.passedToLean record
-  ∧ RetrievesLiterature.sourceMatches record L ∧ RetrievesLiterature.checksumMatches record L
-  ∧ RetrievesLiterature.logIntact record ∧ RetrievesLiterature.inSearchResults record L
-  ∧ RetrievesLiterature.noRetrievalOutsideSearch record ∧ RetrievesLiterature.userGiven record L
+  ∧ RetrievesLiterature.sourceMatches record literature ∧ RetrievesLiterature.checksumMatches record literature
+  ∧ RetrievesLiterature.logIntact record ∧ RetrievesLiterature.inSearchResults record literature
+  ∧ RetrievesLiterature.noRetrievalOutsideSearch record ∧ RetrievesLiterature.userGiven record literature
 
 /-! ## 文献の参照 -/
 
 /-! ### 信頼性条件の定義 -/
 namespace RefersToEntry
 /-- 文献の条件（Lean、A4）：宣言した場所について Lean に渡された記載は、宣言した記載と一致する（表の欄、引用した文）。 -/
-abbrev contentMatches (record : Record) (L : DeclaredLiterature) (Q : DeclaredEntry) : Prop :=
-  AtMost ((record.literatureEntriesOf L.source Q.location).map (·.content)) [Q.content] ∧ AtMost [Q.content] ((record.literatureEntriesOf L.source Q.location).map (·.content))
+abbrev contentMatches (record : Record) (literature : DeclaredLiterature) (entry : DeclaredEntry) : Prop :=
+  AtMost ((record.literatureEntriesOf literature.source entry.location).map (·.content)) [entry.content] ∧ AtMost [entry.content] ((record.literatureEntriesOf literature.source entry.location).map (·.content))
 /-- 文献の条件（Lean、A4）：（表の場合）Lean に渡された表の行と列の見出しは、宣言した意味（対象、指標、条件）と一致する。 -/
-abbrev headersMatch (record : Record) (L : DeclaredLiterature) (Q : DeclaredEntry) : Prop :=
-  Q.kind = EntryKind.table → AtMost ((record.literatureEntriesOf L.source Q.location).map (·.headers)) [Q.meaning] ∧ AtMost [Q.meaning] ((record.literatureEntriesOf L.source Q.location).map (·.headers))
+abbrev headersMatch (record : Record) (literature : DeclaredLiterature) (entry : DeclaredEntry) : Prop :=
+  entry.kind = EntryKind.table → AtMost ((record.literatureEntriesOf literature.source entry.location).map (·.headers)) [entry.meaning] ∧ AtMost [entry.meaning] ((record.literatureEntriesOf literature.source entry.location).map (·.headers))
 /-- 文献の条件（LLM as a judge、A4）：（本文の文の場合）Lean に渡された、LLM as a judge の「引用した文は、宣言した意味を支えている」の判定は、pass と一致する。 -/
-abbrev sentenceSupportsMeaning (record : Record) (Q : DeclaredEntry) : Prop :=
-  Q.kind = EntryKind.sentence → AtMost ((record.literatureJudgementsOf Q.location "meaning").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf Q.location "meaning").map (·.verdict))
+abbrev sentenceSupportsMeaning (record : Record) (entry : DeclaredEntry) : Prop :=
+  entry.kind = EntryKind.sentence → AtMost ((record.literatureJudgementsOf entry.location "meaning").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf entry.location "meaning").map (·.verdict))
 /-- 文献の条件（なし（公理に置く））：（図の場合）図から読んだ値は、宣言した記載と一致する。 -/
-abbrev figureRead (Q : DeclaredEntry) : Prop := Q.kind = EntryKind.figure → FigureValueRead Q.location Q.content
+abbrev figureRead (entry : DeclaredEntry) : Prop := entry.kind = EntryKind.figure → FigureValueRead entry.location entry.content
 end RefersToEntry
 
 /-! ### 定義 -/
-/-- 文献 L の記載 Q を参照する。 -/
-abbrev RefersToEntry (record : Record) (L : DeclaredLiterature) (Q : DeclaredEntry) : Prop :=
-  CommitCondition record ∧ RefersToEntry.contentMatches record L Q ∧ RefersToEntry.headersMatch record L Q
-  ∧ RefersToEntry.sentenceSupportsMeaning record Q ∧ RefersToEntry.figureRead Q
+/-- 文献 literature の記載 entry を参照する。 -/
+abbrev RefersToEntry (record : Record) (literature : DeclaredLiterature) (entry : DeclaredEntry) : Prop :=
+  CommitCondition record ∧ RefersToEntry.contentMatches record literature entry ∧ RefersToEntry.headersMatch record literature entry
+  ∧ RefersToEntry.sentenceSupportsMeaning record entry ∧ RefersToEntry.figureRead entry
 
 /-! ## 文献の利用 -/
 
 /-! ### 信頼性条件の定義 -/
 namespace UsesEntry
 /-- 文献の条件（Lean、A4）：（比べる数の場合）Lean に渡された、この研究のデータ、評価器、指標のうち、文献がその数を出したときのものと違う項目の集まりは、空の集まりと一致する。 -/
-abbrev comparisonBasisMatches (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  U.purpose = Purpose.comparison → AtMost ((record.literatureComparisonsOf Q.location "comparison").map (·.differingItems)) [[]] ∧ AtMost [[]] ((record.literatureComparisonsOf Q.location "comparison").map (·.differingItems))
+abbrev comparisonBasisMatches (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.comparison → AtMost ((record.literatureComparisonsOf entry.location "comparison").map (·.differingItems)) [[]] ∧ AtMost [[]] ((record.literatureComparisonsOf entry.location "comparison").map (·.differingItems))
 /-- 文献の条件（Lean、A4）：（データセット、コードの出典の場合）Lean に渡された、取得元とチェックサム（commit）のうち、文献が示すものと違う項目の集まりは、空の集まりと一致する。 -/
-abbrev sourceMatches (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  U.purpose = Purpose.source → AtMost ((record.literatureComparisonsOf Q.location "source").map (·.differingItems)) [[]] ∧ AtMost [[]] ((record.literatureComparisonsOf Q.location "source").map (·.differingItems))
+abbrev sourceMatches (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.source → AtMost ((record.literatureComparisonsOf entry.location "source").map (·.differingItems)) [[]] ∧ AtMost [[]] ((record.literatureComparisonsOf entry.location "source").map (·.differingItems))
 /-- 文献の条件（Lean、A4）：（設定値の出典の場合）宣言した設定値は、文献が示す値と一致する。 -/
-abbrev settingMatches (Q : DeclaredEntry) (U : DeclaredUse) : Prop := U.purpose = Purpose.setting → AtMost U.value Q.content ∧ AtMost Q.content U.value
+abbrev settingMatches (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop := purpose.purpose = Purpose.setting → AtMost purpose.value entry.content ∧ AtMost entry.content purpose.value
 /-- 文献の条件（形式化の忠実性検証（LLM as a judge）、一致）：（指標や手法の定義の場合）Lean に渡された、LLM as a judge の「実験コードは、文献が示す定義のとおりに書かれている」の判定は、pass と一致する。 -/
-abbrev definitionFollowed (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  U.purpose = Purpose.definition → AtMost ((record.literatureJudgementsOf Q.location "definition").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf Q.location "definition").map (·.verdict))
+abbrev definitionFollowed (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.definition → AtMost ((record.literatureJudgementsOf entry.location "definition").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf entry.location "definition").map (·.verdict))
 /-- 文献の条件（LLM as a judge、A4）：（主張の根拠の場合）Lean に渡された、LLM as a judge の「引用した文は、論文の主張を支えている」の判定は、pass と一致する。 -/
-abbrev claimSupported (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  U.purpose = Purpose.claim → AtMost ((record.literatureJudgementsOf Q.location "claim").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf Q.location "claim").map (·.verdict))
+abbrev claimSupported (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.claim → AtMost ((record.literatureJudgementsOf entry.location "claim").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf entry.location "claim").map (·.verdict))
 /-- 文献の条件（Lean、A4）：（引用する研究との違いを言う場合）Lean に渡された、宣言の比較があり、この研究の宣言と引用する研究の宣言で違う項目のどれも、宣言した違いの項目のどれかと一致する。 -/
-abbrev declarationsDifferOnly (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  U.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf Q.location "declaration",
-    ∀ u ∈ k.differingItems, ∃ v ∈ U.differences, AtMost u v ∧ AtMost v u
+abbrev declarationsDifferOnly (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf entry.location "declaration",
+    ∀ u ∈ k.differingItems, ∃ v ∈ purpose.differences, AtMost u v ∧ AtMost v u
 /-- 文献の条件（Lean、A4）：（引用する研究との違いを言う場合）Lean に渡された、実験コードの比較があり、この研究の実験コードと引用する研究の実験コードで違う項目のどれも、宣言した違いの項目のどれかと一致する。 -/
-abbrev codeDiffersOnly (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  U.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf Q.location "code",
-    ∀ u ∈ k.differingItems, ∃ v ∈ U.differences, AtMost u v ∧ AtMost v u
+abbrev codeDiffersOnly (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf entry.location "code",
+    ∀ u ∈ k.differingItems, ∃ v ∈ purpose.differences, AtMost u v ∧ AtMost v u
 end UsesEntry
 
 /-! ### 定義 -/
-/-- 参照した記載 Q を、用途 U に使う。 -/
-abbrev UsesEntry (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  CommitCondition record ∧ UsesEntry.comparisonBasisMatches record Q U ∧ UsesEntry.sourceMatches record Q U
-  ∧ UsesEntry.settingMatches Q U ∧ UsesEntry.definitionFollowed record Q U ∧ UsesEntry.claimSupported record Q U
-  ∧ UsesEntry.declarationsDifferOnly record Q U ∧ UsesEntry.codeDiffersOnly record Q U
+/-- 参照した記載 entry を、用途 purpose に使う。 -/
+abbrev UsesEntry (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  CommitCondition record ∧ UsesEntry.comparisonBasisMatches record entry purpose ∧ UsesEntry.sourceMatches record entry purpose
+  ∧ UsesEntry.settingMatches entry purpose ∧ UsesEntry.definitionFollowed record entry purpose ∧ UsesEntry.claimSupported record entry purpose
+  ∧ UsesEntry.declarationsDifferOnly record entry purpose ∧ UsesEntry.codeDiffersOnly record entry purpose
 
 /-! ## 論文の作成 -/
 
 /-! ### 信頼性条件の定義 -/
 namespace WritesPaper
 /-- artifact への記録条件（GitHub、A4）：Lean に渡された、論文のソース、判定の結果を置いた commit、ソースがビルドした commit と同じかどうかは、それぞれ宣言した論文のソース、判定の結果の commit、true と一致する（論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである）。 -/
-abbrev builtFromJudgedCommit (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
-  AtMost record.paperCheck.source W.source ∧ AtMost W.source record.paperCheck.source ∧ AtMost record.paperCheck.judgedCommit J.commit ∧ AtMost J.commit record.paperCheck.judgedCommit ∧
+abbrev builtFromJudgedCommit (record : Record) (judgement : JudgedTargetClaims) (paper : DeclaredPaper) : Prop :=
+  AtMost record.paperCheck.source paper.source ∧ AtMost paper.source record.paperCheck.source ∧ AtMost record.paperCheck.judgedCommit judgement.commit ∧ AtMost judgement.commit record.paperCheck.judgedCommit ∧
     AtMost record.paperCheck.sourceMatchesBuildCommit true ∧ AtMost true record.paperCheck.sourceMatchesBuildCommit
 /-- 工程間の一致の条件（Lean、A4）：Lean に渡された論文の文の数は、1 以上である。 -/
 abbrev hasSentences (record : Record) : Prop := AtMost 1 record.paperCheck.sentences.length
@@ -1629,8 +1629,8 @@ abbrev noWrittenNumbers (record : Record) : Prop := AtMost record.paperCheck.wri
 abbrev judgedPass (record : Record) : Prop :=
   ∀ s ∈ record.paperCheck.sentences, AtMost ((record.paperJudgements.filter (fun j => decide (AtMost j.sentence s.1 ∧ AtMost s.1 j.sentence))).map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.paperJudgements.filter (fun j => decide (AtMost j.sentence s.1 ∧ AtMost s.1 j.sentence))).map (·.verdict))
 /-- チェリーピックの条件（Lean、A4）：宣言したメインの主張は、Lean に渡された、論文の文が指す節のどれかと一致する。 -/
-abbrev mainClaimStated (record : Record) (W : DeclaredPaper) : Prop :=
-  ∃ r ∈ record.paperCheck.sentences.map (·.2), AtMost W.mainClaim r ∧ AtMost r W.mainClaim
+abbrev mainClaimStated (record : Record) (paper : DeclaredPaper) : Prop :=
+  ∃ r ∈ record.paperCheck.sentences.map (·.2), AtMost paper.mainClaim r ∧ AtMost r paper.mainClaim
 /-- チェリーピックの条件（Lean、A4）：偽の節を指すどの文も、Lean に渡された、否定の形で書かれた文のどれかと一致する。 -/
 abbrev falseNodesNegated (record : Record) : Prop :=
   ∀ s ∈ record.paperCheck.sentences, (∃ n ∈ record.paperCheck.falseNodes, AtMost s.2 n ∧ AtMost n s.2) →
@@ -1640,13 +1640,13 @@ abbrev mainNotRewritten (record : Record) : Prop := AtMost record.paperCheck.mai
 end WritesPaper
 
 /-! ### 定義 -/
-/-- 判定の結果 J（ターゲット主張の Lean の式、値、判定）から、論文 W を作る。 -/
-abbrev WritesPaper (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
-  CommitCondition record ∧ WritesPaper.builtFromJudgedCommit record J W
+/-- 判定の結果 judgement（ターゲット主張の Lean の式、値、判定）から、論文 paper を作る。 -/
+abbrev WritesPaper (record : Record) (judgement : JudgedTargetClaims) (paper : DeclaredPaper) : Prop :=
+  CommitCondition record ∧ WritesPaper.builtFromJudgedCommit record judgement paper
   ∧ WritesPaper.hasSentences record ∧ WritesPaper.sentencesPointToNodes record
   ∧ WritesPaper.embeddedValuesMatch record ∧ WritesPaper.declaredValuesBound record ∧ WritesPaper.noWrittenNumbers record
   ∧ WritesPaper.judgedPass record
-  ∧ WritesPaper.mainClaimStated record W ∧ WritesPaper.falseNodesNegated record ∧ WritesPaper.mainNotRewritten record
+  ∧ WritesPaper.mainClaimStated record paper ∧ WritesPaper.falseNodesNegated record ∧ WritesPaper.mainNotRewritten record
 
 
 end MlReliabilityConditions

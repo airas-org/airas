@@ -87,7 +87,9 @@ def test_tree_definitions():
 
 def test_condition_definitions():
     text = condition_definitions({"WritesPaper", "CallsLlm"})
-    assert text.startswith("CallsLlm: ") and "\nWritesPaper: 判定の結果 J" in text
+    assert (
+        text.startswith("CallsLlm: ") and "\nWritesPaper: 判定の結果 judgement" in text
+    )
 
 
 def test_embedded_keys_skip_comments():
