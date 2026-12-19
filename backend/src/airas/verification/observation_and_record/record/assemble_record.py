@@ -87,6 +87,8 @@ def lean_structures() -> dict[str, list[tuple[str, str]]]:
             current = structures.setdefault(match.group(1), [])
         elif current is not None and (match := re.match(r"  (\w+) : (.+)$", line)):
             current.append((match.group(1), match.group(2).strip()))
+        elif current is not None and re.match(r"  /--.*-/$", line):
+            continue
         else:
             current = None
     return structures

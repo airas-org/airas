@@ -199,13 +199,13 @@ namespace CommitCondition
 abbrev checkoutObserved (record : Record) : Prop := Observed .outsideProcess record.verifiedCommit
 /-- artifact への記録条件（公理、A2）：workflow ファイルが checkout した commit の値は、artifact に記録される。 -/
 abbrev checkoutRecorded (record : Record) : Prop := RecordedIn record.artifact record.verifiedCommit
-/-- artifact からの読み取り条件（公理、A1）：commit の値は、AIRAS のパーサーで観測される。 -/
+/-- artifact からの読み取り条件（公理、A1）：workflow ファイルが checkout した commit の値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.verifiedCommit
-/-- artifact からの読み取り条件（公理、A3）：commit の値は、機械的に Lean に渡される。 -/
+/-- artifact からの読み取り条件（公理、A3）：workflow ファイルが checkout した commit の値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := PassedToLean record.verifiedCommit
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された commit は、宣言した commit と一致する。 -/
 abbrev commitMatches (record : Record) : Prop := AtMost record.verifiedCommit record.declaredCommit ∧ AtMost record.declaredCommit record.verifiedCommit
-/-- HARKing の条件（GitHub、A4）：検証の時の宣言のチェックサムは、実験の run の時の宣言のチェックサムと一致する（宣言は、実験の run が始まる前の commit に含まれている）。 -/
+/-- HARKing の条件（GitHub、A4）：検証の時の宣言のチェックサムは、実験の run の時の宣言のチェックサムと一致する。 -/
 abbrev declarationBeforeRun (record : Record) : Prop :=
   AtMost record.declarationChecksumAtVerification record.declarationChecksumAtExperimentRun ∧ AtMost record.declarationChecksumAtExperimentRun record.declarationChecksumAtVerification
 end CommitCondition
@@ -219,25 +219,25 @@ abbrev CommitCondition (record : Record) : Prop :=
 
 /-! ### 信頼性条件の定義 -/
 namespace UsesEnvironment
-/-- artifact への記録条件（公理、A1）：実験に使われた計算機（OS の名前と版、カーネルの版、CPU と GPU のデバイス名、コア数、スレッド数、メモリの容量、台数）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験に使われた計算機の値（OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数）は、プロセスの外で観測される。 -/
 abbrev machineObserved (record : Record) : Prop := Observed .outsideProcess record.environment
-/-- artifact への記録条件（公理、A2）：実験に使われた計算機（OS の名前と版、カーネルの版、CPU と GPU のデバイス名、コア数、スレッド数、メモリの容量、台数）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験に使われた計算機の値（OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数）は、artifact に記録される。 -/
 abbrev machineRecorded (record : Record) : Prop := RecordedIn record.artifact record.environment
-/-- artifact への記録条件（公理、A1）：並列数（スレッド数、プロセス数、使う GPU の数）の値は、実験のプロセスの起動時の受け渡しで観測される。 -/
+/-- artifact への記録条件（公理、A1）：並列数の値（スレッド数、プロセス数、GPU の数）は、実験のプロセスの起動時の受け渡しで観測される。 -/
 abbrev parallelismObserved (record : Record) : Prop := Observed .processStart record.parallelism
-/-- artifact への記録条件（公理、A2）：並列数（スレッド数、プロセス数、使う GPU の数）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：並列数の値（スレッド数、プロセス数、GPU の数）は、artifact に記録される。 -/
 abbrev parallelismRecorded (record : Record) : Prop := RecordedIn record.artifact record.parallelism
-/-- artifact への記録条件（公理、A1）：実験のプロセス（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）の値は、実行中の読み取りで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの実行中に測った最大の値（メモリ使用量、スレッド数、プロセス数、GPU を使うプロセスの数）は、実行中の読み取りで観測される。 -/
 abbrev usageObserved (record : Record) : Prop := Observed .whileRunning record.sampledUsage
-/-- artifact への記録条件（公理、A2）：実験のプロセス（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの実行中に測った最大の値（メモリ使用量、スレッド数、プロセス数、GPU を使うプロセスの数）は、artifact に記録される。 -/
 abbrev usageRecorded (record : Record) : Prop := RecordedIn record.artifact record.sampledUsage
 /-- artifact への記録条件（公理、A1）：実験のプロセスの最大メモリ使用量の値は、終了時の受け取りで観測される。 -/
 abbrev maxMemoryObserved (record : Record) : Prop := Observed .processEnd record.maxMemoryMebibytes
 /-- artifact への記録条件（公理、A2）：実験のプロセスの最大メモリ使用量の値は、artifact に記録される。 -/
 abbrev maxMemoryRecorded (record : Record) : Prop := RecordedIn record.artifact record.maxMemoryMebibytes
-/-- artifact への記録条件（公理、A1）：別の計算機で動かした実行（送ったコードとファイル、作業の場所の最初のファイル、記録のチェックサム）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：リモート実行の値（コードとファイルと記録のチェックサム）は、プロセスの外で観測される。 -/
 abbrev remoteRunObserved (record : Record) : Prop := Observed .outsideProcess record.remoteRun
-/-- artifact への記録条件（公理、A2）：別の計算機で動かした実行（送ったコードとファイル、作業の場所の最初のファイル、記録のチェックサム）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：リモート実行の値（コードとファイルと記録のチェックサム）は、artifact に記録される。 -/
 abbrev remoteRunRecorded (record : Record) : Prop := RecordedIn record.artifact record.remoteRun
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop :=
@@ -249,26 +249,26 @@ abbrev passedToLean (record : Record) : Prop :=
 abbrev environmentMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := EnvironmentMatches record.environment hardwareAndOs.environment
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された並列数は、宣言した並列数と一致する。 -/
 abbrev parallelismMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := ParallelismMatches record.parallelism hardwareAndOs.parallelism
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中に測った最大の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
 abbrev usageWithinParallelism (record : Record) : Prop :=
   AtMost record.sampledUsage.peakThreadCount (record.parallelism.threadCount * record.parallelism.processCount) ∧
     AtMost record.sampledUsage.peakProcessCount record.parallelism.processCount ∧
     AtMost record.sampledUsage.peakGpuProcessCount record.parallelism.gpuCount
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中のメモリ使用量は、Lean に渡された最大メモリ使用量以下である。 -/
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中の最大メモリ使用量は、Lean に渡された終了時の最大メモリ使用量以下である。 -/
 abbrev usageWithinMaxMemory (record : Record) : Prop := AtMost record.sampledUsage.peakMemoryMebibytes record.maxMemoryMebibytes
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された最大メモリ使用量は、宣言した上限以下である。 -/
 abbrev maxMemoryWithinLimit (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := AtMost record.maxMemoryMebibytes hardwareAndOs.memoryUsageLimitMebibytes
-/-- 宣言一致の条件（Lean、A4）：宣言した、別の計算機で動かすかどうかは、Lean に渡された、別の計算機で動かした実行があるかどうかと一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：宣言した、リモート実行をするかどうかは、Lean に渡された記録にリモート実行があるかどうかと一致する。 -/
 abbrev remoteMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := AtMost hardwareAndOs.remote record.remoteRun.isSome ∧ AtMost record.remoteRun.isSome hardwareAndOs.remote
-/-- 宣言一致の条件（Lean、A4）：（別の計算機で動かす場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：（リモート実行をすると宣言した場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する。 -/
 abbrev sentCodeMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
   AtMost hardwareAndOs.remote true ∧ AtMost true hardwareAndOs.remote → OptionMatches (record.remoteRun.map (·.sentCodeChecksum)) (record.remoteRun.map (·.declaredCodeChecksum))
-/-- 宣言一致の条件（Lean、A4）：（別の計算機で動かす場合）どの値でも、計算機の作業の場所の最初のファイルのうちその値と一致するものの数は、送ったコードのファイルのうちその値と一致するものの数と一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：（リモート実行をすると宣言した場合）どの値でも、計算機の作業の場所の最初のファイルのチェックサムのうちその値と一致するものの数は、送ったコードのファイルのチェックサムのうちその値と一致するものの数と一致する。 -/
 abbrev freshWorkspace (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
   AtMost hardwareAndOs.remote true ∧ AtMost true hardwareAndOs.remote → ∀ r ∈ record.remoteRun.toList,
     ∀ u ∈ r.initialWorkspaceFiles ++ r.sentCodeFiles,
       AtMost ((r.initialWorkspaceFiles).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((r.sentCodeFiles).countP fun v => decide (AtMost u v ∧ AtMost v u)) ∧ AtMost ((r.sentCodeFiles).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((r.initialWorkspaceFiles).countP fun v => decide (AtMost u v ∧ AtMost v u))
-/-- 宣言一致の条件（Lean、A4）：（別の計算機で動かす場合）持ち帰った記録のチェックサムは、計算機の側で計算したチェックサムと一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：（リモート実行をすると宣言した場合）workflow を動かす計算機が受け取った記録のチェックサムは、別の計算機の側で計算した記録のチェックサムと一致する。 -/
 abbrev returnedRecordMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
   AtMost hardwareAndOs.remote true ∧ AtMost true hardwareAndOs.remote → OptionMatches (record.remoteRun.map (·.returnedChecksum)) (record.remoteRun.map (·.remoteChecksum))
 end UsesEnvironment
@@ -290,16 +290,16 @@ abbrev UsesEnvironment (record : Record) (hardwareAndOs : DeclaredHardwareAndOs)
 
 /-! ### 信頼性条件の定義 -/
 namespace UsesCode
-/-- artifact への記録条件（公理、A1）：実験に使われた言語と依存ライブラリ（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、プロセスの外で観測される。 -/
 abbrev languageObserved (record : Record) : Prop :=
   Observed .outsideProcess (record.code.language, record.code.dependencies, record.code.gitDependencies)
-/-- artifact への記録条件（公理、A2）：実験に使われた言語と依存ライブラリ（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、artifact に記録される。 -/
 abbrev languageRecorded (record : Record) : Prop :=
   RecordedIn record.artifact (record.code.language, record.code.dependencies, record.code.gitDependencies)
-/-- artifact への記録条件（公理、A1）：実行（実行コマンド、引数、設定）の値は、実験のプロセスの起動時の受け渡しで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実行の値（実行コマンド、引数、設定）は、実験のプロセスの起動時の受け渡しで観測される。 -/
 abbrev executionObserved (record : Record) : Prop :=
   Observed .processStart (record.code.setupCommand, record.code.command, record.code.environmentVariables)
-/-- artifact への記録条件（公理、A2）：実行（実行コマンド、引数、設定）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実行の値（実行コマンド、引数、設定）は、artifact に記録される。 -/
 abbrev executionRecorded (record : Record) : Prop :=
   RecordedIn record.artifact (record.code.setupCommand, record.code.command, record.code.environmentVariables)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
@@ -328,9 +328,9 @@ abbrev UsesCode (record : Record) (code : DeclaredCode) : Prop :=
 
 /-! ### 信頼性条件の定義 -/
 namespace DownloadsDataset
-/-- artifact への記録条件（公理、A1）：実験の前にダウンロードしたファイル（URL またはパス、ファイルのチェックサム、件数、項目）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験の前にダウンロードしたファイルの値（URL またはパス、ファイルのチェックサム、件数、項目）は、プロセスの外で観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .outsideProcess record.datasetDownloads
-/-- artifact への記録条件（公理、A2）：実験の前にダウンロードしたファイル（URL またはパス、ファイルのチェックサム、件数、項目）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験の前にダウンロードしたファイルの値（URL またはパス、ファイルのチェックサム、件数、項目）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.datasetDownloads
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.datasetDownloads
@@ -367,9 +367,9 @@ abbrev DownloadsDataset (record : Record) (dataset : DeclaredDataset) (file : Ob
 
 /-! ### 信頼性条件の定義 -/
 namespace LoadsDataset
-/-- artifact への記録条件（公理、A1）：実験のプロセスの読み込み（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの読み込みの値（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.folderOperations, record.rows)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの読み込み（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの読み込みの値（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.folderOperations, record.rows)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.folderOperations, record.rows)
@@ -406,13 +406,13 @@ abbrev fieldsDeclared (files : List ObservedDatasetFile) (function : DeclaredLoa
 abbrev answerReadOnlyByEvaluation (record : Record) (function : DeclaredLoad) : Prop :=
   ∀ a ∈ function.answerFile.toList,
     ∀ u ∈ (record.calls.filter fun c => decide (∃ d ∈ c.reads, AtMost d.location a ∧ AtMost a d.location)).map (·.function), ∃ v ∈ function.evaluationFunctions, AtMost u v ∧ AtMost v u
-/-- ログの改変の条件（Agentのログを検証する（ログの改変の検知）、一致）：（分割の関数が無い場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する。 -/
+/-- ログの改変の条件（Agentのログを検証する（ログの改変の検知）、一致）：（テストデータの場所を宣言した場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する。 -/
 abbrev testLogIntact (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → AgentLogIntact record
-/-- リーク防止の条件（Agentのログを検証する（ログの改変の検知）、A4）：（分割の関数が無い場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である。 -/
+/-- リーク防止の条件（Agentのログを検証する（ログの改変の検知）、A4）：（テストデータの場所を宣言した場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である。 -/
 abbrev testLogContinues (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → AgentLogContinues record
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（分割の関数が無い場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（テストデータの場所を宣言した場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
 abbrev testBlacklistChecked (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → BlacklistChecked record function.testData
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（分割の関数が無い場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない。 -/
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（テストデータの場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない。 -/
 abbrev testDataNotViewed (record : Record) (function : DeclaredLoad) : Prop := ¬ (AtMost function.testData.locations [] ∧ AtMost [] function.testData.locations) → BlacklistNotHit record function.testData
 end LoadsDataset
 
@@ -437,9 +437,9 @@ abbrev LoadsDataset (record : Record) (files : List ObservedDatasetFile) (functi
 
 /-! ### 信頼性条件の定義 -/
 namespace GeneratesDataset
-/-- artifact への記録条件（公理、A1）：実験のプロセスの生成（関数の名前、引数、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの生成の値（関数の名前、引数、返したデータ、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel record.calls
-/-- artifact への記録条件（公理、A2）：実験のプロセスの生成（関数の名前、引数、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの生成の値（関数の名前、引数、返したデータ、渡されたシード、使われた乱数生成器の名前）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.calls
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
@@ -460,7 +460,7 @@ abbrev callMaps (record : Record) (function : DeclaredGeneration) (dataset : Lis
 abbrev rowCountMatches (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop := ∀ field ∈ function.fields, AtMost field.count dataset.length ∧ AtMost dataset.length field.count
 /-- 宣言一致の条件（Lean、A4）：データセット dataset のどの値でも、項目は、宣言した項目と一致する。 -/
 abbrev fieldsMatch (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop := ∀ y ∈ dataset, AtMost y.fields (function.fields.map (·.name)) ∧ AtMost (function.fields.map (·.name)) y.fields
-/-- リーク防止の条件（Lean、A4）：Lean に渡された、正解の項目を入力に受け取った呼び出しの関数のどれも、宣言した関数のどれかと一致する。 -/
+/-- リーク防止の条件（Lean、A4）：Lean に渡された、正解の項目を入力に受け取った呼び出しの関数のどれも、正解を入力に受け取ってよいと宣言した関数のどれかと一致する。 -/
 abbrev answerOnlyToDeclared (record : Record) (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop :=
   ∀ u ∈ (record.calls.filter fun c => decide (∃ d ∈ c.inputs, (∃ y ∈ dataset, ObservedValueMatches d y) ∧ ∃ a ∈ function.answerFields, ∃ f ∈ d.fields, AtMost a f ∧ AtMost f a)).map (·.function),
     ∃ v ∈ function.answerReaders, AtMost u v ∧ AtMost v u
@@ -495,10 +495,10 @@ abbrev GeneratesDataset (record : Record) (function : DeclaredGeneration) (datas
 
 /-! ### 信頼性条件の定義 -/
 namespace InteractsWithEnvironment
-/-- artifact への記録条件（公理、A1）：実験のプロセスの相互作用（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの相互作用の値（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop :=
   Observed .osLevel (record.calls, record.processes, record.interactionChecks)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの相互作用（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの相互作用の値（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop :=
   RecordedIn record.artifact (record.calls, record.processes, record.interactionChecks)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
@@ -520,7 +520,7 @@ abbrev inputsInRanges (record : Record) (function : DeclaredInteraction) : Prop 
 /-- リーク防止の条件（Lean、A4）：観測 observations のどの値でも、項目のどれも、宣言した観測の項目のどれかと一致する。 -/
 abbrev observedFieldsOnly (function : DeclaredInteraction) (observations : List (List ObservedValue)) : Prop :=
   ∀ ys ∈ observations, ∀ y ∈ ys, ∀ u ∈ y.fields, ∃ v ∈ function.observedFields, AtMost u v ∧ AtMost v u
-/-- コードの条件（Lean、A4）：どの環境でも、Lean に渡された呼び出しの数は、宣言した上限以下である。 -/
+/-- コードの条件（Lean、A4）：どの環境でも、Lean に渡された、関数 function の呼び出しのうちその環境を受け取ったものの数は、宣言した上限以下である。 -/
 abbrev callsWithinLimit (record : Record) (environment : List ObservedValue) (function : DeclaredInteraction) : Prop :=
   ∀ e ∈ environment, AtMost (record.interactionChecks.filter fun k => decide (AtMost k.function function.function.name ∧ AtMost function.function.name k.function ∧ OptionMatches e.checksum (some k.environment))).length function.callLimit
 /-- 入力と出力の条件（Lean、A4）：どの系列でも、関数 function のどの 2 つの呼び出しでも、環境 environment のどの値も、一方が受け取ったもののどれかと一致するときに限り、もう一方が受け取ったもののどれかと一致する。 -/
@@ -554,9 +554,9 @@ abbrev InteractsWithEnvironment (record : Record) (environment : List ObservedVa
 
 /-! ### 信頼性条件の定義 -/
 namespace ComputesStatistics
-/-- artifact への記録条件（公理、A1）：実験のプロセスの統計量の計算（関数の名前、引数、渡されたデータ、返した統計量）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの統計量の計算の値（関数の名前、引数、渡されたデータ、返した統計量）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel record.calls
-/-- artifact への記録条件（公理、A2）：実験のプロセスの統計量の計算（関数の名前、引数、渡されたデータ、返した統計量）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの統計量の計算の値（関数の名前、引数、渡されたデータ、返した統計量）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.calls
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
@@ -590,9 +590,9 @@ abbrev ComputesStatistics (record : Record) (dataset : List (List ObservedValue)
 
 /-! ### 信頼性条件の定義 -/
 namespace Preprocesses
-/-- artifact への記録条件（公理、A1）：実験のプロセスの前処理（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの前処理の値（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel record.calls
-/-- artifact への記録条件（公理、A2）：実験のプロセスの前処理（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの前処理の値（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.calls
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
@@ -630,9 +630,9 @@ abbrev Preprocesses (record : Record) (dataset statistics : List (List ObservedV
 
 /-! ### 信頼性条件の定義 -/
 namespace Splits
-/-- artifact への記録条件（公理、A1）：実験のプロセスの分割（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの分割の値（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.rows)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの分割（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの分割の値（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.rows)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.rows)
@@ -689,9 +689,9 @@ abbrev Splits (record : Record) (dataset : List (List ObservedValue)) (function 
 
 /-! ### 信頼性条件の定義 -/
 namespace DownloadsModel
-/-- artifact への記録条件（公理、A1）：実験の前にダウンロードしたモデルのファイル（URL またはパス（識別子、revision）、ファイルのチェックサム）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験の前にダウンロードしたモデルのファイルの値（URL またはパス（識別子、revision）、ファイルのチェックサム）は、プロセスの外で観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .outsideProcess record.modelDownloads
-/-- artifact への記録条件（公理、A2）：実験の前にダウンロードしたモデルのファイル（URL またはパス（識別子、revision）、ファイルのチェックサム）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験の前にダウンロードしたモデルのファイルの値（URL またはパス（識別子、revision）、ファイルのチェックサム）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.modelDownloads
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.modelDownloads
@@ -718,9 +718,9 @@ abbrev DownloadsModel (record : Record) (model : DeclaredModel) (file : Observed
 
 /-! ### 信頼性条件の定義 -/
 namespace InitializesModel
-/-- artifact への記録条件（公理、A1）：実験のプロセスの初期化（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの初期化の値（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.modelStructures)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの初期化（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの初期化の値（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.modelStructures)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.modelStructures)
@@ -754,9 +754,9 @@ abbrev InitializesModel (record : Record) (function : DeclaredInitialize) (weigh
 
 /-! ### 信頼性条件の定義 -/
 namespace Trains
-/-- artifact への記録条件（公理、A1）：実験のプロセスの学習（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.trainingChecks)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの学習（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.trainingChecks)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.trainingChecks)
@@ -811,9 +811,9 @@ abbrev Trains (record : Record) (model : List ObservedValue) (data : List (List 
 
 /-! ### 信頼性条件の定義 -/
 namespace SelectsModel
-/-- artifact への記録条件（公理、A1）：実験のプロセスの選択（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの選択の値（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.trialScores)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの選択（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの選択の値（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.trialScores)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.trialScores)
@@ -831,7 +831,7 @@ abbrev trialsScored (record : Record) (candidates : List (List ObservedValue)) (
 abbrev bestByMaximum (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
   AtMost function.maximize true ∧ AtMost true function.maximize → ForEachIndex candidates model fun ts m =>
     ∀ s ∈ valuesAt record.trialScores m.location, ∀ t ∈ ts, ∀ u ∈ valuesAt record.trialScores t.location, AtMost u s
-/-- コードの条件（Lean、A4）：（小さいほどよい基準の場合）どの i でも、Lean に渡された出力の試行 modelᵢ の評価値は、入力の試行 candidatesᵢ のどの評価値以下でもある。 -/
+/-- コードの条件（Lean、A4）：（小さいほどよい基準の場合）どの i でも、Lean に渡された入力の試行 candidatesᵢ のどの評価値でも、出力の試行 modelᵢ の評価値は、その評価値以下である。 -/
 abbrev bestByMinimum (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
   AtMost function.maximize false ∧ AtMost false function.maximize → ForEachIndex candidates model fun ts m =>
     ∀ s ∈ valuesAt record.trialScores m.location, ∀ t ∈ ts, ∀ u ∈ valuesAt record.trialScores t.location, AtMost s u
@@ -877,9 +877,9 @@ abbrev SelectsModel (record : Record) (candidates : List (List ObservedValue)) (
 
 /-! ### 信頼性条件の定義 -/
 namespace CombinesModels
-/-- artifact への記録条件（公理、A1）：実験のプロセスの統合（関数の名前、引数、渡されたモデル、返したモデル）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの統合の値（関数の名前、引数、渡されたモデル、返したモデル）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel record.calls
-/-- artifact への記録条件（公理、A2）：実験のプロセスの統合（関数の名前、引数、渡されたモデル、返したモデル）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの統合の値（関数の名前、引数、渡されたモデル、返したモデル）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.calls
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
@@ -915,9 +915,9 @@ abbrev CombinesModels (record : Record) (models : List (List ObservedValue)) (fu
 
 /-! ### 信頼性条件の定義 -/
 namespace SavesAndLoadsModel
-/-- artifact への記録条件（公理、A1）：実験のプロセスの保存と読み込み（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの保存と読み込みの値（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.saveEpochs)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの保存と読み込み（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの保存と読み込みの値（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.saveEpochs)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.saveEpochs)
@@ -961,9 +961,9 @@ abbrev SavesAndLoadsModel (record : Record) (model : ObservedValue) (function : 
 
 /-! ### 信頼性条件の定義 -/
 namespace Infers
-/-- artifact への記録条件（公理、A1）：実験のプロセスの推論（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの推論の値（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.modelStates)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの推論（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの推論の値（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.modelStates)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.modelStates)
@@ -1007,21 +1007,21 @@ abbrev Infers (record : Record) (model : List ObservedValue) (data : List (List 
 
 /-! ### 信頼性条件の定義 -/
 namespace RunsInferenceServer
-/-- artifact への記録条件（公理、A1）：実験の前にダウンロードした推論サーバーのアーカイブ（URL またはパス、ファイルのチェックサム）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験の前にダウンロードした推論サーバーのアーカイブの値（URL またはパス、ファイルのチェックサム）は、プロセスの外で観測される。 -/
 abbrev archiveObserved (record : Record) : Prop := Observed .outsideProcess record.server.archive
-/-- artifact への記録条件（公理、A2）：実験の前にダウンロードした推論サーバーのアーカイブ（URL またはパス、ファイルのチェックサム）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験の前にダウンロードした推論サーバーのアーカイブの値（URL またはパス、ファイルのチェックサム）は、artifact に記録される。 -/
 abbrev archiveRecorded (record : Record) : Prop := RecordedIn record.artifact record.server.archive
-/-- artifact への記録条件（公理、A1）：推論サーバーの実行（実行コマンド、引数）の値は、推論サーバーのプロセスの起動時の受け渡しで観測される。 -/
+/-- artifact への記録条件（公理、A1）：推論サーバーの実行の値（実行コマンド、引数）は、推論サーバーのプロセスの起動時の受け渡しで観測される。 -/
 abbrev executionObserved (record : Record) : Prop := Observed .processStart record.server.command
-/-- artifact への記録条件（公理、A2）：推論サーバーの実行（実行コマンド、引数）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：推論サーバーの実行の値（実行コマンド、引数）は、artifact に記録される。 -/
 abbrev executionRecorded (record : Record) : Prop := RecordedIn record.artifact record.server.command
-/-- artifact への記録条件（公理、A1）：推論サーバーの並列数（スレッド数、プロセス数、使う GPU の数）の値は、推論サーバーのプロセスの起動時の受け渡しで観測される。 -/
+/-- artifact への記録条件（公理、A1）：推論サーバーの並列数の値（スレッド数、プロセス数、GPU の数）は、推論サーバーのプロセスの起動時の受け渡しで観測される。 -/
 abbrev parallelismObserved (record : Record) : Prop := Observed .processStart record.server.parallelism
-/-- artifact への記録条件（公理、A2）：推論サーバーの並列数（スレッド数、プロセス数、使う GPU の数）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：推論サーバーの並列数の値（スレッド数、プロセス数、GPU の数）は、artifact に記録される。 -/
 abbrev parallelismRecorded (record : Record) : Prop := RecordedIn record.artifact record.server.parallelism
-/-- artifact への記録条件（公理、A1）：推論サーバーのプロセス（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）の値は、実行中の読み取りで観測される。 -/
+/-- artifact への記録条件（公理、A1）：推論サーバーのプロセスの実行中に測った最大の値（メモリ使用量、スレッド数、プロセス数、GPU を使うプロセスの数）は、実行中の読み取りで観測される。 -/
 abbrev usageObserved (record : Record) : Prop := Observed .whileRunning record.server.sampledUsage
-/-- artifact への記録条件（公理、A2）：推論サーバーのプロセス（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：推論サーバーのプロセスの実行中に測った最大の値（メモリ使用量、スレッド数、プロセス数、GPU を使うプロセスの数）は、artifact に記録される。 -/
 abbrev usageRecorded (record : Record) : Prop := RecordedIn record.artifact record.server.sampledUsage
 /-- artifact への記録条件（公理、A1）：推論サーバーのプロセスの最大メモリ使用量の値は、終了時の受け取りで観測される。 -/
 abbrev maxMemoryObserved (record : Record) : Prop := Observed .processEnd record.server.maxMemoryMebibytes
@@ -1063,12 +1063,12 @@ abbrev archiveMatches (record : Record) (server : DeclaredInferenceServer) : Pro
 abbrev commandMatches (record : Record) (server : DeclaredInferenceServer) : Prop := AtMost record.server.command server.command ∧ AtMost server.command record.server.command
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの並列数は、宣言した並列数と一致する。 -/
 abbrev parallelismMatches (record : Record) (server : DeclaredInferenceServer) : Prop := ParallelismMatches record.server.parallelism server.parallelism
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された推論サーバーの並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの実行中に測った最大の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された推論サーバーの並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
 abbrev usageWithinParallelism (record : Record) : Prop :=
   AtMost record.server.sampledUsage.peakThreadCount (record.server.parallelism.threadCount * record.server.parallelism.processCount) ∧
     AtMost record.server.sampledUsage.peakProcessCount record.server.parallelism.processCount ∧
     AtMost record.server.sampledUsage.peakGpuProcessCount record.server.parallelism.gpuCount
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの実行中のメモリ使用量は、Lean に渡された推論サーバーの最大メモリ使用量以下である。 -/
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの実行中の最大メモリ使用量は、Lean に渡された推論サーバーの終了時の最大メモリ使用量以下である。 -/
 abbrev usageWithinMaxMemory (record : Record) : Prop :=
   AtMost record.server.sampledUsage.peakMemoryMebibytes record.server.maxMemoryMebibytes
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された推論サーバーの最大メモリ使用量は、宣言した上限以下である。 -/
@@ -1104,9 +1104,9 @@ abbrev RunsInferenceServer (record : Record) (server : DeclaredInferenceServer) 
 
 /-! ### 信頼性条件の定義 -/
 namespace CreatesPrompts
-/-- artifact への記録条件（公理、A1）：実験のプロセスのプロンプトの作成（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.processes, record.folderOperations)
-/-- artifact への記録条件（公理、A2）：実験のプロセスのプロンプトの作成（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.processes, record.folderOperations)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.processes, record.folderOperations)
@@ -1158,15 +1158,15 @@ abbrev CreatesPrompts (record : Record) (data : List (List ObservedValue)) (requ
 
 /-! ### 信頼性条件の定義 -/
 namespace CallsLlm
-/-- artifact への記録条件（公理、A1）：実験のプロセスの LLM の呼び出し（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop :=
   Observed .osLevel (record.calls, record.processes, record.folderOperations, record.connections)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの LLM の呼び出し（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop :=
   RecordedIn record.artifact (record.calls, record.processes, record.folderOperations, record.connections)
-/-- artifact への記録条件（公理、A1）：実験のプロセスの通信（送り先、リクエスト、レスポンス）の値は、プロセスの外の中継で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの通信の値（送り先、リクエスト、レスポンス）は、プロセスの外の中継で観測される。 -/
 abbrev exchangesObserved (record : Record) : Prop := Observed .relay record.exchanges
-/-- artifact への記録条件（公理、A2）：実験のプロセスの通信（送り先、リクエスト、レスポンス）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの通信の値（送り先、リクエスト、レスポンス）は、artifact に記録される。 -/
 abbrev exchangesRecorded (record : Record) : Prop := RecordedIn record.artifact record.exchanges
 /-- artifact への記録条件（Lean、A4）：Lean に渡された実験のプロセスの接続先は、宣言した接続先（中継）と一致する。 -/
 abbrev connectionsOnlyRelay (record : Record) (function : DeclaredLlmCall) : Prop := List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.connections function.connections
@@ -1210,12 +1210,12 @@ abbrev modelMatches (record : Record) (function : DeclaredLlmCall) (modelName : 
 /-- 宣言一致の条件（Lean、A4）：成功したどのレスポンスでも、Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言した設定値と一致する。 -/
 abbrev samplingMatches (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
   ∀ e ∈ record.exchangesOf function.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → AtMost e.sampling settings.sampling ∧ AtMost settings.sampling e.sampling
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された、検証機構が起動した推論サーバーの場所の長さは、1 以上である。 -/
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された、検証機構が起動した推論サーバーの場所の文字数は、1 以上である。 -/
 abbrev serverStarted (record : Record) : Prop := AtMost 1 record.server.address.length
-/-- 宣言一致の条件（Lean、A4）：どのリクエストでも、Lean に渡された、送り先が検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：どのリクエストでも、Lean に渡された、送り先が、検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する。 -/
 abbrev sentToStartedServer (record : Record) (function : DeclaredLlmCall) : Prop :=
   ∀ e ∈ record.exchangesOf function.function.name, AtMost (e.upstream.startsWith (record.server.address ++ "/")) true ∧ AtMost true (e.upstream.startsWith (record.server.address ++ "/"))
-/-- リーク防止の条件（Lean、A4）：どのリクエストでも、Lean に渡された、プロンプトにある正解のデータ（正解だけにある行）の行の数は、0 と一致する。 -/
+/-- リーク防止の条件（Lean、A4）：どのリクエストでも、Lean に渡された、プロンプトの行のうち、正解だけにある行の数は、0 と一致する。 -/
 abbrev noAnswerInPrompts (record : Record) (function : DeclaredLlmCall) : Prop :=
   ∀ e ∈ record.exchangesOf function.function.name, AtMost e.answerLineCount 0 ∧ AtMost 0 e.answerLineCount
 /-- チェリーピックの条件（Lean、A4）：（数を宣言した場合）Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する。 -/
@@ -1257,9 +1257,9 @@ abbrev CallsLlm (record : Record) (prompts : List ObservedValue) (function : Dec
 
 /-! ### 信頼性条件の定義 -/
 namespace ExtractsOutputs
-/-- artifact への記録条件（公理、A1）：実験のプロセスの取り出し（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.processes, record.folderOperations)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの取り出し（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.processes, record.folderOperations)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.processes, record.folderOperations)
@@ -1318,9 +1318,9 @@ abbrev ExtractsOutputs (record : Record) (responses : List ObservedValue) (funct
 
 /-! ### 信頼性条件の定義 -/
 namespace Postprocesses
-/-- artifact への記録条件（公理、A1）：実験のプロセスの後処理（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.processes)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの後処理（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.processes)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.processes)
@@ -1364,9 +1364,9 @@ abbrev Postprocesses (record : Record) (predictions data : List (List ObservedVa
 
 /-! ### 信頼性条件の定義 -/
 namespace ComputesMetric
-/-- artifact への記録条件（公理、A1）：実験のプロセスの評価指標（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの評価指標の値（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.fileWriters)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの評価指標（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの評価指標の値（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.fileWriters)
 /-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値の並びは、評価指標の関数が返した値 metricValues の並びと一致する。 -/
 abbrev valuesOutput (record : Record) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
@@ -1387,10 +1387,10 @@ abbrev callsMap (record : Record) (predictions labels : List ObservedValue) (fun
 abbrev rowsAligned (record : Record) (predictions labels : List ObservedValue) (function : DeclaredEvaluate) : Prop :=
   ForEachIndex predictions labels fun y a => ∃ r ∈
     (record.callsWhere function.function.name fun c => (∃ i ∈ c.inputs, ObservedValueMatches y i)).flatMap (·.inputs), ObservedValueMatches a r
-/-- チェリーピックの条件（Lean、A4）：Lean に渡された artifact の失敗の印の数は、値 metricValues の数と一致する。 -/
+/-- チェリーピックの条件（Lean、A4）：Lean に渡された、artifact の評価指標を計算できたかどうかの並びの長さは、値 metricValues の数と一致する。 -/
 abbrev flagCountMatches (record : Record) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
   AtMost ((valuesAt record.outputFlags function.flagOutput).map List.length) [metricValues.length] ∧ AtMost [metricValues.length] ((valuesAt record.outputFlags function.flagOutput).map List.length)
-/-- チェリーピックの条件（Lean、A4）：評価指標を計算できなかったどの出力でも、値 metricValuesᵢ は、宣言した値と一致する。 -/
+/-- チェリーピックの条件（Lean、A4）：どの i でも、artifact の評価指標を計算できたかどうかの並びの i 番目が false なら、値 metricValuesᵢ の数の値は、宣言した値と一致する。 -/
 abbrev failedValueMatches (record : Record) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
   ∀ flags ∈ valuesAt record.outputFlags function.flagOutput, ∀ p ∈ metricValues.zip flags, AtMost p.2 false ∧ AtMost false p.2 → OptionMatches p.1.number (some function.failedValue)
 /-- チェリーピックの条件（Lean、A4）：予測値 predictions のうち、空のものの数は、Lean に渡された、評価指標を計算できなかった出力の数以下である。 -/
@@ -1419,11 +1419,11 @@ abbrev ComputesMetric (record : Record) (predictions labels : List ObservedValue
 
 /-! ### 信頼性条件の定義 -/
 namespace Aggregates
-/-- artifact への記録条件（公理、A1）：実験のプロセスの集計（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの集計の値（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel (record.calls, record.fileWriters)
-/-- artifact への記録条件（公理、A2）：実験のプロセスの集計（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの集計の値（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.calls, record.fileWriters)
-/-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値は、集計の関数が返した値 aggregated₁, …, aggregatedₙ の並びと一致する。 -/
+/-- artifact への記録条件（GitHub、A4）：artifact の宣言した出力の名前の値の並びは、集計の関数が返した値 aggregated の並びと一致する。 -/
 abbrev valueOutput (record : Record) (function : DeclaredAggregate) (aggregated : List ObservedValue) : Prop :=
   AtMost (valuesAt record.outputs function.output) [aggregated.filterMap (·.number)] ∧ AtMost [aggregated.filterMap (·.number)] (valuesAt record.outputs function.output)
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
@@ -1470,9 +1470,9 @@ abbrev Aggregates (record : Record) (metricValues : List (List ObservedValue)) (
 
 /-! ### 信頼性条件の定義 -/
 namespace EvaluatesStatistically
-/-- artifact への記録条件（公理、A1）：実験のプロセスの統計的評価（関数の名前、引数（設定値）、渡された値、返した値）の値は、OS レベルで観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験のプロセスの統計的評価の値（関数の名前、引数（設定値）、渡された値、返した値）は、OS レベルで観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .osLevel record.calls
-/-- artifact への記録条件（公理、A2）：実験のプロセスの統計的評価（関数の名前、引数（設定値）、渡された値、返した値）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験のプロセスの統計的評価の値（関数の名前、引数（設定値）、渡された値、返した値）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.calls
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
@@ -1513,9 +1513,9 @@ namespace RetrievesLiterature
 abbrev searchObserved (record : Record) : Prop := Observed .agentHook record.agentLog.searchResults
 /-- artifact への記録条件（公理、A2）：検索の MCP ツールが受けた値と返した値（MCP ツールの名前、検索の語、返した文献）は、GitHub の agent のログに記録される。 -/
 abbrev searchRecorded (record : Record) : Prop := RecordedIn record.agentLog record.agentLog.searchResults
-/-- artifact への記録条件（公理、A1）：実験の前に取得した文献のファイル（識別子と版、ファイルのチェックサム）の値は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：実験の前に取得した文献のファイルの値（識別子と版、ファイルのチェックサム）は、プロセスの外で観測される。 -/
 abbrev observed (record : Record) : Prop := Observed .outsideProcess record.literatureDownloads
-/-- artifact への記録条件（公理、A2）：実験の前に取得した文献のファイル（識別子と版、ファイルのチェックサム）の値は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：実験の前に取得した文献のファイルの値（識別子と版、ファイルのチェックサム）は、artifact に記録される。 -/
 abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.literatureDownloads
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.literatureDownloads
@@ -1552,7 +1552,7 @@ abbrev RetrievesLiterature (record : Record) (literature : DeclaredLiterature) :
 
 /-! ### 信頼性条件の定義 -/
 namespace RefersToEntry
-/-- 文献の条件（Lean、A4）：宣言した場所について Lean に渡された記載は、宣言した記載と一致する（表の欄、引用した文）。 -/
+/-- 文献の条件（Lean、A4）：宣言した場所について Lean に渡された記載（表の欄、引用した文）は、宣言した記載と一致する。 -/
 abbrev contentMatches (record : Record) (literature : DeclaredLiterature) (entry : DeclaredEntry) : Prop :=
   AtMost ((record.literatureEntriesOf literature.source entry.location).map (·.content)) [entry.content] ∧ AtMost [entry.content] ((record.literatureEntriesOf literature.source entry.location).map (·.content))
 /-- 文献の条件（Lean、A4）：（表の場合）Lean に渡された表の行と列の見出しは、宣言した意味（対象、指標、条件）と一致する。 -/
@@ -1589,11 +1589,11 @@ abbrev definitionFollowed (record : Record) (entry : DeclaredEntry) (purpose : D
 /-- 文献の条件（LLM as a judge、A4）：（主張の根拠の場合）Lean に渡された、LLM as a judge の「引用した文は、論文の主張を支えている」の判定は、pass と一致する。 -/
 abbrev claimSupported (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
   purpose.purpose = Purpose.claim → AtMost ((record.literatureJudgementsOf entry.location "claim").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf entry.location "claim").map (·.verdict))
-/-- 文献の条件（Lean、A4）：（引用する研究との違いを言う場合）Lean に渡された、宣言の比較があり、この研究の宣言と引用する研究の宣言で違う項目のどれも、宣言した違いの項目のどれかと一致する。 -/
+/-- 文献の条件（Lean、A4）：（引用する研究との違いを言う場合）Lean に渡された宣言の比較のどれかで、この研究の宣言と引用する研究の宣言で違う項目のどれも、宣言した違いの項目のどれかと一致する。 -/
 abbrev declarationsDifferOnly (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
   purpose.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf entry.location "declaration",
     ∀ u ∈ k.differingItems, ∃ v ∈ purpose.differences, AtMost u v ∧ AtMost v u
-/-- 文献の条件（Lean、A4）：（引用する研究との違いを言う場合）Lean に渡された、実験コードの比較があり、この研究の実験コードと引用する研究の実験コードで違う項目のどれも、宣言した違いの項目のどれかと一致する。 -/
+/-- 文献の条件（Lean、A4）：（引用する研究との違いを言う場合）Lean に渡された実験コードの比較のどれかで、この研究の実験コードと引用する研究の実験コードで違う項目のどれも、宣言した違いの項目のどれかと一致する。 -/
 abbrev codeDiffersOnly (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
   purpose.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf entry.location "code",
     ∀ u ∈ k.differingItems, ∃ v ∈ purpose.differences, AtMost u v ∧ AtMost v u
@@ -1610,7 +1610,7 @@ abbrev UsesEntry (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUs
 
 /-! ### 信頼性条件の定義 -/
 namespace WritesPaper
-/-- artifact への記録条件（GitHub、A4）：Lean に渡された、論文のソース、判定の結果を置いた commit、ソースがビルドした commit と同じかどうかは、それぞれ宣言した論文のソース、判定の結果の commit、true と一致する（論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである）。 -/
+/-- artifact への記録条件（GitHub、A4）：Lean に渡された、論文のファイル、判定の結果を最後に変えた commit、ビルドに使った論文のファイルがビルドの commit のものと同じかどうかは、それぞれ宣言した論文のファイル、判定の結果を置いた commit、true と一致する。 -/
 abbrev builtFromJudgedCommit (record : Record) (judgement : JudgedTargetClaims) (paper : DeclaredPaper) : Prop :=
   AtMost record.paperCheck.source paper.source ∧ AtMost paper.source record.paperCheck.source ∧ AtMost record.paperCheck.judgedCommit judgement.commit ∧ AtMost judgement.commit record.paperCheck.judgedCommit ∧
     AtMost record.paperCheck.sourceMatchesBuildCommit true ∧ AtMost true record.paperCheck.sourceMatchesBuildCommit

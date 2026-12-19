@@ -68,14 +68,14 @@ instance (x y : Call) : Decidable (CallMatches x y) := by unfold CallMatches; ex
 /-- 層 x と y は、種類と大きさが一致する。 -/
 abbrev LayerMatches (x y : Layer) : Prop := AtMost x.kind y.kind ∧ AtMost y.kind x.kind ∧ AtMost x.size y.size ∧ AtMost y.size x.size
 
-/-- 環境 x と y は、OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数が、どれも一致する。 -/
+/-- 計算機の値 x と y は、OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数が、どれも一致する。 -/
 abbrev EnvironmentMatches (x y : Environment) : Prop :=
   AtMost x.osName y.osName ∧ AtMost y.osName x.osName ∧ AtMost x.osVersion y.osVersion ∧ AtMost y.osVersion x.osVersion ∧ AtMost x.kernelRelease y.kernelRelease ∧ AtMost y.kernelRelease x.kernelRelease
     ∧ AtMost x.cpuModel y.cpuModel ∧ AtMost y.cpuModel x.cpuModel ∧ AtMost x.cpuArchitecture y.cpuArchitecture ∧ AtMost y.cpuArchitecture x.cpuArchitecture
     ∧ AtMost x.physicalCoreCount y.physicalCoreCount ∧ AtMost y.physicalCoreCount x.physicalCoreCount ∧ AtMost x.logicalCpuCount y.logicalCpuCount ∧ AtMost y.logicalCpuCount x.logicalCpuCount
     ∧ AtMost x.memoryGibibytes y.memoryGibibytes ∧ AtMost y.memoryGibibytes x.memoryGibibytes ∧ AtMost x.gpuNames y.gpuNames ∧ AtMost y.gpuNames x.gpuNames ∧ AtMost x.nodeCount y.nodeCount ∧ AtMost y.nodeCount x.nodeCount
 
-/-- 並列数 x と y は、スレッド数、プロセス数、GPU 数が、どれも一致する。 -/
+/-- 並列数 x と y は、スレッド数、プロセス数、GPU の数が、どれも一致する。 -/
 abbrev ParallelismMatches (x y : Parallelism) : Prop :=
   AtMost x.threadCount y.threadCount ∧ AtMost y.threadCount x.threadCount ∧ AtMost x.processCount y.processCount ∧ AtMost y.processCount x.processCount ∧ AtMost x.gpuCount y.gpuCount ∧ AtMost y.gpuCount x.gpuCount
 
