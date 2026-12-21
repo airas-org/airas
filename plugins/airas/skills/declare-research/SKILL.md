@@ -18,7 +18,9 @@ experiment code then implements what they name.
    main claim. Split it into `T`s until every branch ends in `C`s. A `C`
    applies a dictionary definition to this research's arguments; a `T`
    is the conjunction of the `C`s and `T`s under it. Every `C` and `T`
-   takes only the record.
+   takes only the record. A `T` that is not decomposed yet has `sorry` as
+   its body (`def T4 (record : Record) : Prop := sorry`): the
+   verification leaves it, and every node above it, unverified.
 3. **Write `Declarations.lean`**: the values the research declares
    (`opaque` until decided), the specifications (in
    `namespace Specifications`), the library parts the code uses

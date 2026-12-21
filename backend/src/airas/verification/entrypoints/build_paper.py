@@ -1,7 +1,7 @@
 """論文のビルドの workflow（build_paper.yml）の入口。
 
 原稿の隣に、埋め込みの定義（values.tex）、埋め込んだ値の SHA-256（embedded.json）、開発用の版（review.tex と values_review.tex）を書く。
-開発用の版は、文ごとに番号を振り、指す節が決まらないときと、木に無いときだけ、赤にする（真と偽は黒）。
+開発用の版は、文ごとに番号を振り、指す節が未検証のときと、木に無いときだけ、赤にする（真と偽は黒）。
 """
 
 import json

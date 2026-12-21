@@ -1,6 +1,6 @@
 ---
 name: auto-research
-description: Run one AIRAS research from start to finish in the Lean-first flow (literature, hypothesis, declarations and target claims in Lean, experiment code, one full run, verification, paper). This skill holds only the order of the steps and how to keep the user oriented; each step's how-to lives in its own skill. Use when the user wants to do, continue or check on a research ("run a research on …", "研究を進めて", "続きをやって", "今どこ？", "次は何？"), even when they name no command.
+description: Run one AIRAS research from start to finish in the Lean-first flow (literature, hypothesis, declarations and target claims in Lean, experiment code, the full run, verification, paper). This skill holds only the order of the steps and how to keep the user oriented; each step's how-to lives in its own skill. Use when the user wants to do, continue or check on a research ("run a research on …", "研究を進めて", "続きをやって", "今どこ？", "次は何？"), even when they name no command.
 ---
 
 # AIRAS research
@@ -36,7 +36,7 @@ Run the steps in order.
 | 2 | `generate-hypothesis` | the main claim to test, stated to the user |
 | 3 | `declare-research` | `verification/lean/TargetClaims.lean` and `verification/lean/Declarations.lean`, committed |
 | 4 | `write-experiment-code` | `src/`, `verification/execution.json` and the pinned environment in one commit; that commit's sha in the declaration's `declaredCommit`; the declaration committed again |
-| 5 | `run-experiments` | sanity runs until their verification passes, the user's go-ahead, **one** full run, and its verification's output (`verification/judgement.json` and the files that come with it) committed as it came; the verification starts by itself after each successful run |
+| 5 | `run-experiments` | sanity runs until their verification passes, the user's go-ahead, the full run, and its verification's output (`verification/judgement.json` and the files that come with it) committed as it came; while nodes are left unverified, their decomposition and another full run; the verification starts by itself after each successful run |
 | 6 | `write-paper` | `paper/main.tex` and `verification/lean/PaperClaims.lean`, the paper built (its verification starts by itself), the verification's output (`verification/paper_judgement.json`) committed as it came, and the PDF handed to the user |
 
 To resume, find the first step whose files are missing. Steps 1 and 2
@@ -52,8 +52,10 @@ Going back:
 - Steps 3–4 and the sanity runs of step 5 loop until a sanity run and
   its verification go through. Every change to the code moves
   `declaredCommit`, so the declaration is committed again each time.
-- **The full run is the point of no return.** Once it is dispatched,
-  nothing from steps 3–4 changes and the run is not repeated.
+- **After a full run**, the nodes its verification left unverified go
+  back to step 3 to be decomposed, and the full run is dispatched again
+  (`run-experiments` says how). While a run or its verification is going
+  on, nothing from steps 3–4 changes.
 
 ## Keeping the user oriented
 

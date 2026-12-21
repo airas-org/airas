@@ -109,14 +109,14 @@ It creates the research repository, clones it, and tells you to open the clone a
 | 2 | `generate-hypothesis` | One main claim and the experiment that decides it, agreed with you. |
 | 3 | `declare-research` | The target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) in Lean, agreed with you. |
 | 4 | `write-experiment-code` | The experiment code (`src/`), its run settings (`verification/execution.json`), and the declarations naming that commit. |
-| 5 | `run-experiments` | Sanity runs until their verification passes, your go-ahead, **one** full run, and its verification's output committed as it came. |
+| 5 | `run-experiments` | Sanity runs until their verification passes, your go-ahead, the full run, and its verification's output committed as it came; while nodes are left unverified, their decomposition and another full run. |
 | 6 | `write-paper` | The paper (`paper/main.tex`) and its claims (`verification/lean/PaperClaims.lean`), built and verified, and the PDF. |
 
 ### What the flow guarantees
 
-- **Claims before the run.** The target claims are written in Lean on top of a dictionary of reliability conditions for ML research, and the declarations name the commit of the experiment code. After the full run is dispatched, neither changes.
-- **One full run.** The verification counts the full runs and checks the count against the declarations; a full run that fails is reported, not repeated.
-- **The verification runs in the repository's workflows.** It starts by itself after each successful experiment run and paper build, reads the run's artifact, and judges every claim as true, false, or unverifiable. A false or unverifiable claim is reported as it is.
+- **Claims before the run.** The target claims are written in Lean on top of a dictionary of reliability conditions for ML research, and the declarations name the commit of the experiment code. A change to either after a full run needs another full run.
+- **Full runs are counted.** The full run may be dispatched again, for example after an unverified node has been decomposed. Every full run stays in the repository's history, the failed ones too, and their number is passed to the verification.
+- **The verification runs in the repository's workflows.** It starts by itself after each successful experiment run and paper build, reads the run's artifact, and judges every claim as true, false, or unverified. A claim is unverified when nothing gave it a truth value: it is not decomposed yet, its formula cannot be computed, or it rests on `sorry`, on an axiom other than the fixed ones, or on code swapped in at run time. A false or unverified claim is reported as it is.
 - **The agent log is recorded.** A hook in the research repository pushes every tool call of the research conversation to its `agent-log` branch, and the verification checks it (for example, that the agent never saw the evaluation data, and that the papers came from the search tools or from you).
 - **The paper states only what was judged.** Every sentence points to a node of the judged claims, a false node is stated in the negative, and every value is embedded from the declarations or the judgement, never typed.
 - **Artifacts are kept.** Every run's artifacts are copied to the repository's `artifacts` branch.

@@ -6,8 +6,12 @@ import MlReliabilityConditions
   C は、ML研究の信頼性条件の定義に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
 - commit の条件（CommitCondition）も、展開して「かつ」の項に分ける。CommitCondition は R で、子を持つ。
 - それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。Lean の標準ライブラリの記号で始まる項。名前は式そのもの）。
-  R と式は、決定手続き（Decidable）で真偽を計算する。中身の無い記号（公理の行）に行き着く R は、公理とする。
-- 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。
+  R と式は、決定手続き（Decidable）で真偽を計算する。公理（Axioms のファイルに置いた、中身の無い記号）に行き着く R は、公理とする。
+- 未検証（unverified）にする項:
+  - 式か、その決定手続きが、証明や計算を省く書き方に頼る項（sorry、Lean の標準の 3 つのほかの axiom、implemented_by・extern・unsafe の付いた定義）。計算する前に、未検証にする。
+  - ライブラリと検証機構のファイルの外に csimp があるときの、すべての項（csimp は、どの計算にも効きうる）。
+  - 真偽を計算できず、公理にも行き着かない項（Axioms のファイルの外に置いた、中身の無い記号など）。
+- 節の判定: 偽の子があれば偽。未検証の子があれば未検証。ほかは真（公理の子があれば、公理に頼る真）。
 - 偽の R の反例: 本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。
   「どの x ∈ L でも P x」は、L を先頭から 1 回なめて P を満たさない要素を集め、その有無で真偽を決める（真偽と反例を 1 回の計算で出す）。
 - 計算の前に、束縛変数（x など）の内側にあって、その変数によらない値の部分（例: P の中の、記録から作った並び）を、補助の定数に置き換える。
@@ -71,23 +75,29 @@ def unfold? (e : Expr) : MetaM (Option Expr) := do
   | none => return none
 
 /-- 中身の無い記号（opaque、axiom）か。 -/
-def isOpaqueConstant (name : Name) : MetaM Bool := do
+def hasNoDefinition (name : Name) : MetaM Bool := do
   match (← getEnv).find? name with
   | some (.opaqueInfo _) | some (.axiomInfo _) => return true
   | _ => return false
 
-/-- 展開しきった本体の先頭が、中身の無い記号か（公理の行）。含意なら、結論を見る。「かつ」なら、どの項も公理の行か。 -/
-partial def reachesOpaque (e : Expr) : MetaM Bool := do
+/-- 公理か（Axioms のファイルに置いた、中身の無い記号）。ほかのファイルに置いた中身の無い記号は、公理ではない。 -/
+def isAxiom (name : Name) : MetaM Bool := do
+  let env ← getEnv
+  let some index := env.getModuleIdxFor? name | return false
+  return (← hasNoDefinition name) && env.header.moduleNames[index.toNat]! == `MlReliabilityConditions.Axioms
+
+/-- 展開しきった本体の先頭が、公理か（公理の行）。含意なら、結論を見る。「かつ」なら、どの項も公理の行か。 -/
+partial def reachesAxiom (e : Expr) : MetaM Bool := do
   let e ← whnfR e
   if e.isForall then
-    return ← forallTelescope e fun _ body => reachesOpaque body
+    return ← forallTelescope e fun _ body => reachesAxiom body
   if let (``And, #[a, b]) := e.getAppFnArgs then
-    return (← reachesOpaque a) && (← reachesOpaque b)
+    return (← reachesAxiom a) && (← reachesAxiom b)
   match e.getAppFn.constName? with
   | some name =>
-    if ← isOpaqueConstant name then return true
+    if ← isAxiom name then return true
     match ← unfold? e with
-    | some body => reachesOpaque body
+    | some body => reachesAxiom body
     | none => return false
   | none => return false
 
@@ -218,19 +228,101 @@ unsafe def everyMember? (e : Expr) : MetaM (Option (Bool × Array String)) := do
     return some (failing.isEmpty, found)
 end
 
+/-- 記号ごとの、頼れない書き方（untrustedIn の結果）。同じ記号を 2 回たどらない。 -/
+initialize untrustedMemo : IO.Ref (NameMap (Array String)) ← IO.mkRef {}
+
+/-- 検証機構のファイル（中をたどらない。判定器が記録を読む所の implemented_by は、ここにある）。 -/
+def mechanismModules : List Name :=
+  [`Judge, `MlReliabilityConditions, `MlReliabilityConditions.Types, `MlReliabilityConditions.Axioms,
+   `MlReliabilityConditions.LogicalPredicates, `MlReliabilityConditions.ProcessPredicates, `CodeSpecificationTemplate]
+
+/-- Lean と Mathlib、Mathlib が使うライブラリの、モジュールの根。ここに無いライブラリが増えたら、その中の定義は、研究のファイルの定義と同じに扱われる。 -/
+def trustedLibraryRoots : List Name :=
+  [`Init, `Std, `Lean, `Mathlib, `Batteries, `Aesop, `Qq, `ProofWidgets, `Plausible, `ImportGraph, `LeanSearchClient, `Cli]
+
+/-- ライブラリか、検証機構のファイルか。 -/
+def isTrustedModule (module : Name) : Bool :=
+  trustedLibraryRoots.contains module.getRoot || mechanismModules.contains module
+
+/-- ライブラリか、検証機構のファイルの記号か。 -/
+def isTrustedConstant (name : Name) : MetaM Bool := do
+  let env ← getEnv
+  let some index := env.getModuleIdxFor? name | return false
+  return isTrustedModule env.header.moduleNames[index.toNat]!
+
+/-- name が頼る、証明や計算を省く書き方: sorry、Lean の標準の 3 つのほかの axiom、計算の中身を別の定義に差し替える属性（implemented_by、extern）、unsafe。
+ライブラリと検証機構のファイルの記号の中は、たどらない。 -/
+partial def untrustedIn (name : Name) : StateT (NameMap (Array String)) MetaM (Array String) := do
+  if let some found := (← get).find? name then return found
+  modify (·.insert name #[])
+  let env ← getEnv
+  let found ← (do
+    if name == ``sorryAx then return #["sorry"]
+    let some info := env.find? name | return #[]
+    if ← isTrustedConstant name then
+      if let .axiomInfo _ := info then
+        return if [``propext, ``Classical.choice, ``Quot.sound].contains name then #[] else #[s!"axiom {name}"]
+      return #[]
+    if let .axiomInfo _ := info then return #[s!"axiom {name}"]
+    let mut found : Array String := #[]
+    if info.isUnsafe then found := found.push s!"unsafe {name}"
+    if (Compiler.getImplementedBy? env name).isSome then found := found.push s!"implemented_by {name}"
+    if isExtern env name then found := found.push s!"extern {name}"
+    let value := match info with
+      | .defnInfo v => some v.value
+      | .thmInfo v => some v.value
+      | .opaqueInfo v => some v.value
+      | _ => none
+    for constant in info.type.getUsedConstants ++ (value.map (·.getUsedConstants)).getD #[] do
+      for other in ← untrustedIn constant do
+        unless found.contains other do found := found.push other
+    return found : StateT (NameMap (Array String)) MetaM (Array String))
+  modify (·.insert name found)
+  return found
+
+/-- ライブラリと検証機構のファイルの外に置かれた csimp（コンパイルのときに、関数を別の関数に置き換える定理）。どの計算にも効きうるので、あれば、どの項も頼れない。 -/
+def csimpOutsideMechanism : MetaM (Array String) := do
+  let env ← getEnv
+  let mut found := #[]
+  -- ライブラリと検証機構のファイルは飛ばし、ほかのファイルの定義だけを見る
+  for index in [0:env.header.moduleNames.size] do
+    if isTrustedModule env.header.moduleNames[index]! then continue
+    for name in env.header.moduleData[index]!.constNames do
+      if Compiler.hasCSimpAttribute env name then found := found.push s!"csimp {name}"
+  return found
+
+/-- 項 e と、その決定手続きが頼る、証明や計算を省く書き方。 -/
+def untrustedDependencies (e : Expr) : MetaM (Array String) := do
+  let instance? ← try some <$> synthInstance (mkApp (mkConst ``Decidable) e) catch _ => pure none
+  let mut found ← csimpOutsideMechanism
+  let mut memo ← untrustedMemo.get
+  for constant in e.getUsedConstants ++ (instance?.map (·.getUsedConstants)).getD #[] do
+    let (more, next) ← (untrustedIn constant).run memo
+    memo := next
+    for other in more do
+      unless found.contains other do found := found.push other
+  untrustedMemo.set memo
+  return found
+
 unsafe def judgeLeaf (name : String) (kind : String) (e : Expr) : MetaM Node := do
+  -- 証明や計算を省く書き方に頼る項は、計算する前に、未検証にする
+  let untrusted ← untrustedDependencies e
+  unless untrusted.isEmpty do
+    return { name, kind, verdict := "unverified", reason := s!"証明や計算を省く書き方に頼る: {", ".intercalate untrusted.toList}", children := #[] }
   match ← evaluate e with
   | .ok (result, found) =>
     return { name, kind, verdict := if result then "true" else "false", reason := "", children := #[],
              counterexamples := if result then #[] else found }
   | .error reason =>
     if ← vacuous e then return { name, kind, verdict := "true", reason := "その場合でない", children := #[] }
-    if ← reachesOpaque e then return { name, kind, verdict := "axiom", reason := "", children := #[] }
-    return { name, kind, verdict := "undetermined", reason, children := #[] }
+    if ← reachesAxiom e then return { name, kind, verdict := "axiom", reason := "", children := #[] }
+    if let some head := e.getAppFn.constName? then
+      if ← hasNoDefinition head then return { name, kind, verdict := "unverified", reason := "定義が無い", children := #[] }
+    return { name, kind, verdict := "unverified", reason, children := #[] }
 
 def combine (children : Array Node) : String :=
   if children.any (·.verdict == "false") then "false"
-  else if children.any (·.verdict == "undetermined") then "undetermined"
+  else if children.any (·.verdict == "unverified") then "unverified"
   else "true"
 
 /-- 名前が C と数字か（C3 など）。 -/
@@ -261,7 +353,7 @@ unsafe def judge (e : Expr) : MetaM Node := do
   if ← isLibraryConstant head then
     return ← judgeLeaf (toString (← ppExpr e)) "math" e
   let name := shortName head
-  let some body ← unfold? e | judgeLeaf name "R" e
+  let some body ← unfold? e | judgeLeaf name ((← nodeKind head).getD "R") e
   match ← nodeKind head with
   | some "C" =>
     -- C は、信頼性条件の定義に引数を渡したもの。定義を開いて、その項を子にする

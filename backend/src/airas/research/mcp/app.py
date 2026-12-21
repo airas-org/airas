@@ -9,12 +9,13 @@ sends a conversation that is not inside a research repository to \
 
 Rules that hold through a whole research, in every step:
 
-- The full run happens once. If it stops midway, do not run it again: stop \
-and report to the user.
-- After the full run is dispatched, do not change the declarations \
-(`Declarations.lean`, `TargetClaims.lean`), the workflows, the hook settings \
-or the pinned version of the verification mechanism \
-(`verification/airas_version.txt`).
+- The full run may be run again, each time with the user's go-ahead. Every \
+full run stays in the repository's history, the failed and stopped ones too, \
+and their number is passed to the verification. Never delete or hide a run.
+- Change the declarations (`Declarations.lean`, `TargetClaims.lean`), the \
+workflows, the hook settings and the pinned version of the verification \
+mechanism (`verification/airas_version.txt`) only before a full run is \
+dispatched. A change after it needs another full run.
 - Never look at the contents of the data used for evaluation. Try things out \
 on the synthetic data of the sanity run.
 - Experiments, verification and the paper build run in the repository's \
@@ -23,9 +24,10 @@ workflows. A result produced on the local machine is not evidence.
 verification's output and the paper's artifact are brought back.
 - Never read or print the value of a key. Keys live in the repository's \
 secrets.
-- Report false results, values that could not be obtained and results that \
-cannot be verified as they are. Do not change a declaration or a condition \
-afterwards to make one true.
+- Report false results, values that could not be obtained and unverified \
+nodes as they are. Do not change a declaration or a condition afterwards to \
+make a false one true. An unverified node may be decomposed further and \
+judged by another full run.
 - Before adding or changing a Lean proposition, show the formula to the user \
 and get their agreement.
 - The papers a research rests on come from this server's search tools. \

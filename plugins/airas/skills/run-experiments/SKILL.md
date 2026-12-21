@@ -1,6 +1,6 @@
 ---
 name: run-experiments
-description: Run an AIRAS research's experiment in its repository workflows (sanity runs and their automatic verification until they pass, the user's go-ahead, then the one full run) and commit the full run's verification output as it came. Use when the code and the declarations are committed and the next thing is to run, check on, or collect a run.
+description: Run an AIRAS research's experiment in its repository workflows (sanity runs and their automatic verification until they pass, the user's go-ahead, then the full run, repeated while nodes are left unverified) and commit each full run's verification output as it came. Use when the code and the declarations are committed and the next thing is to run, check on, or collect a run.
 ---
 
 # Run the experiments
@@ -18,7 +18,7 @@ experiment run succeeds, the `verify` workflow starts by itself on it.
    job's log.
 3. When the verification finishes, `download_workflow_artifacts` on it.
    Read `verification/judgement.json`: which nodes are false or
-   unverifiable, and why (`verification/values_errors.json` lists the
+   unverified, and why (`verification/values_errors.json` lists the
    values that could not be obtained). Commit these files as they came.
 4. Fix the code (`write-experiment-code`) or the declarations
    (`declare-research`) and run again, until nothing fails because of
@@ -27,17 +27,34 @@ experiment run succeeds, the `verify` workflow starts by itself on it.
 ## Before the full run
 
 Show the user the last sanity verification: the verdict of `T0` and of
-each `C`, with the reason for each false or unverifiable one. **Wait for
+each `C`, with the reason for each false or unverified one. **Wait for
 their go-ahead.**
 
 ## Full run
 
-1. `dispatch_experiment` with `mode="full"`, once. If it fails or stops,
-   do not dispatch it again: report to the user.
+1. `dispatch_experiment` with `mode="full"`. If it fails or stops,
+   report to the user before dispatching it again.
 2. When `verify (run_experiment full)` finishes,
    `download_workflow_artifacts` on it and commit the files as they
    came.
 3. Report the judgement as it is: the verdict of the main claim, and
-   every false or unverifiable node with its reason.
+   every false or unverified node with its reason.
 
-**Output**: the full run's verification output, committed as it came.
+## Unverified nodes
+
+A node is unverified when nothing gave it a truth value: it is not
+decomposed yet (`sorry`), its formula cannot be computed, or it rests on
+something the verification does not accept in place of a proof or a
+computation (the node's reason names it). Every node above it is
+unverified too.
+
+1. Show the user the unverified nodes with their reasons.
+2. Decompose each one as `declare-research` says, show the Lean, and
+   wait for the user's agreement.
+3. Run the sanity runs again and then, with the user's go-ahead, the
+   full run again.
+
+A node that cannot be decomposed stays unverified, and so does the main
+claim. Report it as it is.
+
+**Output**: each full run's verification output, committed as it came.

@@ -27,7 +27,8 @@ async def dispatch_experiment(
 
     Push the experiment code and the declarations first. "sanity" is the
     trial run on synthetic data, repeated as often as needed; "full" is the
-    real run and happens once. When the run succeeds, the repository's
+    real run, dispatched again only with the user's go-ahead, and every full
+    run is counted. When the run succeeds, the repository's
     `verify` workflow starts by itself on it; do not start or re-run the
     verification. Returns `workflow_run_id` and `html_url`. Requires
     GH_PERSONAL_ACCESS_TOKEN.
