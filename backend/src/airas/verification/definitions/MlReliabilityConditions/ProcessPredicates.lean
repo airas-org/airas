@@ -202,7 +202,7 @@ abbrev checkoutRecorded (record : Record) : Prop := RecordedIn record.artifact r
 /-- artifact からの読み取り条件（公理、A1）：workflow ファイルが checkout した commit の値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.verifiedCommit
 /-- artifact からの読み取り条件（公理、A3）：workflow ファイルが checkout した commit の値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.verifiedCommit
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.verifiedCommit
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された commit は、宣言した commit と一致する。 -/
 abbrev commitMatches (record : Record) : Prop := AtMost record.verifiedCommit record.declaredCommit ∧ AtMost record.declaredCommit record.verifiedCommit
 /-- HARKing の条件（GitHub、A4）：検証の時の宣言のチェックサムは、実験の run の時の宣言のチェックサムと一致する。 -/
@@ -244,7 +244,7 @@ abbrev readByParser (record : Record) : Prop :=
   Observed .parser (record.environment, record.parallelism, record.sampledUsage, record.maxMemoryMebibytes, record.remoteRun)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
-  PassedToLean (record.environment, record.parallelism, record.sampledUsage, record.maxMemoryMebibytes, record.remoteRun)
+  PassedToLogicVerifier .lean (record.environment, record.parallelism, record.sampledUsage, record.maxMemoryMebibytes, record.remoteRun)
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された計算機の値は、宣言した計算機の値と一致する。 -/
 abbrev environmentMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := EnvironmentMatches record.environment hardwareAndOs.environment
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された並列数は、宣言した並列数と一致する。 -/
@@ -305,7 +305,7 @@ abbrev executionRecorded (record : Record) : Prop :=
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.code
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.code
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.code
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された言語と依存ライブラリの値は、宣言した言語と依存ライブラリの値と一致する。 -/
 abbrev languageMatches (record : Record) (code : DeclaredCode) : Prop :=
   AtMost record.code.language code.language ∧ AtMost code.language record.code.language ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.code.dependencies code.dependencies
@@ -335,7 +335,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.da
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.datasetDownloads
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.datasetDownloads
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.datasetDownloads
 /-- 入力と出力の条件（Lean、A4）：ファイル file の値（パス、チェックサム、件数、項目）は、Lean に渡されたダウンロードしたファイルの値のどれかと一致する。 -/
 abbrev inRecord (record : Record) (file : ObservedDatasetFile) : Prop :=
   ∃ r ∈ record.datasetDownloads, ObservedDatasetFileMatches file r
@@ -374,7 +374,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.folderOperations, record.rows)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.folderOperations, record.rows)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.folderOperations, record.rows)
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した数と一致する。 -/
 abbrev callCountMatches (record : Record) (function : DeclaredLoad) : Prop :=
   ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
@@ -444,7 +444,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.calls
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された生成の呼び出しの数は、宣言した数と一致する。 -/
 abbrev callCountMatches (record : Record) (function : DeclaredGeneration) : Prop :=
   ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
@@ -506,7 +506,7 @@ abbrev readByParser (record : Record) : Prop :=
   Observed .parser (record.calls, record.processes, record.interactionChecks)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
-  PassedToLean (record.calls, record.processes, record.interactionChecks)
+  PassedToLogicVerifier .lean (record.calls, record.processes, record.interactionChecks)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredInteraction) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、観測 observationsᵢ は、環境 environment のどれかと入力 inputsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -561,7 +561,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.calls
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredStatisticsComputation) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、統計量 statisticsᵢ は、データセット datasetᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -597,7 +597,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.calls
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された前処理の呼び出しの数は、宣言した数と一致する。 -/
 abbrev callCountMatches (record : Record) (function : DeclaredPreprocess) : Prop :=
   ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
@@ -637,7 +637,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.rows)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.rows)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.rows)
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された分割の呼び出しの数は、宣言した数と一致する。 -/
 abbrev callCountMatches (record : Record) (function : DeclaredSplit) : Prop :=
   ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
@@ -696,7 +696,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.mo
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.modelDownloads
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.modelDownloads
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.modelDownloads
 /-- 入力と出力の条件（Lean、A4）：ファイル file の値（パス、チェックサム）は、Lean に渡されたダウンロードしたモデルのファイルの値のどれかと一致する。 -/
 abbrev inRecord (record : Record) (file : ObservedFile) : Prop := ∃ r ∈ record.modelDownloads, ObservedFileMatches file r
 /-- 宣言一致の条件（Lean、A4）：宣言したモデルの重みの URL またはパス（識別子、revision）は、Lean に渡された URL またはパスのどれかと一致する。 -/
@@ -725,7 +725,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.modelStructures)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.modelStructures)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.modelStructures)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredInitialize) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、モデル modelᵢ は、（重みを読む場合は）重みのファイル weightFilesᵢ を読んだ関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -761,7 +761,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.trainingChecks)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.trainingChecks)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.trainingChecks)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、設定値 settings の引数のどれも、Lean に渡された引数のどれかと一致する。 -/
 abbrev settingsMatch (record : Record) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) : Prop :=
   ∀ c ∈ record.callsOf function.function.name, ∀ u ∈ settings.settings, ∃ v ∈ c.settings, AtMost u v ∧ AtMost v u
@@ -818,7 +818,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.trialScores)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.trialScores)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.trialScores)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredSelection) : Prop := SettingsMatch record function.function
 /-- コードの条件（Lean、A4）：どの i でも、Lean に渡された選択の出力の試行 modelᵢ は、入力の試行 candidatesᵢ のどれかと一致する。 -/
@@ -884,7 +884,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.calls
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredCombination) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、モデル modelᵢ は、モデルの集まり modelsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -922,7 +922,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.saveEpochs)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.saveEpochs)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.saveEpochs)
 /-- コードの条件（Lean、A4）：関数 function の保存のどの呼び出しでも、宣言した引数（保存先のパス）のどれも、Lean に渡された引数のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredSaveLoad) : Prop := SettingsMatch record function.save
 /-- 入力と出力の条件（Lean、A4）：宣言した保存先のパスは、モデル model を受け取った関数 function の保存の呼び出しが書き込んだファイルの場所のどれかと一致する。 -/
@@ -968,7 +968,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.modelStates)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.modelStates)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.modelStates)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredInference) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、予測値 predictionsᵢ は、モデル modelᵢ とデータ dataᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -1046,7 +1046,7 @@ abbrev logRecorded (record : Record) : Prop :=
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.server, record.exchanges)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.server, record.exchanges)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.server, record.exchanges)
 /-- 入力と出力の条件（Lean、A4）：Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル modelFile のチェックサムと一致する。 -/
 abbrev loadedModelMatches (record : Record) (modelFile : ObservedFile) : Prop := AtMost record.server.loadedModelChecksum modelFile.checksum ∧ AtMost modelFile.checksum record.server.loadedModelChecksum
 /-- 入力と出力の条件（Lean、A4）：Lean に渡された chat template の照合の結果（ひな形のチェックサム、思考の有無、合わなかったプロンプトの数）は、それぞれ宣言した chat template と思考の有無を当てたものと一致する場合の値（宣言したチェックサム、宣言した思考の有無、0）と一致する。 -/
@@ -1111,7 +1111,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.processes, record.folderOperations)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.processes, record.folderOperations)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.processes, record.folderOperations)
 /-- コードの条件（Lean、A4）：Lean に渡されたプロンプトの書き込みの関数の並びは、宣言した関数の並びと一致する。 -/
 abbrev promptWritersMatch (record : Record) (function : DeclaredPromptCreation) : Prop := FolderUse.functionsMatch record "write" function.promptWrites
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの書き込みのファイルの数は、宣言した数と一致する。 -/
@@ -1175,7 +1175,7 @@ abbrev readByParser (record : Record) : Prop :=
   Observed .parser (record.calls, record.processes, record.folderOperations, record.connections, record.exchanges)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
-  PassedToLean (record.calls, record.processes, record.folderOperations, record.connections, record.exchanges)
+  PassedToLogicVerifier .lean (record.calls, record.processes, record.folderOperations, record.connections, record.exchanges)
 /-- コードの条件（Lean、A4）：Lean に渡されたレスポンスの書き込みの関数の並びは、宣言した関数の並びと一致する。 -/
 abbrev responseWritersMatch (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.functionsMatch record "write" function.responseWrites
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの書き込みのファイルの数は、宣言した数と一致する。 -/
@@ -1264,7 +1264,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.processes, record.folderOperations)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.processes, record.folderOperations)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.processes, record.folderOperations)
 /-- コードの条件（Lean、A4）：Lean に渡された出力の書き込みの関数の並びは、宣言した関数の並びと一致する。 -/
 abbrev outputWritersMatch (record : Record) (function : DeclaredExtract) : Prop := FolderUse.functionsMatch record "write" function.outputWrites
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡された出力の書き込みのファイルの数は、宣言した数と一致する。 -/
@@ -1325,7 +1325,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact (record.c
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.processes)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.processes)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.processes)
 /-- コードの条件（Lean、A4）：（数を宣言した場合）Lean に渡された後処理の呼び出しの数は、宣言した数と一致する。 -/
 abbrev callCountMatches (record : Record) (function : DeclaredPostprocess) : Prop :=
   ∀ n ∈ function.callCount.exactly?.toList, AtMost (record.callsOf function.function.name).length n ∧ AtMost n (record.callsOf function.function.name).length
@@ -1376,7 +1376,7 @@ abbrev readByParser (record : Record) : Prop :=
   Observed .parser (record.calls, record.fileWriters, record.outputs, record.outputFlags)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
-  PassedToLean (record.calls, record.fileWriters, record.outputs, record.outputFlags)
+  PassedToLogicVerifier .lean (record.calls, record.fileWriters, record.outputs, record.outputFlags)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredEvaluate) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、値 metricValuesᵢ は、予測値 predictionsᵢ と正解 labelsᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -1429,7 +1429,7 @@ abbrev valueOutput (record : Record) (function : DeclaredAggregate) (aggregated 
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser (record.calls, record.fileWriters, record.outputs)
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean (record.calls, record.fileWriters, record.outputs)
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean (record.calls, record.fileWriters, record.outputs)
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredAggregate) : Prop := SettingsMatch record function.function
 /-- コードの条件（Lean、A4）：どの i でも、Lean に渡された入力の値 metricValuesᵢ と集計の出力の値 aggregatedᵢ が数かどうかは、どちらも true と一致する。 -/
@@ -1477,7 +1477,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.ca
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.calls
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.calls
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.calls
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
 abbrev functionMatches (record : Record) (function : DeclaredStatisticalEvaluation) : Prop := SettingsMatch record function.function
 /-- 入力と出力の条件（Lean、A4）：どの i でも、結果 resultᵢ は、値の集まり metricValuesᵢ を受け取った関数 function の呼び出しの戻り値のどれかと一致する。 -/
@@ -1520,7 +1520,7 @@ abbrev recorded (record : Record) : Prop := RecordedIn record.artifact record.li
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
 abbrev readByParser (record : Record) : Prop := Observed .parser record.literatureDownloads
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
-abbrev passedToLean (record : Record) : Prop := PassedToLean record.literatureDownloads
+abbrev passedToLean (record : Record) : Prop := PassedToLogicVerifier .lean record.literatureDownloads
 /-- 宣言一致の条件（Lean、A4）：宣言した識別子と版は、Lean に渡された識別子と版のどれかと一致する。 -/
 abbrev sourceMatches (record : Record) (literature : DeclaredLiterature) : Prop :=
   ∃ r ∈ record.literatureDownloads.map (·.source), AtMost literature.source r ∧ AtMost r literature.source
