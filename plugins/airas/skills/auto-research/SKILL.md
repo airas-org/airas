@@ -34,7 +34,7 @@ Run the steps in order.
 |---|---|---|
 | 1 | `search-papers` | the literature the research rests on, found through the AIRAS search tools |
 | 2 | `generate-hypothesis` | the main claim to test, stated to the user |
-| 3 | `declare-research` | `verification/lean/TargetClaims.lean` and `verification/lean/Declarations.lean`, committed |
+| 3 | `declare-research` | `verification/lean/TargetClaims.lean` and `verification/lean/Declarations.lean`, committed and built by `build_declarations` |
 | 4 | `write-experiment-code` | `src/`, `verification/execution.json` and the pinned environment in one commit; that commit's sha in the declaration's `declaredCommit`; the declaration committed again |
 | 5 | `run-experiments` | sanity runs until their verification passes, the user's go-ahead, the full run, and its verification's output (`verification/judgement.json` and the files that come with it) committed as it came; while nodes are left unverified, their decomposition and another full run; the verification starts by itself after each successful run |
 | 6 | `write-paper` | `paper/main.tex` and `verification/lean/PaperClaims.lean`, the paper built (its verification starts by itself), the verification's output (`verification/paper_judgement.json`) committed as it came, and the PDF handed to the user |

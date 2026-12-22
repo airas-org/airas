@@ -109,6 +109,15 @@ def verify(
     print(f"{root}: {judged['verdict']}")
 
 
+def build_declarations(root: str) -> None:
+    """宣言のビルドの workflow（build_declarations.yml）。宣言とターゲット主張をビルドし、検証の前の木を verification/judgement.json に書く。"""
+    write_mechanism_files()
+    judged = prove_tree.prove_tree_without_record(root, "TargetClaims")
+    JUDGEMENT.write_text(
+        json.dumps(judged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )
+
+
 def verify_without_lean(builder: Builder, record: dict, judge_model: str) -> dict:
     """Lean 以外の検証。検証器の結果（CHECK_FIELDS の欄と、chat template に合わないプロンプトの数 mismatchedPromptCount）。record は、記録の組み立ての結果。
     どの検証も、記録と artifact と宣言だけを読み、ほかの検証の結果を使わないので、CHECK_WORKERS 個ずつ同時に回す。秒数は、検証ごとにログに出す。"""

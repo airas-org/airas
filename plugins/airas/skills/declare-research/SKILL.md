@@ -28,7 +28,11 @@ experiment code then implements what they name.
    `write-experiment-code` fills in.
 4. Follow `AGENTS.md` (宣言の書き方).
 5. **Show the user the Lean of `T0` and of every `C`, and wait for their
-   agreement**, then commit both files.
+   agreement**, then commit and push both files.
+6. The push starts the `build_declarations` workflow by itself. It builds
+   the Lean and proves the tree without a record, so every node that
+   rests on the record comes out unverified. Follow it with
+   `get_workflow_runs`; when it fails, fix the Lean and push again.
 
-**Output**: `TargetClaims.lean` and `Declarations.lean`, agreed and
-committed.
+**Output**: `TargetClaims.lean` and `Declarations.lean`, agreed,
+committed, and built by `build_declarations`.

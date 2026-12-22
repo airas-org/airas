@@ -138,12 +138,32 @@ def prove_tree(root: str, module: str, values: Path) -> dict:
         )
         # Lean がメモリを使うので、読んだ記録は先に手放す
         del record
-        done = lake.run_lean_file(LEAN, path)
-        print(done.stdout, flush=True)
-        if done.returncode != 0 or not written.exists():
-            raise RuntimeError(
-                f"木を定理にする Lean（{root}）が失敗した（終了コード {done.returncode}）:\n{(done.stdout + done.stderr)[-3000:]}"
-            )
-        judged = json.loads(written.read_text(encoding="utf-8"))
+        judged = _written_tree(path, written)
     report_time("Lean の検証（木を定理にする）", started)
     return judged
+
+
+def prove_tree_without_record(root: str, module: str) -> dict:
+    """検証の前の木。記録を、中身の分からない仮定（axiom）にして、根の T の木を定理にする。記録に依る節は、宣言していない axiom に頼るので、未検証になる。"""
+    lake_build(module, "ProveTree")
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary).resolve() / "ProveTargetClaims.lean"
+        written = path.with_name("judgement.json")
+        path.write_text(
+            f"import ProveTree\nimport {module}\nopen MlReliabilityConditions\n"
+            f"axiom Values.record : Record\n"
+            f"#proveTree {_text(str(written))} [] {root} Values.record\n",
+            encoding="utf-8",
+        )
+        return _written_tree(path, written)
+
+
+def _written_tree(path: Path, written: Path) -> dict:
+    """Lean のファイル path を動かし、それが written に書いた結果の木を返す。Lean の出力（節ごとの経過）は、そのままログに出す。"""
+    done = lake.run_lean_file(LEAN, path)
+    print(done.stdout, flush=True)
+    if done.returncode != 0 or not written.exists():
+        raise RuntimeError(
+            f"Lean（{path.name}）が失敗した（終了コード {done.returncode}）:\n{(done.stdout + done.stderr)[-3000:]}"
+        )
+    return json.loads(written.read_text(encoding="utf-8"))

@@ -107,7 +107,7 @@ It creates the research repository, clones it, and tells you to open the clone a
 | 0 | `setup-repository` | A research repository created from [airas-template](https://github.com/airas-org/airas-template), its secrets set, and a clone to open as the research conversation. |
 | 1 | `search-papers` | The papers the research uses, found through the AIRAS search tools and listed under `literature` in `verification/execution.json`. |
 | 2 | `generate-hypothesis` | One main claim and the experiment that decides it, agreed with you. |
-| 3 | `declare-research` | The target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) in Lean, agreed with you. |
+| 3 | `declare-research` | The target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) in Lean, agreed with you and built by the repository's `build_declarations` workflow. |
 | 4 | `write-experiment-code` | The experiment code (`src/`), its run settings (`verification/execution.json`), and the declarations naming that commit. |
 | 5 | `run-experiments` | Sanity runs until their verification passes, your go-ahead, the full run, and its verification's output committed as it came; while nodes are left unverified, their decomposition and another full run. |
 | 6 | `write-paper` | The paper (`paper/main.tex`) and its claims (`verification/lean/PaperClaims.lean`), built and verified, and the PDF. |

@@ -580,6 +580,40 @@ def test_prove_tree_passes_the_record_files_and_reads_the_written_tree(
     assert commands[0].rstrip().endswith("[] T0 Values.record")
 
 
+def test_prove_tree_without_record_assumes_the_record(monkeypatch):
+    commands = []
+
+    def run_lean_file(project, path):
+        commands.append(Path(path).read_text(encoding="utf-8"))
+        (Path(path).parent / "judgement.json").write_text(
+            json.dumps({"name": "T0", "verdict": "unverified", "children": []})
+        )
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(prove_tree.lake, "build", lambda *args: None)
+    monkeypatch.setattr(prove_tree.lake, "run_lean_file", run_lean_file)
+    judged = prove_tree.prove_tree_without_record("T0", "TargetClaims")
+    assert judged["verdict"] == "unverified"
+    assert "axiom Values.record : Record\n" in commands[0]
+    assert "#recordTerm " not in commands[0]
+    assert commands[0].rstrip().endswith("[] T0 Values.record")
+
+
+def test_build_declarations_writes_the_tree_without_a_record(monkeypatch, tmp_path):
+    tree = {"name": "T0", "verdict": "unverified", "children": []}
+    monkeypatch.setattr(verify_entrypoint, "write_mechanism_files", lambda: None)
+    monkeypatch.setattr(
+        verify_entrypoint.prove_tree,
+        "prove_tree_without_record",
+        lambda root, module: tree | {"module": module},
+    )
+    monkeypatch.setattr(verify_entrypoint, "JUDGEMENT", tmp_path / "judgement.json")
+    verify_entrypoint.build_declarations("T0")
+    assert json.loads((tmp_path / "judgement.json").read_text()) == tree | {
+        "module": "TargetClaims"
+    }
+
+
 def _model(address, sha256, training):
     return {
         "type": "Sequential",
