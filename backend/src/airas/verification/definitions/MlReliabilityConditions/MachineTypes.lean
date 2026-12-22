@@ -78,6 +78,7 @@ def githubUbuntu2604Private : MachineType :=
     publishedCpus := []
     -- 2026-12-22 の実験の記録（非公開リポジトリ、runner の集まり GitHub Actions、ラベル ubuntu-latest）に出たもの
     recordedCpus := [
+      { model := "AMD EPYC 9V45 96-Core Processor", physicalCoreCount := 1 },
       { model := "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz", physicalCoreCount := 1 },
       { model := "INTEL(R) XEON(R) PLATINUM 8573C", physicalCoreCount := 1 }]
     recordedKernelReleases := ["7.0.0-1024-azure"] }
