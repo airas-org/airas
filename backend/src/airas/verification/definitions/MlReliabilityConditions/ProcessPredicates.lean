@@ -1,4 +1,6 @@
 import MlReliabilityConditions.LogicalPredicates
+import MlReliabilityConditions.MachineTypes
+import MlReliabilityConditions.LlmServices
 
 /-! どの R も、A1〜A4 のどれか、または A から作った B（一致、未満、範囲）に、引数を渡したもの。R の説明の文は、表の「条件名（検証器、使う A か B）：検証するもの」。
 小分類ごとに、まず R を、表の行と同じ順に並べ、その後に定義を置く。定義は、工程を表す文を、R の論理積としたもの。
@@ -96,6 +98,36 @@ def DeclaredCount.exactly? : DeclaredCount → Option ℕ
 def DeclaredCount.atMost? : DeclaredCount → Option ℕ
   | .exactly _ => none
   | .atMost n => some n
+
+/-- 宣言した自前の計算機の種類。外部サービスの計算機を宣言したときは none。 -/
+def DeclaredMachine.own? : DeclaredMachine → Option MachineType
+  | .own machineType => some machineType
+  | .service _ => none
+
+/-- 宣言した外部サービスの計算機の種類。自前の計算機を宣言したときは none。 -/
+def DeclaredMachine.service? : DeclaredMachine → Option MachineType
+  | .own _ => none
+  | .service machineType => some machineType
+
+/-- 宣言した計算機の種類（自前の計算機でも、外部サービスの計算機でも）。 -/
+def DeclaredMachine.machineType : DeclaredMachine → MachineType
+  | .own machineType => machineType
+  | .service machineType => machineType
+
+/-- 宣言した自前ホストの送り先。外部サービスを宣言したときは none。 -/
+def DeclaredLlmEndpoint.selfHosted? : DeclaredLlmEndpoint → Option String
+  | .selfHosted address => some address
+  | .service _ => none
+
+/-- 宣言した外部サービスの送り先。自前ホストを宣言したときは none。 -/
+def DeclaredLlmEndpoint.service? : DeclaredLlmEndpoint → Option String
+  | .selfHosted _ => none
+  | .service address => some address
+
+/-- 宣言した送り先（自前ホストでも、外部サービスでも）。 -/
+def DeclaredLlmEndpoint.address : DeclaredLlmEndpoint → String
+  | .selfHosted address => address
+  | .service address => address
 
 
 /-! ## 共通の信頼性条件の定義
@@ -219,10 +251,21 @@ abbrev CommitCondition (record : Record) : Prop :=
 
 /-! ### 信頼性条件の定義 -/
 namespace UsesEnvironment
-/-- artifact への記録条件（公理、A1）：実験に使われた計算機の値（OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数）は、プロセスの外で観測される。 -/
+/-- artifact への記録条件（公理、A1）：計算機が返した値（OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数）は、プロセスの外で観測される。 -/
 abbrev machineObserved (record : Record) : Prop := Observed .outsideProcess record.environment
-/-- artifact への記録条件（公理、A2）：実験に使われた計算機の値（OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数）は、artifact に記録される。 -/
+/-- artifact への記録条件（公理、A2）：計算機が返した値（OS の名前と版、カーネルのリリース、CPU の型と命令セット、物理コア数、論理 CPU 数、メモリ、GPU の名前、ノード数）は、artifact に記録される。 -/
 abbrev machineRecorded (record : Record) : Prop := RecordedIn record.artifact record.environment
+/-- 実験に使われた計算機の値。こちらからは読めない。 -/
+opaque machineUsed (record : Record) : Environment
+/-- 外部サービスの条件（公理（外部サービス）、A4）：（外部サービスの計算機を宣言した場合）実験に使われた計算機の値は、計算機が返した値と一致する。 -/
+abbrev machineMatchesReturned (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
+  AtMost hardwareAndOs.machine.service?.isSome true ∧ AtMost true hardwareAndOs.machine.service?.isSome → EnvironmentMatches (machineUsed record) record.environment
+/-- 宣言した外部サービスの計算機がリスト（MachineTypes.suppliedByService）にあるなら、上の条件を公理として置く。 -/
+axiom machineMatchesReturned.holds (record : Record) (hardwareAndOs : DeclaredHardwareAndOs)
+    (listed : ∀ t ∈ hardwareAndOs.machine.service?.toList, t ∈ MachineTypes.suppliedByService) : machineMatchesReturned record hardwareAndOs
+/-- 自前の計算機の条件（なし（自前の計算機を確かめる検証器が無い））：（自前の計算機を宣言した場合）実験に使われた計算機の値は、計算機が返した値と一致する。 -/
+abbrev ownMachineMatchesReturned (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
+  AtMost hardwareAndOs.machine.own?.isSome true ∧ AtMost true hardwareAndOs.machine.own?.isSome → EnvironmentMatches (machineUsed record) record.environment
 /-- artifact への記録条件（公理、A1）：並列数の値（スレッド数、プロセス数、GPU の数）は、実験のプロセスの起動時の受け渡しで観測される。 -/
 abbrev parallelismObserved (record : Record) : Prop := Observed .processStart record.parallelism
 /-- artifact への記録条件（公理、A2）：並列数の値（スレッド数、プロセス数、GPU の数）は、artifact に記録される。 -/
@@ -245,8 +288,11 @@ abbrev readByParser (record : Record) : Prop :=
 /-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop :=
   PassedToLogicVerifier .lean (record.environment, record.parallelism, record.sampledUsage, record.maxMemoryMebibytes, record.remoteRun)
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された計算機の値は、宣言した計算機の値と一致する。 -/
-abbrev environmentMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := EnvironmentMatches record.environment hardwareAndOs.environment
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された計算機の値は、宣言した計算機の種類と一致する。 -/
+abbrev machineTypeMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := MachineTypeMatches record.environment hardwareAndOs.machine.machineType
+/-- 宣言一致の条件（Lean、A4）：Lean に渡されたカーネルのリリースは、宣言したカーネルのリリースのどれかと一致する。 -/
+abbrev kernelReleaseMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
+  ∃ k ∈ hardwareAndOs.kernelReleases, AtMost record.environment.kernelRelease k ∧ AtMost k record.environment.kernelRelease
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された並列数は、宣言した並列数と一致する。 -/
 abbrev parallelismMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := ParallelismMatches record.parallelism hardwareAndOs.parallelism
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中に測った最大の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/
@@ -279,8 +325,10 @@ abbrev UsesEnvironment (record : Record) (hardwareAndOs : DeclaredHardwareAndOs)
   CommitCondition record
   ∧ UsesEnvironment.machineObserved record ∧ UsesEnvironment.machineRecorded record ∧ UsesEnvironment.parallelismObserved record ∧ UsesEnvironment.parallelismRecorded record
   ∧ UsesEnvironment.usageObserved record ∧ UsesEnvironment.usageRecorded record ∧ UsesEnvironment.maxMemoryObserved record ∧ UsesEnvironment.maxMemoryRecorded record ∧ UsesEnvironment.remoteRunObserved record ∧ UsesEnvironment.remoteRunRecorded record
+  ∧ UsesEnvironment.machineMatchesReturned record hardwareAndOs ∧ UsesEnvironment.ownMachineMatchesReturned record hardwareAndOs
   ∧ DigestMatches record ∧ UsesEnvironment.readByParser record ∧ UsesEnvironment.passedToLean record
-  ∧ UsesEnvironment.environmentMatches record hardwareAndOs ∧ UsesEnvironment.parallelismMatches record hardwareAndOs
+  ∧ UsesEnvironment.machineTypeMatches record hardwareAndOs ∧ UsesEnvironment.kernelReleaseMatches record hardwareAndOs
+  ∧ UsesEnvironment.parallelismMatches record hardwareAndOs
   ∧ UsesEnvironment.usageWithinParallelism record ∧ UsesEnvironment.usageWithinMaxMemory record
   ∧ UsesEnvironment.maxMemoryWithinLimit record hardwareAndOs ∧ UsesEnvironment.remoteMatches record hardwareAndOs
   ∧ UsesEnvironment.sentCodeMatches record hardwareAndOs ∧ UsesEnvironment.freshWorkspace record hardwareAndOs
@@ -1168,6 +1216,15 @@ abbrev recorded (record : Record) : Prop :=
 abbrev exchangesObserved (record : Record) : Prop := Observed .relay record.exchanges
 /-- artifact への記録条件（公理、A2）：実験のプロセスの通信の値（送り先、リクエスト、レスポンス）は、artifact に記録される。 -/
 abbrev exchangesRecorded (record : Record) : Prop := RecordedIn record.artifact record.exchanges
+/-- 関数 function の呼び出しに応答したモデルの名前。こちらからは読めない。 -/
+opaque respondingModels (record : Record) (function : String) : List String
+/-- 外部サービスの条件（公理（外部サービス）、A4）：（外部サービスを宣言した場合）応答したモデルの名前は、レスポンスが返したモデルの名前と一致する。 -/
+abbrev modelsMatchReturned (record : Record) (function : DeclaredLlmCall) : Prop :=
+  AtMost function.endpoint.service?.isSome true ∧ AtMost true function.endpoint.service?.isSome →
+    List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) (respondingModels record function.function.name) ((record.exchangesOf function.function.name).map (·.model))
+/-- 宣言した外部サービスがリスト（LlmServices.endpoints）にあるなら、上の条件を公理として置く。 -/
+axiom modelsMatchReturned.holds (record : Record) (function : DeclaredLlmCall)
+    (listed : ∀ s ∈ function.endpoint.service?.toList, s ∈ LlmServices.endpoints) : modelsMatchReturned record function
 /-- artifact への記録条件（Lean、A4）：Lean に渡された実験のプロセスの接続先は、宣言した接続先（中継）と一致する。 -/
 abbrev connectionsOnlyRelay (record : Record) (function : DeclaredLlmCall) : Prop := List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) record.connections function.connections
 /-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
@@ -1185,7 +1242,7 @@ abbrev responseWriteCountsWithinLimit (record : Record) (function : DeclaredLlmC
   FolderUse.countsWithinLimit record "write" function.responseWrites
 /-- コードの条件（Lean、A4）：どのリクエストでも、Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、宣言した送り先と設定と一致する。 -/
 abbrev requestsMatch (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
-  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.upstream function.endpoint ∧ AtMost function.endpoint e.upstream ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) e.settings settings.request
+  ∀ e ∈ record.exchangesOf function.function.name, AtMost e.upstream function.endpoint.address ∧ AtMost function.endpoint.address e.upstream ∧ List.Forall₂ (fun a b => AtMost a b ∧ AtMost b a) e.settings settings.request
 /-- コードの条件（Lean、A4）：Lean に渡されたプロンプトの読み込みの関数の並びは、宣言した関数の並びと一致する。 -/
 abbrev promptReadersMatch (record : Record) (function : DeclaredLlmCall) : Prop := FolderUse.functionsMatch record "read" function.promptReads
 /-- コードの条件（Lean、A4）：（数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの読み込みのファイルの数は、宣言した数と一致する。 -/
@@ -1210,11 +1267,13 @@ abbrev modelMatches (record : Record) (function : DeclaredLlmCall) (modelName : 
 /-- 宣言一致の条件（Lean、A4）：成功したどのレスポンスでも、Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言した設定値と一致する。 -/
 abbrev samplingMatches (record : Record) (function : DeclaredLlmCall) (settings : DeclaredLlmSettings) : Prop :=
   ∀ e ∈ record.exchangesOf function.function.name, AtMost e.status 200 ∧ AtMost 200 e.status → AtMost e.sampling settings.sampling ∧ AtMost settings.sampling e.sampling
-/-- 宣言一致の条件（Lean、A4）：Lean に渡された、検証機構が起動した推論サーバーの場所の文字数は、1 以上である。 -/
-abbrev serverStarted (record : Record) : Prop := AtMost 1 record.server.address.length
-/-- 宣言一致の条件（Lean、A4）：どのリクエストでも、Lean に渡された、送り先が、検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：（自前ホストを宣言した場合）Lean に渡された、検証機構が起動した推論サーバーの場所の文字数は、1 以上である。 -/
+abbrev serverStarted (record : Record) (function : DeclaredLlmCall) : Prop :=
+  AtMost function.endpoint.selfHosted?.isSome true ∧ AtMost true function.endpoint.selfHosted?.isSome → AtMost 1 record.server.address.length
+/-- 宣言一致の条件（Lean、A4）：（自前ホストを宣言した場合）どのリクエストでも、Lean に渡された、送り先が、検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する。 -/
 abbrev sentToStartedServer (record : Record) (function : DeclaredLlmCall) : Prop :=
-  ∀ e ∈ record.exchangesOf function.function.name, AtMost (e.upstream.startsWith (record.server.address ++ "/")) true ∧ AtMost true (e.upstream.startsWith (record.server.address ++ "/"))
+  AtMost function.endpoint.selfHosted?.isSome true ∧ AtMost true function.endpoint.selfHosted?.isSome →
+    ∀ e ∈ record.exchangesOf function.function.name, AtMost (e.upstream.startsWith (record.server.address ++ "/")) true ∧ AtMost true (e.upstream.startsWith (record.server.address ++ "/"))
 /-- リーク防止の条件（Lean、A4）：どのリクエストでも、Lean に渡された、プロンプトの行のうち、正解だけにある行の数は、0 と一致する。 -/
 abbrev noAnswerInPrompts (record : Record) (function : DeclaredLlmCall) : Prop :=
   ∀ e ∈ record.exchangesOf function.function.name, AtMost e.answerLineCount 0 ∧ AtMost 0 e.answerLineCount
@@ -1236,7 +1295,7 @@ end CallsLlm
 /-- プロンプト prompts を、関数 function で、LLM（モデル modelName、設定値 settings）に送り、レスポンス responses を受け取る。 -/
 abbrev CallsLlm (record : Record) (prompts : List ObservedValue) (function : DeclaredLlmCall) (modelName : String) (settings : DeclaredLlmSettings) (responses : List ObservedValue) : Prop :=
   CommitCondition record ∧ CallsLlm.observed record ∧ CallsLlm.recorded record ∧ CallsLlm.exchangesObserved record ∧ CallsLlm.exchangesRecorded record ∧ CallsLlm.connectionsOnlyRelay record function
-  ∧ ArgumentsRead record function.function.name ∧ DigestMatches record ∧ CallsLlm.readByParser record ∧ CallsLlm.passedToLean record
+  ∧ ArgumentsRead record function.function.name ∧ CallsLlm.modelsMatchReturned record function ∧ DigestMatches record ∧ CallsLlm.readByParser record ∧ CallsLlm.passedToLean record
   ∧ Specification.complete record function.function.specification ∧ Specification.codeAtLocation record function.function.specification
   ∧ Specification.typesCorrespond record function.function.specification ∧ Specification.rangesMatch record function.function.specification
   ∧ Specification.configurationInCode record function.function.specification ∧ Specification.callsInConfiguration record function.function.specification
@@ -1249,7 +1308,7 @@ abbrev CallsLlm (record : Record) (prompts : List ObservedValue) (function : Dec
   ∧ CallsLlm.requestPromptsMatch record prompts function ∧ CallsLlm.writtenResponsesMatchRelay record function ∧ CallsLlm.callsMap record prompts function responses
   ∧ FromEarlierInSeries record function.function.name prompts
   ∧ CallsLlm.modelMatches record function modelName ∧ CallsLlm.samplingMatches record function settings
-  ∧ CallsLlm.serverStarted record ∧ CallsLlm.sentToStartedServer record function
+  ∧ CallsLlm.serverStarted record function ∧ CallsLlm.sentToStartedServer record function
   ∧ CallsLlm.noAnswerInPrompts record function ∧ CallsLlm.requestCountMatches record function ∧ CallsLlm.requestCountWithinLimit record function
   ∧ CallsLlm.seedMatches record function settings ∧ CallsLlm.serverVersionMatches record function settings
 
@@ -1561,7 +1620,7 @@ abbrev headersMatch (record : Record) (literature : DeclaredLiterature) (entry :
 /-- 文献の条件（LLM as a judge、A4）：（本文の文の場合）Lean に渡された、LLM as a judge の「引用した文は、宣言した意味を支えている」の判定は、pass と一致する。 -/
 abbrev sentenceSupportsMeaning (record : Record) (entry : DeclaredEntry) : Prop :=
   entry.kind = EntryKind.sentence → AtMost ((record.literatureJudgementsOf entry.location "meaning").map (·.verdict)) ["pass"] ∧ AtMost ["pass"] ((record.literatureJudgementsOf entry.location "meaning").map (·.verdict))
-/-- 文献の条件（なし（公理に置く））：（図の場合）図から読んだ値は、宣言した記載と一致する。 -/
+/-- 文献の条件（なし（図を読む検証器が無い））：（図の場合）図から読んだ値は、宣言した記載と一致する。 -/
 abbrev figureRead (entry : DeclaredEntry) : Prop := entry.kind = EntryKind.figure → FigureValueRead entry.location entry.content
 end RefersToEntry
 

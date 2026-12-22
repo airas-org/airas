@@ -50,7 +50,7 @@ axiom passedToLogicVerifier {α : Type} (verifier : LogicVerifier) (value : α) 
 /-- A4：X は、Y 以下である。X と Y は同一の空間の要素で、その空間では反射律と反対称律が成り立つ。 -/
 abbrev AtMost {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : α) : Prop := x ≤ y
 
-/-! ## 公理に置く記号 -/
+/-! ## 定義を持たない記号 -/
 
 /-- 図の場所 location から読んだ値は、記載 content と一致する。 -/
 opaque FigureValueRead (location content : String) : Prop

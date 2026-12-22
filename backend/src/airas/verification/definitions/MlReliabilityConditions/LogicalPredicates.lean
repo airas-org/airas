@@ -75,6 +75,13 @@ abbrev EnvironmentMatches (x y : Environment) : Prop :=
     ∧ AtMost x.physicalCoreCount y.physicalCoreCount ∧ AtMost y.physicalCoreCount x.physicalCoreCount ∧ AtMost x.logicalCpuCount y.logicalCpuCount ∧ AtMost y.logicalCpuCount x.logicalCpuCount
     ∧ AtMost x.memoryGibibytes y.memoryGibibytes ∧ AtMost y.memoryGibibytes x.memoryGibibytes ∧ AtMost x.gpuNames y.gpuNames ∧ AtMost y.gpuNames x.gpuNames ∧ AtMost x.nodeCount y.nodeCount ∧ AtMost y.nodeCount x.nodeCount
 
+/-- 計算機の値 x は、計算機の種類 t と、OS の名前と版、CPU の命令セット、論理 CPU 数、メモリ、GPU の名前、ノード数が、どれも一致し、CPU の型と物理コア数が、t の CPU のどれかと一致する。 -/
+abbrev MachineTypeMatches (x : Environment) (t : MachineType) : Prop :=
+  AtMost x.osName t.osName ∧ AtMost t.osName x.osName ∧ AtMost x.osVersion t.osVersion ∧ AtMost t.osVersion x.osVersion
+    ∧ AtMost x.cpuArchitecture t.cpuArchitecture ∧ AtMost t.cpuArchitecture x.cpuArchitecture ∧ AtMost x.logicalCpuCount t.logicalCpuCount ∧ AtMost t.logicalCpuCount x.logicalCpuCount
+    ∧ AtMost x.memoryGibibytes t.memoryGibibytes ∧ AtMost t.memoryGibibytes x.memoryGibibytes ∧ AtMost x.gpuNames t.gpuNames ∧ AtMost t.gpuNames x.gpuNames ∧ AtMost x.nodeCount t.nodeCount ∧ AtMost t.nodeCount x.nodeCount
+    ∧ ∃ c ∈ t.publishedCpus ++ t.recordedCpus, AtMost x.cpuModel c.model ∧ AtMost c.model x.cpuModel ∧ AtMost x.physicalCoreCount c.physicalCoreCount ∧ AtMost c.physicalCoreCount x.physicalCoreCount
+
 /-- 並列数 x と y は、スレッド数、プロセス数、GPU の数が、どれも一致する。 -/
 abbrev ParallelismMatches (x y : Parallelism) : Prop :=
   AtMost x.threadCount y.threadCount ∧ AtMost y.threadCount x.threadCount ∧ AtMost x.processCount y.processCount ∧ AtMost y.processCount x.processCount ∧ AtMost x.gpuCount y.gpuCount ∧ AtMost y.gpuCount x.gpuCount

@@ -506,10 +506,48 @@ structure SampledUsage where
   peakGpuProcessCount : ℕ
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
+/-- CPU の型と物理コア数。 -/
+structure Cpu where
+  /-- CPU の型 -/
+  model : String
+  /-- 物理コア数 -/
+  physicalCoreCount : ℕ
+  deriving DecidableEq, Inhabited
+
+/-- 計算機の種類。OS の名前と版、CPU の命令セット、論理 CPU 数、メモリ、GPU の名前、ノード数は、提供元が公表している値。 -/
+structure MachineType where
+  /-- OS の名前 -/
+  osName : String
+  /-- OS の版 -/
+  osVersion : String
+  /-- CPU の命令セット -/
+  cpuArchitecture : String
+  /-- 論理 CPU 数 -/
+  logicalCpuCount : ℕ
+  /-- メモリ（GiB） -/
+  memoryGibibytes : ℕ
+  /-- GPU の名前 -/
+  gpuNames : List String
+  /-- ノード数 -/
+  nodeCount : ℕ
+  /-- 提供元が公表している CPU -/
+  publishedCpus : List Cpu
+  /-- 提供元が公表していない、これまでの記録にある CPU -/
+  recordedCpus : List Cpu
+  deriving DecidableEq, Inhabited
+
+/-- 宣言する計算機。own は、自前の計算機。service は、外部サービスの計算機。 -/
+inductive DeclaredMachine where
+  | own (machineType : MachineType)
+  | service (machineType : MachineType)
+  deriving DecidableEq, Inhabited
+
 /-- ハードウェア・OS について宣言する値。 -/
 structure DeclaredHardwareAndOs where
-  /-- 宣言した計算機の値 -/
-  environment : Environment
+  /-- 宣言した計算機（自前の計算機か、外部サービスの計算機） -/
+  machine : DeclaredMachine
+  /-- 宣言したカーネルのリリース -/
+  kernelReleases : List String
   /-- 宣言したメモリ使用量の上限（MiB） -/
   memoryUsageLimitMebibytes : ℕ
   /-- 宣言した並列数 -/
@@ -736,6 +774,12 @@ structure DeclaredPromptCreation where
   perSeriesLimit : Option ℕ
   deriving DecidableEq, Inhabited
 
+/-- 宣言する LLM の送り先。selfHosted は、自前ホスト（検証機構が起動する推論サーバー）。service は、外部サービス。 -/
+inductive DeclaredLlmEndpoint where
+  | selfHosted (address : String)
+  | service (address : String)
+  deriving DecidableEq, Inhabited
+
 /-- LLM の呼び出しについて宣言する値（関数の側）。 -/
 structure DeclaredLlmCall where
   /-- LLM を呼び出す関数 -/
@@ -744,8 +788,8 @@ structure DeclaredLlmCall where
   promptReads : FolderUse
   /-- レスポンスのフォルダに書く関数と、ファイルの数 -/
   responseWrites : FolderUse
-  /-- 送り先 -/
-  endpoint : String
+  /-- 送り先（自前ホストか、外部サービス） -/
+  endpoint : DeclaredLlmEndpoint
   /-- 実験のプロセスが接続してよい相手（住所、番号） -/
   connections : List (String × ℕ)
   /-- 呼び出しの数 -/
@@ -991,7 +1035,7 @@ structure Record where
   declarationChecksumAtExperimentRun : String
   /-- 検証の時の宣言のチェックサム -/
   declarationChecksumAtVerification : String
-  /-- 実験に使われた計算機の値 -/
+  /-- 計算機が返した値 -/
   environment : Environment
   /-- 並列数の値 -/
   parallelism : Parallelism

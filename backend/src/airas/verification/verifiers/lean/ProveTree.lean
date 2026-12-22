@@ -9,11 +9,11 @@ import MlReliabilityConditions
   - ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義のうち、名前が C と数字のもの（C3 など）は C、ほかは T。
     C は、ML研究の信頼性条件の定義に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
     commit の条件（CommitCondition）も、展開して「かつ」の項に分ける。それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。名前は式そのもの）。
-  - 末端の節: 公理 A1〜A3 の文から作る証明か、決定手続きの計算（計算は中核がする）。偽なら、否定の定理を足す。
+  - 末端の節: 公理 A1〜A3 の文から作る証明か、公理として置いた信頼性条件の文か、決定手続きの計算（計算は中核がする）。偽なら、否定の定理を足す。
   - 途中の節: 子の定理から「かつ」を組む。偽の子があれば、その否定の定理から、否定の定理を足す。未証明の子があれば、定理にしない。
-  - 判定の言葉: 定理は true（公理 A1〜A3 の文から作ったものは axiom）、否定の定理は false、定理にならなかった節は unverified（未検証）。
+  - 判定の言葉: 定理は true（公理 A1〜A3 の文か、公理として置いた信頼性条件の文から作ったものは axiom）、否定の定理は false、定理にならなかった節は unverified（未検証）。
 - 未検証にする節:
-  - 命題か、その定理が、sorry か、頼ってよい公理（Lean の標準の 3 つと、公理 A1〜A3 の文）のほかの axiom に頼る節。
+  - 命題か、その定理が、sorry か、頼ってよい公理（Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文）のほかの axiom に頼る節。
   - 証明が sorry の定理 <節の名前>.proof が置かれた節（命題はあるが、証明が置かれていない節 = 予想）。下の節は開かない。
   - 中核が真とも偽とも計算できない節（定義の無い記号、決定手続きが無い、計算が上限を超えた）。
   ここが作るのは証明の項だけで、正しいかは、定理を足すときに中核が確かめる。 -/
@@ -338,9 +338,6 @@ elab "kernel_rfl" : tactic => do
   goal.assign (mkApp2 (mkConst ``Eq.refl [← Meta.getLevel type]) type lhs)
   Tactic.replaceMainGoal []
 
-elab "#progress " label:str : command => do
-  say s!"{label.getString}: 時刻 {← IO.monoMsNow} ms、メモリ {← statusMB "VmRSS"} MB（最大 {← statusMB "VmHWM"} MB）"
-
 /-! ## 木を定理にする所 -/
 
 partial def conjuncts (e : Expr) : List Expr :=
@@ -423,7 +420,7 @@ def Counts.of : Outcome → Counts
 structure Report where
   name : String
   kind : String
-  /-- 定理は true（公理 A1〜A3 の文から作ったものは axiom）、否定の定理は false、定理にならなかった節は unverified -/
+  /-- 定理は true（公理の文から作ったものは axiom）、否定の定理は false、定理にならなかった節は unverified -/
   verdict : String
   reason : String := ""
   /-- C が引数を渡した、信頼性条件の定義の名前（C のほかは空） -/
@@ -444,7 +441,7 @@ partial def Report.toJson (report : Report) : Json :=
 /-- 結果の、判定の言葉と、足した定理の名前。 -/
 def Outcome.verdict (outcome : Outcome) (way : String) : String :=
   match outcome with
-  | .proved _ => if way == "公理 A1〜A3 の文" then "axiom" else "true"
+  | .proved _ => if way == "公理 A1〜A3 の文" || way == "公理として置いた信頼性条件" then "axiom" else "true"
   | .refuted _ => "false"
   | .unproved _ => "unverified"
 
@@ -495,10 +492,16 @@ def addTheorem (name : Name) (type value : Expr) (heartbeats : Nat) : MetaM (Opt
     (fun error => do
       return some (shorten (← error.toMessageData.toString) 240))
 
-/-- 頼ってよい公理: Lean の標準の 3 つと、公理 A1〜A3 の文。 -/
+/-- 公理として置いた信頼性条件の文。外部サービスが返した値しか手に入らず、検証できないもの。前提（宣言した外部サービスがリストにある）が付くものは、前提が真のときだけ使う。 -/
+def placedConditionAxioms : List Name :=
+  [``MlReliabilityConditions.UsesEnvironment.machineMatchesReturned.holds,
+   ``MlReliabilityConditions.CallsLlm.modelsMatchReturned.holds]
+
+/-- 頼ってよい公理: Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文。 -/
 def declaredAxioms : List Name :=
   [``propext, ``Classical.choice, ``Quot.sound,
    ``MlReliabilityConditions.observed, ``MlReliabilityConditions.recordedIn, ``MlReliabilityConditions.passedToLogicVerifier]
+  ++ placedConditionAxioms
 
 /-- Lean と Mathlib、Mathlib が使うライブラリの、モジュールの根。この中の定義は、たどらない。 -/
 def libraryRoots : List Name :=
@@ -645,6 +648,21 @@ def proveLeaf (label : String) (statement p : Expr) : ProverM (Outcome × String
   unless others.isEmpty do
     return (.unproved s!"sorry か、宣言していない axiom に頼る: {", ".intercalate others}", "")
   if let some reason ← leftUnproved? statement then return (.unproved reason, "")
+  -- 公理として置いた信頼性条件は、中核に計算させない（片方の値に定義が無く、計算は止まる）
+  for name in placedConditionAxioms do
+    let (arguments, _, body) ← forallMetaTelescope (← inferType (mkConst name))
+    if body.getAppFn == statement.getAppFn then
+      if ← withReducible (isDefEq body statement) then
+        -- 外部サービスを宣言していなければ、その場合でないので、公理は使わない
+        if let some outcome ← vacuous? label statement p then return (outcome, "その場合でない（前提の否定を中核が計算）")
+        -- 公理の前提（宣言した外部サービスがリストにある）は、中核が計算する。真にならなければ、公理は使わない
+        for argument in arguments do
+          if (← instantiateMVars argument).isMVar then
+            let premise ← instantiateMVars (← inferType argument)
+            match ← decideByKernel (label ++ "listed") premise premise with
+            | (some (.proved proof), _) => argument.mvarId!.assign proof
+            | _ => return (.unproved "宣言した外部サービスが、公理として認めるリストに無い", "")
+        return (.proved (← instantiateMVars (mkAppN (mkConst name) arguments)), "公理として置いた信頼性条件")
   for (type, proof) in (← get).given do
     if type == statement then return (.proved proof, "与えた定理")
     -- 与えた定理が「どの…でも」の形なら、引数を、この節の文に合わせる
