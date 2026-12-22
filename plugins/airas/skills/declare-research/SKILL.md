@@ -35,6 +35,8 @@ experiment code then implements what they name.
    the Lean and proves the tree without a record, so every node that
    rests on the record comes out unverified. Follow it with
    `get_workflow_runs`; when it fails, fix the Lean and push again.
+   Do not build the Lean on the local machine: whether it compiles is
+   checked by this workflow.
 
 **Output**: `TargetClaims.lean` and `Declarations.lean`, agreed,
 committed, and built by `build_declarations`.
