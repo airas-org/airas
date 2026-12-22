@@ -1022,7 +1022,7 @@ def _without_private(value):
 
 def write(record: dict, errors: dict[str, str]) -> None:
     """記録の全体（entrypoints/verify.py の merged の形）を values.json に、取れなかった値の理由を values_errors.json に書く。
-    Lean の判定は、values.json をそのまま読む（Judge.lean の #loadRecord）。有理数は Fraction の文字列（"分子/分母"）になる。"""
+    Lean の検証は、values.json を、Lean が読むファイルに書き直して読む（record_files_for_lean.py）。有理数は Fraction の文字列（"分子/分母"）になる。"""
     VALUES.write_text(
         json.dumps(_without_private(record), ensure_ascii=False, indent=1, default=str)
         + "\n",

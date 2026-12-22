@@ -23,11 +23,22 @@ instance : Lean.FromJson ℚ where
 
 /-! ## 共通の型 -/
 
+/-- 有理数を、中核が計算できる項（mkRat 分子 分母）にする。 -/
+instance : Lean.ToExpr ℚ where
+  toExpr q := Lean.mkApp2 (Lean.mkConst ``mkRat) (Lean.toExpr q.num) (Lean.toExpr q.den)
+  toTypeExpr := Lean.mkConst ``Rat
+
+/-- 1 行。行の SHA-256 を数にしたものと、元の並びでの位置。 -/
+structure Row where
+  hash : ℕ
+  position : ℕ
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
 /-- 1 回の実行の artifact。GitHub が記録した digest で指す。中身は Lean の外にある。 -/
 structure Artifact where
   /-- GitHub が記録した digest -/
   digest : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- データの項目の、名前、型、件数、1 件の形。表のデータでは、列が項目に当たる。 -/
 structure Field where
@@ -37,7 +48,7 @@ structure Field where
   /-- 件数 -/
   count : ℕ
   shape : List ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 宣言するデータセット。 -/
 structure DeclaredDataset where
@@ -65,7 +76,7 @@ structure ObservedDatasetFile where
   folder : String
   /-- 表のファイルでは、行ごとの、値を決まった形の JSON に直したものの SHA-256。配列のファイルでは、配列ごとの、値のバイト列の SHA-256（宣言した順） -/
   rows : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 実験の前にダウンロードしたファイル（モデル、推論サーバーのアーカイブ）。 -/
 structure ObservedFile where
@@ -73,7 +84,7 @@ structure ObservedFile where
   location : String
   /-- ファイルの SHA-256 -/
   checksum : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 宣言するモデル。 -/
 structure DeclaredModel where
@@ -97,7 +108,7 @@ structure ObservedCode where
   command : List String
   /-- 環境変数の名前と値 -/
   environmentVariables : List (String × String)
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 記録した値。 -/
 structure ObservedValue where
@@ -109,7 +120,7 @@ structure ObservedValue where
   number : Option ℚ
   /-- 表や辞書の値の、項目の名前（ほかは空） -/
   fields : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 実験コードの関数の、1 回の呼び出し（OS レベルの観測）。
 arguments は、渡された値のうち、settings に入らないもの（並びは要素に分ける）。raised は、例外で抜けたか。
@@ -138,7 +149,7 @@ structure Call where
   order : ℕ
   /-- 引数を読めたか（読めなければ、settings、numericSettings、arguments は空） -/
   argumentsRead : Bool
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 呼び出しに渡されたもの（引数と、読んだファイル）。 -/
 abbrev Call.inputs (c : Call) : List ObservedValue := c.arguments ++ c.reads
@@ -151,7 +162,7 @@ structure FolderOperation where
   /-- 読み書きした関数の名前 -/
   function : String
   fileCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 宣言する数。exactly は、ちょうどその数。atMost は、その数以下（実行中に決まる繰り返しの上限）。 -/
 inductive DeclaredCount where
@@ -187,14 +198,14 @@ structure SpecificationCheck where
   declarationsOutsideLibrary : List String
   /-- 仕様が名前で指すライブラリの部品のうち、実験の環境に無いもの -/
   namesMissingFromLibrary : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 型の検証の結果。reason は、"fail" のときの理由。 -/
 structure TypeCheck where
   /-- "pass"（型の対応表で、すべて対応する）か "fail" -/
   verdict : String
   reason : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 値の範囲の検証の結果。notChecked は、見なかった仕様の条件と、その訳。 -/
 structure RangeCheck where
@@ -202,7 +213,7 @@ structure RangeCheck where
   verdict : String
   reason : String
   notChecked : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 構成の検証の結果。forwardedToJudge は、機械的に決まらず、LLM as a judge に回したもの。 -/
 structure ConfigurationCheck where
@@ -211,7 +222,7 @@ structure ConfigurationCheck where
   /-- 実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いもの（共通の一覧にあるものを除く） -/
   outsideConfiguration : List String
   forwardedToJudge : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 振る舞いの検証の結果。 -/
 structure BehaviorCheck where
@@ -219,14 +230,14 @@ structure BehaviorCheck where
   hiddenFailures : List String
   /-- 宣言した経路の外の副作用（グローバル変数と環境変数の書き換え） -/
   undeclaredSideEffects : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- LLM の判定。 -/
 structure CodeJudgement where
   /-- "pass"（仕様 S に反していない）、"fail"、"inconclusive" のどれか -/
   verdict : String
   reason : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 仕様 S 1 つと、その実験コードについての、検証器の結果。 -/
 structure CodeCheck where
@@ -245,7 +256,7 @@ structure CodeCheck where
   behaviorCheck : BehaviorCheck
   /-- LLM as a judge の判定 -/
   judgement : CodeJudgement
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- agent のログの照合の結果。 -/
 structure AgentLogCheck where
@@ -272,7 +283,7 @@ structure AgentLogCheck where
   retrievalsOutsideSearch : ℕ
   /-- 利用者の発言にある URL（識別子と版に直したもの） -/
   userUrls : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- プロンプトのひな形の照合。 -/
 structure PromptTemplateCheck where
@@ -284,7 +295,7 @@ structure PromptTemplateCheck where
   pairs : List (List ObservedValue × ObservedValue)
   /-- 照合した組のうち、ひな形にデータを埋め込んだものとプロンプトが一致しない組 -/
   mismatched : List (List ObservedValue × ObservedValue)
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 取り出しの出力の照合。 -/
 structure ExtractionCheck where
@@ -294,7 +305,7 @@ structure ExtractionCheck where
   outputs : List ObservedValue
   /-- 出力のうち、空でなく、どの文も、それを書いた呼び出しに渡されたもの（引数、読んだファイル）の文であるもの -/
   fromInputs : List ObservedValue
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 状態が 200 のやりとりごとに、リクエストの messages に、chat template を当てたものを、モデルの入力のプロンプトと比べた結果。 -/
 structure ChatTemplateCheck where
@@ -305,13 +316,13 @@ structure ChatTemplateCheck where
   responseCount : ℕ
   /-- 合わなかったプロンプトの数 -/
   mismatchedPromptCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- モデルの層。kind は層の種類、size は大きさ。 -/
 structure Layer where
   kind : String
   size : List ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 学習の関数の呼び出しの値。 -/
 structure TrainingCheck where
@@ -319,9 +330,9 @@ structure TrainingCheck where
   function : String
   /-- その呼び出しに渡されたデータの鍵 -/
   data : List String
-  /-- エポックごとの、入力の行の SHA-256 -/
-  epochRows : List (List String)
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  /-- エポックごとの、入力の行 -/
+  epochRows : List (List Row)
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 環境との相互作用の関数の、呼び出しごとの値。 -/
 structure InteractionCheck where
@@ -331,7 +342,7 @@ structure InteractionCheck where
   environment : String
   /-- 入力の項目の名前と値 -/
   inputs : List (String × ℚ)
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- リモート実行の値。 -/
 structure RemoteRun where
@@ -347,7 +358,7 @@ structure RemoteRun where
   returnedChecksum : String
   /-- 別の計算機の側で計算した記録のチェックサム -/
   remoteChecksum : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 推論の関数の呼び出しごとの、モデルの重みの SHA-256（呼び出しの前と後）と、推論のモード（"train" か "eval"）。 -/
 structure ModelState where
@@ -359,7 +370,7 @@ structure ModelState where
   after : String
   /-- 推論のモード（"train" か "eval"） -/
   mode : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- selective inference 検証器の結果。 -/
 structure SelectiveCheck where
@@ -367,7 +378,7 @@ structure SelectiveCheck where
   function : String
   /-- 選択を条件付けて補正しているか -/
   corrected : Bool
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 論文の照合の結果。buildCommit は、論文のビルドの run の commit。 -/
 structure PaperCheck where
@@ -396,7 +407,7 @@ structure PaperCheck where
   negatedSentences : List String
   /-- main の書き換え（force push）と削除の数 -/
   mainRewriteCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 論文の文ごとの、LLM の判定。 -/
 structure PaperJudgement where
@@ -405,7 +416,7 @@ structure PaperJudgement where
   /-- "pass"（文が、指す節の Lean の式と値の意味のとおりに書かれている）、"fail"、"inconclusive" のどれか -/
   verdict : String
   reason : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 取得した文献のファイル。 -/
 structure Literature where
@@ -413,7 +424,7 @@ structure Literature where
   source : String
   /-- ファイルの SHA-256 -/
   checksum : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 文献から読んだ記載。 -/
 structure LiteratureEntry where
@@ -425,7 +436,7 @@ structure LiteratureEntry where
   content : String
   /-- 表の行と列の見出し（表でなければ空） -/
   headers : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 文献についての判定。aspect は、"meaning"（引用した文が、宣言した意味を支える）、"definition"（実験コードが、文献の定義のとおりに書かれている）、
 "claim"（引用した文が、論文の主張を支える）のどれか。 -/
@@ -435,7 +446,7 @@ structure LiteratureJudgement where
   aspect : String
   /-- "pass"（そのとおり）、"fail"、"inconclusive" のどれか -/
   verdict : String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 文献との照合。aspect は、"comparison"（この研究のデータ、評価器、指標と、文献がその数を出したときのもの）、"source"（取得元とチェックサム）、
 "declaration"、"code"（引用する研究の宣言、実験コードとの比較）のどれか。 -/
@@ -445,7 +456,7 @@ structure LiteratureComparison where
   aspect : String
   /-- 違う項目 -/
   differingItems : List String
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-! ## 宣言する値の型 -/
 
@@ -471,7 +482,7 @@ structure Environment where
   gpuNames : List String
   /-- ノード数 -/
   nodeCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 並列数。 -/
 structure Parallelism where
@@ -481,7 +492,7 @@ structure Parallelism where
   processCount : ℕ
   /-- GPU の数 -/
   gpuCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- プロセスの実行中に測った、最大の値。 -/
 structure SampledUsage where
@@ -493,7 +504,7 @@ structure SampledUsage where
   peakProcessCount : ℕ
   /-- GPU を使うプロセスの数 -/
   peakGpuProcessCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- ハードウェア・OS について宣言する値。 -/
 structure DeclaredHardwareAndOs where
@@ -923,7 +934,7 @@ structure ServerRecord where
   processedRequestCount : ℕ
   /-- chat template の照合の結果 -/
   chatTemplateCheck : ChatTemplateCheck
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 中継が記録した、LLM の API との 1 回のやりとり。 -/
 structure Exchange where
@@ -953,7 +964,7 @@ structure Exchange where
   cachedTokenCount : ℕ
   /-- プロンプトの行のうち、正解だけにある行の数 -/
   answerLineCount : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-! ## Lean に渡された記録 -/
 
@@ -964,7 +975,7 @@ structure ObservedProcess where
   parent : Option ℕ
   started : ℕ
   ended : ℕ
-  deriving DecidableEq, Inhabited, Lean.FromJson
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 検証器から Lean に渡された値のすべて（verification/values.json に書き、判定のときに Lean が読む）。declaredCommit だけは、宣言の値。 -/
 structure Record where
@@ -1025,8 +1036,8 @@ structure Record where
   runValueChecks : List (String × ℕ)
   /-- agent のログの照合の結果 -/
   agentLog : AgentLogCheck
-  /-- 値の鍵ごとの、行の SHA-256（行に分けられる値だけ） -/
-  rows : List (String × List String)
+  /-- 値の鍵ごとの、行（行に分けられる値だけ） -/
+  rows : List (String × List Row)
   /-- モデルの鍵（重みの SHA-256）ごとの構造 -/
   modelStructures : List (String × List Layer)
   /-- 学習の関数の、呼び出しごとの値 -/
@@ -1050,6 +1061,6 @@ structure Record where
   literatureEntries : List LiteratureEntry
   literatureJudgements : List LiteratureJudgement
   literatureComparisons : List LiteratureComparison
-  deriving Lean.FromJson
+  deriving Lean.FromJson, Lean.ToExpr
 
 end MlReliabilityConditions

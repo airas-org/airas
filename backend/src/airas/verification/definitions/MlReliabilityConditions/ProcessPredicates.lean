@@ -58,14 +58,14 @@ abbrev Record.operationsOn (record : Record) (operation folder : String) : List 
 abbrev valuesAt {β : Type} (ps : List (String × β)) (k : String) : List β := (ps.filter fun p => decide (AtMost p.1 k ∧ AtMost k p.1)).map (·.2)
 
 /-- 値の集まり ds の、行の SHA-256。 -/
-abbrev Record.rowsOf (record : Record) (ds : List ObservedValue) : List String :=
+abbrev Record.rowsOf (record : Record) (ds : List ObservedValue) : List Row :=
   -- 鍵ごとに、最初の行の並び（無ければ空）
   ds.flatMap fun d => match valuesAt record.rows d.key with
     | r :: _ => r
     | [] => []
 
 /-- 値の鍵 keys の、行の SHA-256。 -/
-abbrev Record.rowsOfKeys (record : Record) (keys : List String) : List String :=
+abbrev Record.rowsOfKeys (record : Record) (keys : List String) : List Row :=
   keys.flatMap fun k => match valuesAt record.rows k with
     | r :: _ => r
     | [] => []
@@ -648,7 +648,7 @@ abbrev callCountWithinLimit (record : Record) (function : DeclaredSplit) : Prop 
 abbrev functionMatches (record : Record) (function : DeclaredSplit) : Prop := SettingsMatch record function.function
 /-- コードの条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 trainᵢ と testᵢ の行のどれも、入力 datasetᵢ の行のどれかと一致する。 -/
 abbrev outputRowsFromInput (record : Record) (dataset train test : List (List ObservedValue)) : Prop :=
-  ForEachIndex₃ dataset train test fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂), ∃ v ∈ record.rowsOf x, AtMost u v ∧ AtMost v u
+  ForEachIndex₃ dataset train test fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂), ∃ v ∈ record.rowsOf x, AtMost u.hash v.hash ∧ AtMost v.hash u.hash
 /-- コードの条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 trainᵢ と testᵢ の件数は、それぞれ宣言した件数（訓練データ、テストデータ）と一致する。 -/
 abbrev countsMatch (record : Record) (function : DeclaredSplit) (train test : List (List ObservedValue)) : Prop :=
   ForEachIndex train test fun y₁ y₂ => AtMost (record.rowsOf y₁).length function.trainCount ∧ AtMost function.trainCount (record.rowsOf y₁).length ∧ AtMost (record.rowsOf y₂).length function.testCount ∧ AtMost function.testCount (record.rowsOf y₂).length
@@ -658,13 +658,13 @@ abbrev callMaps (record : Record) (dataset : List (List ObservedValue)) (functio
     (record.callsWhere function.function.name fun c => ∀ v ∈ x, (∃ i ∈ c.inputs, ObservedValueMatches v i)).map (·.returned), List.Forall₂ ObservedValueMatches (y₁ ++ y₂) r
 /-- リーク防止の条件（Lean、A4）：どの i でも、Lean に渡された分割の出力 trainᵢ の行のどれも、分割の出力 testᵢ の行のどれとも一致しない。 -/
 abbrev noOverlap (record : Record) (train test : List (List ObservedValue)) : Prop :=
-  ForEachIndex train test fun y₁ y₂ => ∀ u ∈ record.rowsOf y₁, ∀ v ∈ record.rowsOf y₂, ¬ (AtMost u v ∧ AtMost v u)
+  ForEachIndex train test fun y₁ y₂ => ∀ u ∈ record.rowsOf y₁, ∀ v ∈ record.rowsOf y₂, ¬ (AtMost u.hash v.hash ∧ AtMost v.hash u.hash)
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：宣言したテストデータの場所の数は、1 以上である。 -/
 abbrev testDataDeclared (function : DeclaredSplit) : Prop := AtMost 1 function.testData.locations.length
 /-- チェリーピックの条件（Lean、A4）：どの i でも、どの行でも、Lean に渡された分割の出力 trainᵢ と testᵢ を合わせた行のうちその行と一致するものの数は、入力 datasetᵢ の行のうちその行と一致するものの数と一致する。 -/
 abbrev allRowsUsed (record : Record) (dataset train test : List (List ObservedValue)) : Prop :=
   ForEachIndex₃ dataset train test fun x y₁ y₂ => ∀ u ∈ record.rowsOf (y₁ ++ y₂) ++ record.rowsOf x,
-      AtMost ((record.rowsOf (y₁ ++ y₂)).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((record.rowsOf x).countP fun v => decide (AtMost u v ∧ AtMost v u)) ∧ AtMost ((record.rowsOf x).countP fun v => decide (AtMost u v ∧ AtMost v u)) ((record.rowsOf (y₁ ++ y₂)).countP fun v => decide (AtMost u v ∧ AtMost v u))
+      AtMost ((record.rowsOf (y₁ ++ y₂)).countP fun v => decide (AtMost u.hash v.hash ∧ AtMost v.hash u.hash)) ((record.rowsOf x).countP fun v => decide (AtMost u.hash v.hash ∧ AtMost v.hash u.hash)) ∧ AtMost ((record.rowsOf x).countP fun v => decide (AtMost u.hash v.hash ∧ AtMost v.hash u.hash)) ((record.rowsOf (y₁ ++ y₂)).countP fun v => decide (AtMost u.hash v.hash ∧ AtMost v.hash u.hash))
 end Splits
 
 /-! ### 定義 -/

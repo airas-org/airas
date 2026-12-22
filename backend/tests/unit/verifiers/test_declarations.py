@@ -64,7 +64,7 @@ def test_every_query_to_the_declarations_runs_in_one_lean_and_only_password_line
     def run_lean_file(project, name):
         text = (project / name).read_text(encoding="utf-8")
         written.append(text)
-        password = text.split('#declared "')[1].split('"')[0]
+        password = text.rsplit('#declared "', 1)[1].split('"')[0]
         # 宣言のファイルが出した、合言葉の無い行は読まない
         output = f'DECLARED 0 {{"x": 1}}\nDECLARED {password} {{"x": 2}}\n'
         return type("Done", (), {"stdout": output})()

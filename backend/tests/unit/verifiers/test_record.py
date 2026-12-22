@@ -15,13 +15,14 @@ from airas.verification.entrypoints import verify as verify_entrypoint
 from airas.verification.observation_and_record.record import (
     assemble_record,
     derived_values,
+    record_files_for_lean,
 )
 from airas.verification.observation_and_record.targets import literature
 from airas.verification.verifiers.formalization_faithfulness import (
     behavior,
     configuration,
 )
-from airas.verification.verifiers.lean import judge
+from airas.verification.verifiers.lean import prove_tree
 
 
 def test_merged_puts_the_check_results_into_the_record():
@@ -495,25 +496,88 @@ def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response()
     ] == ["a.ask", "b.ask", "b.ask"]
 
 
-def test_judge_reads_the_record_file_and_judges_the_tree_in_one_lean(
+def _row_hash(number: int) -> str:
+    return f"{number:064x}"
+
+
+def _training_record(epoch: list[int]) -> dict:
+    """学習の呼び出しが 1 つ、データの鍵が 2 つ（行は 3 と 1、2）、エポックが 1 つの記録。"""
+    return {
+        "rows": [
+            ["x", [_row_hash(3)]],
+            ["y", [_row_hash(1), _row_hash(2)]],
+            ["z", []],
+        ],
+        "trainingChecks": [
+            {"data": ["y", "x"], "epochRows": [[_row_hash(n) for n in epoch]]}
+        ],
+    }
+
+
+def test_record_files_for_lean_hold_the_rows_as_sorted_numbers(tmp_path):
+    record = _training_record([2, 3, 1])
+    record_files_for_lean.write(record, tmp_path)
+    # 1 行 36 バイト（SHA-256 を数にしたもの、元の位置）。数の小さい順
+    epoch = (tmp_path / "check0epoch0.bin").read_bytes()
+    assert [
+        (int.from_bytes(epoch[i : i + 32]), int.from_bytes(epoch[i + 32 : i + 36]))
+        for i in range(0, len(epoch), 36)
+    ] == [(1, 2), (2, 0), (3, 1)]
+    # データの 2 つの鍵（y、x の順）の小分けは、合わせた並びの小分けにそろえる
+    assert (tmp_path / "rows1.sizes").read_text() == "2\n"
+    assert (tmp_path / "rows0.sizes").read_text() == "1\n"
+    assert (tmp_path / "rows2.sizes").read_text() == ""
+    written = json.loads((tmp_path / "record.json").read_text())
+    assert written["rows"] == [["x", []], ["y", []], ["z", []]]
+    assert written["trainingChecks"] == [{"data": ["y", "x"], "epochRows": [[]]}]
+
+
+def test_epoch_rows_proof_is_made_only_when_the_rows_match():
+    matching, given = prove_tree.epoch_rows_proof(_training_record([2, 3, 1]))
+    assert given == ["ProveTree.OfRecord.epochRowsMatch_holds"]
+    # データの鍵は y、x の順なので、記録の rows の 1 番目と 0 番目
+    assert "#proveCombined Values.check0epoch0 Values.rows1 Values.rows0" in matching
+    # 行が合わないときと、形が違うときは、定理にしない理由だけを置く
+    for record in (
+        _training_record([2, 3, 3]),
+        _training_record([2, 3, 1])
+        | {"trainingChecks": []}
+        | {
+            "trainingChecks": [
+                {"data": ["y"], "epochRows": [[_row_hash(1), _row_hash(2)]]}
+            ]
+        },
+    ):
+        text, given = prove_tree.epoch_rows_proof(record)
+        assert given == [] and text.startswith(
+            "def ProveTree.LeftUnproved.MlReliabilityConditions.Trains.epochRowsMatch : String := "
+        )
+    assert prove_tree.epoch_rows_proof({"rows": [], "trainingChecks": []}) == ("", [])
+
+
+def test_prove_tree_passes_the_record_files_and_reads_the_written_tree(
     monkeypatch, tmp_path
 ):
     commands = []
 
-    def lean_judge(lean, path, command, module):
-        commands.append((command, module))
-        return {"name": "T0", "verdict": "true", "children": []}
-
-    monkeypatch.setattr(judge.lake, "build", lambda *args: None)
-    monkeypatch.setattr(judge, "_lean_judge", lean_judge)
-    values = tmp_path / "values.json"
-    assert judge.judge("T0", "TargetClaims", values)["verdict"] == "true"
-    assert commands == [
-        (
-            f'#loadRecord "{values.resolve()}"\n#judge T0 Values.record',
-            "TargetClaims",
+    def run_lean_file(project, path):
+        text = Path(path).read_text(encoding="utf-8")
+        commands.append(text)
+        folder = Path(path).parent
+        assert (folder / "record" / "record.json").exists()
+        (folder / "judgement.json").write_text(
+            json.dumps({"name": "T0", "verdict": "true", "children": []})
         )
-    ]
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(prove_tree.lake, "build", lambda *args: None)
+    monkeypatch.setattr(prove_tree.lake, "run_lean_file", run_lean_file)
+    values = tmp_path / "values.json"
+    values.write_text(json.dumps({"rows": [], "trainingChecks": []}))
+    assert prove_tree.prove_tree("T0", "TargetClaims", values)["verdict"] == "true"
+    assert commands[0].startswith("import ProveTree\nimport TargetClaims\n")
+    assert "#recordTerm " in commands[0]
+    assert commands[0].rstrip().endswith("[] T0 Values.record")
 
 
 def _model(address, sha256, training):

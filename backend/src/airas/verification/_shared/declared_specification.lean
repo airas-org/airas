@@ -203,3 +203,57 @@ elab "#print_behavior " password:str id:ident : command => do
           ("inputs", Json.arr (inputs.map Json.str).toArray)]).compress}"
     catch error => pure s!"{id.getId} error {(← error.toMessageData.toString).replace "\n" " "}"
   logInfo s!"SPECIFICATION_BEHAVIOR {password.getString} {line}"
+
+open Lean Meta in
+/-- 宣言の値の JSON。構造体は欄の名前の object、並びは array、組は 2 つの要素の array、Option は null か中身。
+有理数は、記録（values.json）と同じく「分子/分母」の文字（整数なら分子だけ）。関数、型、命題のように値を書けないものは、出さない。 -/
+unsafe def declaredJson? (e : Expr) : MetaM (Option Json) := do
+  let type ← whnf (← inferType e)
+  if type.isForall || type.isSort || (← isProp type) then return none
+  try
+    match type.getAppFn.constName? with
+    | some ``String => return some (Json.str (← evalExpr String type e))
+    | some ``Nat => return some (toJson (← evalExpr Nat type e))
+    | some ``Int => return some (toJson (← evalExpr Int type e))
+    | some ``Bool => return some (toJson (← evalExpr Bool type e))
+    | some ``Float => return some (toJson (← evalExpr Float type e))
+    | some ``Rat =>
+      let q ← evalExpr Rat type e
+      return some (Json.str (if q.den == 1 then toString q.num else s!"{q.num}/{q.den}"))
+    | some ``Prod => return some (Json.arr #[(← declaredJson? (← mkAppM ``Prod.fst #[e])).getD .null,
+                                             (← declaredJson? (← mkAppM ``Prod.snd #[e])).getD .null])
+    | some ``Option =>
+      match (← whnfD e).getAppFnArgs with
+      | (``Option.some, #[_, inner]) => return some ((← declaredJson? inner).getD .null)
+      | (``Option.none, _) => return some Json.null
+      | _ => return none
+    | some ``List => return (← elements e).map Json.arr
+    | some name =>
+      unless isStructure (← getEnv) name do return none
+      let fields ← (getStructureFieldsFlattened (← getEnv) name (includeSubobjectFields := false)).filterMapM fun field => do
+        return (← declaredJson? (← mkProjection e field)).map (field.toString, ·)
+      return some (Json.mkObj fields.toList)
+    | none => return none
+  catch _ => return none
+where
+  elements (e : Expr) : MetaM (Option (Array Json)) := do
+    match (← whnfD e).getAppFnArgs with
+    | (``List.cons, #[_, head, tail]) => return (← elements tail).map (#[(← declaredJson? head).getD .null] ++ ·)
+    | (``List.nil, _) => return some #[]
+    | _ => return none
+
+open Lean Meta Elab Command in
+/-- `#declared "<合言葉>" Declarations` は、モジュール Declarations の、名前空間の外にある、引数の無い値の定義を、名前 → 値の JSON の object にし、
+合言葉の付いた 1 行（DECLARED <合言葉> <JSON>）で出す。
+論文の `\decl{鍵}` は、これを引く。 -/
+elab "#declared " password:str module:ident : command => liftTermElabM do
+  let env ← getEnv
+  let some index := env.getModuleIdx? module.getId | throwError "モジュール {module.getId} が import されていない"
+  let mut values := #[]
+  for (name, info) in env.constants.map₁.toList do
+    unless env.getModuleIdxFor? name == some index && name.isAtomic && !name.isInternal && info.levelParams.isEmpty do continue
+    let .defnInfo _ := info | continue
+    if ← isInstance name then continue
+    if let some value ← unsafe declaredJson? (mkConst name) then
+      values := values.push (name.toString, value)
+  IO.println s!"DECLARED {password.getString} {(Json.mkObj (values.qsort (·.1 < ·.1)).toList).compress}"

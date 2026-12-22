@@ -1,6 +1,6 @@
 """検証の workflow（verify.yml）の工程の順。
 
-準備（workflow）→ 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証 → アップロード（workflow）
+準備（workflow）→ 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証（木を定理にする）→ アップロード（workflow）
 Lean 以外の検証は、検証器を回して、Lean に渡す記録（Record）の、検証器の結果の欄（constants.CHECK_FIELDS）を作る。
 記録の組み立てが集めた情報と、artifact と、宣言だけを読む。どの検証も、ほかの検証の結果を使わない。
 検証できなかった欄は、その欄の行が成り立たない値にし、理由を verification/values_errors.json に残す。
@@ -48,7 +48,7 @@ from airas.verification.verifiers.formalization_faithfulness.behavior import (
 from airas.verification.verifiers.formalization_faithfulness.configuration import (
     configuration_record,
 )
-from airas.verification.verifiers.lean import code_specification, judge
+from airas.verification.verifiers.lean import code_specification, prove_tree
 from airas.verification.verifiers.llm_as_a_judge.code import code_llm_judgement
 from airas.verification.verifiers.llm_as_a_judge.literature import literature_judgements
 
@@ -85,9 +85,9 @@ def verify(
     # Lean 以外の検証とビルドは、互いを使わないので同時に動かす。
     # 宣言は先にビルドしておき、同時に動く 2 つの lake が、同じものをビルドしないようにする（Lean 以外の検証も、宣言を Lean に問い合わせる）
     started = time.monotonic()
-    judge.lake_build("Declarations")
+    prove_tree.lake_build("Declarations")
     with ThreadPoolExecutor(max_workers=1) as pool:
-        built = pool.submit(judge.lake_build, "TargetClaims", "Judge")
+        built = pool.submit(prove_tree.lake_build, "TargetClaims", "ProveTree")
         record = merged(
             observations,
             verify_without_lean(builder, observations, judge_model),
@@ -97,12 +97,12 @@ def verify(
     report_time("Lean 以外の検証＋ビルド", started)
 
     started = time.monotonic()
-    judged = judge.judge(root, "TargetClaims", VALUES)
+    judged = prove_tree.prove_tree(root, "TargetClaims", VALUES)
     JUDGEMENT.write_text(
         json.dumps(judged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
     DECLARED.write_text(
-        json.dumps(judge.declared(), ensure_ascii=False, indent=1) + "\n",
+        json.dumps(declarations.declared(), ensure_ascii=False, indent=1) + "\n",
         encoding="utf-8",
     )
     report_time("Lean の検証", started)

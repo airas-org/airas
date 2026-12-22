@@ -18,12 +18,17 @@ from airas.verification.constants import DECLARATIONS, LEAN, RELIABILITY_CONDITI
 MECHANISM_FILES = {
     path.relative_to(RELIABILITY_CONDITIONS): path
     for path in sorted(RELIABILITY_CONDITIONS.rglob("*.lean"))
-} | {Path("Judge.lean"): Path(__file__).parent / "verifiers" / "lean" / "Judge.lean"}
+} | {
+    Path("ProveTree.lean"): Path(__file__).parent
+    / "verifiers"
+    / "lean"
+    / "ProveTree.lean"
+}
 SPECIFICATION = re.compile(
     r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*:\s*Specification\s*:=", re.M
 )
 ENTRY = re.compile(r"^def (\w+) : DeclaredEntry\b", re.M)
-# 仕様 S への問い合わせのコマンド
+# 宣言への問い合わせのコマンド（仕様 S の 5 つと、宣言の値の #declared）
 SPECIFICATION_COMMANDS = (
     Path(__file__).parent / "_shared" / "declared_specification.lean"
 )
@@ -114,7 +119,7 @@ def _json_line(tag: str, password: str, values: str) -> str:
 
 def answers() -> tuple[str, str]:
     """宣言への問い合わせを、1 本の Lean でまとめて動かした出力と、その合言葉。最初の 1 回だけ Lean を動かし、ほかはそれを使う。
-    問い合わせは、仕様 S の検査・型・範囲・構成・振る舞い（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared（Judge.lean）。
+    問い合わせは、仕様 S の検査・型・範囲・構成・振る舞い（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared。
     どの行にも、その場で作る合言葉を付け、読む側は合言葉の付いた行だけを読む（宣言のファイルが出す行は読まない）。"""
     with _ASKING:
         return _answers()
@@ -154,14 +159,14 @@ def _answers() -> tuple[str, str]:
     lines.append(f'#declared "{password}" Declarations')
     path = LEAN / "DeclaredValues.lean"
     path.write_text(
-        "import Lean\nimport CodeSpecificationTemplate\nimport Declarations\nimport Judge\n\n"
+        "import Lean\nimport CodeSpecificationTemplate\nimport Declarations\n\n"
         + SPECIFICATION_COMMANDS.read_text(encoding="utf-8").strip()
         + f"\n\nopen MlReliabilityConditions\n\n{ENTRY_JSON}\n\n"
         + "\n".join(lines)
         + "\n",
         encoding="utf-8",
     )
-    lake.build(LEAN, "Declarations", "Judge")
+    lake.build(LEAN, "Declarations")
     try:
         output = lake.run_lean_file(LEAN, path.name).stdout
     finally:
@@ -176,6 +181,11 @@ def tagged(tag: str) -> str:
     if found is None:
         raise ValueError(f"Lean の出力に {tag} の行が無い\n{output[-2000:]}")
     return found.group(1)
+
+
+def declared() -> dict:
+    """宣言（Declarations.lean）の、名前空間の外にある値の定義の、名前 → 値（論文の \\decl{鍵} が引く）。answers() の #declared の結果。"""
+    return json.loads(tagged("DECLARED"))
 
 
 def declared_values(type_name: str) -> list[dict]:
