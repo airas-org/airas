@@ -63,9 +63,9 @@ def test_tree_definitions():
         "kind": "T",
         "children": [
             {
-                "name": "C1",
+                "name": "c1",
                 "kind": "C",
-                "definition": "CallsLlm",
+                "definition": "C_CallsLlm",
                 "children": [{"name": "R0", "kind": "R", "children": []}],
             },
             {
@@ -73,22 +73,23 @@ def test_tree_definitions():
                 "kind": "T",
                 "children": [
                     {
-                        "name": "C2",
+                        "name": "c2",
                         "kind": "C",
-                        "definition": "WritesPaper",
+                        "definition": "C_WritesPaper",
                         "children": [],
                     }
                 ],
             },
         ],
     }
-    assert paper.tree_definitions(tree) == {"CallsLlm", "WritesPaper"}
+    assert paper.tree_definitions(tree) == {"C_CallsLlm", "C_WritesPaper"}
 
 
 def test_condition_definitions():
-    text = condition_definitions({"WritesPaper", "CallsLlm"})
+    text = condition_definitions({"C_WritesPaper", "C_CallsLlm"})
     assert (
-        text.startswith("CallsLlm: ") and "\nWritesPaper: 判定の結果 judgement" in text
+        text.startswith("C_CallsLlm: ")
+        and "\nC_WritesPaper: 判定の結果 judgement" in text
     )
 
 
@@ -168,12 +169,12 @@ def test_declared_values_build(tmp_path, monkeypatch):
 
 def test_unbound_declared_values():
     claims = """-- モデル model をダウンロードする（servedModel はここに書いても数えない）
-def C5 (record : Record) : Prop := DownloadsModel record model (modelFileOf record model.location)
+def c5 (record : Record) : Prop := C_DownloadsModel record model (modelFileOf record model.location)
 
-def C8 (record : Record) : Prop :=
-  CallsLlm record (writtenOf record proposed.function.name) llmP servedModel settings
+def c8 (record : Record) : Prop :=
+  C_CallsLlm record (writtenOf record proposed.function.name) llmP servedModel settings
 
-def T1 (record : Record) : Prop := C5 record ∧ C8 record
+def T1 (record : Record) : Prop := c5 record ∧ c8 record
 """
     tree = {
         "name": "T0",
@@ -186,7 +187,7 @@ def T1 (record : Record) : Prop := C5 record ∧ C8 record
                 "verdict": "true",
                 "children": [
                     {
-                        "name": "C5",
+                        "name": "c5",
                         "kind": "C",
                         "verdict": "true",
                         "children": [
@@ -198,22 +199,22 @@ def T1 (record : Record) : Prop := C5 record ∧ C8 record
                             }
                         ],
                     },
-                    {"name": "C8", "kind": "C", "verdict": "true", "children": []},
+                    {"name": "c8", "kind": "C", "verdict": "true", "children": []},
                 ],
             },
-            {"name": "C5", "kind": "C", "verdict": "true", "children": []},
+            {"name": "c5", "kind": "C", "verdict": "true", "children": []},
         ],
     }
     pointed = [
-        ("版は \\decl{model.revision}。", "T0/T1/C5", False),
-        ("モデルは \\decl{servedModel}。", "T0/T1/C5", False),
+        ("版は \\decl{model.revision}。", "T0/T1/c5", False),
+        ("モデルは \\decl{servedModel}。", "T0/T1/c5", False),
         (
             "モデルは \\decl{servedModel}、設定は \\decl{settings.seed}。",
             "T0/T1",
             False,
         ),
-        ("\\decl{model.location}。", "T0/C5", False),
-        ("関数は \\decl{function.name}。", "T0/T1/C8", False),
+        ("\\decl{model.location}。", "T0/c5", False),
+        ("関数は \\decl{function.name}。", "T0/T1/c8", False),
         ("\\decl{model.revision}。", "T9", False),
     ]
     assert paper.unbound_declared_values(pointed, tree, claims) == [

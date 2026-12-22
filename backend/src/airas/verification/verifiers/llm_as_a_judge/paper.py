@@ -19,8 +19,8 @@ CONDITION = re.compile(
 SENTENCE_INSTRUCTION = """You check the sentences of a research paper against the target claims they point to.
 The target claims are written in Lean 4, with the declared values they use. The Lean source is shown without its comments: a node says only what its
 Lean expression and the values say. Each sentence points to one node of the claim tree: a target claim (a definition named T…), or a condition
-(a definition named C…, which applies one reliability-condition definition to this study's arguments). The node is named by its path from the root,
-for example T0/T3/C8.
+(a definition named c…, which applies one reliability-condition definition, named C_…, to this study's arguments). The node is named by its path from the root,
+for example T0/T3/c8.
 For each node you are given its verdict (true, false, or unverified). A sentence that points to a false node must state the negation.
 The values embedded in a sentence come from the record the claims were judged on, or from the declarations (declared values: the values of the
 definitions in Declarations.lean); each sentence lists them with their keys.

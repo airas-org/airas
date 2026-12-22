@@ -6,8 +6,8 @@ import MlReliabilityConditions
   フォルダは、記録の側（observation_and_record/record/record_files_for_lean.py）が、記録のファイル（values.json）から書く。
 - `#proveCombined e x y` は、行の並び e が x と y を合わせたものであることを、小分けごとに中核の計算で確かめ、定理にする。
 - `#proveTree "<書く先>" [与えた定理] T0 Values.record` は、T0 の木をたどり、節ごとに定理を足す。結果の木を JSON で、書く先のファイルに書く。
-  - ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義のうち、名前が C と数字のもの（C3 など）は C、ほかは T。
-    C は、ML研究の信頼性条件の定義に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
+  - ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義のうち、名前が c と数字のもの（c3 など）は C、ほかは T。
+    C は、ML研究の信頼性条件の定義（C_…）に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
     commit の条件（CommitCondition）も、展開して「かつ」の項に分ける。それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。名前は式そのもの）。
   - 末端の節: 公理 A1〜A3 の文から作る証明か、公理として置いた信頼性条件の文か、決定手続きの計算（計算は中核がする）。偽なら、否定の定理を足す。
   - 途中の節: 子の定理から「かつ」を組む。偽の子があれば、その否定の定理から、否定の定理を足す。未証明の子があれば、定理にしない。
@@ -19,7 +19,7 @@ import MlReliabilityConditions
   ここが作るのは証明の項だけで、正しいかは、定理を足すときに中核が確かめる。 -/
 
 open Lean Meta Elab Command
-open MlReliabilityConditions (Row Record SameRows TrainingCheck AgentLogCheck AtMost valuesAt)
+open MlReliabilityConditions (Row Record SameRows TrainingCheck AgentLogCheck A_AtMost valuesAt)
 
 namespace ProveTree
 
@@ -126,7 +126,7 @@ theorem Combined.append {xs ys es xs' ys' es' : List Row} (h : Combined xs ys es
 theorem Combined.sameRows {xs ys es : List Row} (h : Combined xs ys es) : SameRows es (xs ++ ys) := by
   unfold SameRows
   intro u _
-  have count := h fun n => decide (AtMost u.hash n ∧ AtMost n u.hash)
+  have count := h fun n => decide (A_AtMost u.hash n ∧ A_AtMost n u.hash)
   rw [List.countP_append]
   exact ⟨Nat.le_of_eq count, Nat.le_of_eq count.symm⟩
 
@@ -354,11 +354,11 @@ def unfold? (e : Expr) : MetaM (Option Expr) := do
   | some body => return some body.headBeta
   | none => return none
 
-/-- 名前が C と数字か（C3 など）。 -/
+/-- 名前が c と数字か（c3 など）。定義（C_…）に、研究の値を入れた命題の名前。 -/
 def isClaimName (name : Name) : Bool :=
   match name with
   | .str _ s => match s.toList with
-    | 'C' :: digits => !digits.isEmpty && digits.all Char.isDigit
+    | 'c' :: digits => !digits.isEmpty && digits.all Char.isDigit
     | _ => false
   | _ => false
 
@@ -368,7 +368,7 @@ def isLibraryConstant (name : Name) : MetaM Bool := do
   let some index := env.getModuleIdxFor? name | return false
   return [`Init, `Std, `Lean, `Mathlib].contains env.header.moduleNames[index.toNat]!.getRoot
 
-/-- 展開して分ける節か。ターゲット主張のファイルの C と T、commit の条件（CommitCondition）。 -/
+/-- 展開して分ける節か。ターゲット主張のファイルの c と T、commit の条件（CommitCondition）。 -/
 def nodeKind (name : Name) : MetaM (Option String) := do
   let env ← getEnv
   if let some index := env.getModuleIdxFor? name then
@@ -631,11 +631,11 @@ partial def axiomProof? (e : Expr) : MetaM (Option Expr) := do
     let some left ← axiomProof? a | return none
     let some right ← axiomProof? b | return none
     return some (mkApp4 (mkConst ``And.intro) a b left right)
-  | (``MlReliabilityConditions.Observed, #[α, way, value]) =>
+  | (``MlReliabilityConditions.A_Observed, #[α, way, value]) =>
     return some (mkApp3 (mkConst ``MlReliabilityConditions.observed) α way value)
-  | (``MlReliabilityConditions.RecordedIn, #[σ, α, store, value]) =>
+  | (``MlReliabilityConditions.A_RecordedIn, #[σ, α, store, value]) =>
     return some (mkApp4 (mkConst ``MlReliabilityConditions.recordedIn) σ α store value)
-  | (``MlReliabilityConditions.PassedToLogicVerifier, #[α, verifier, value]) =>
+  | (``MlReliabilityConditions.A_PassedToLogicVerifier, #[α, verifier, value]) =>
     return some (mkApp3 (mkConst ``MlReliabilityConditions.passedToLogicVerifier) α verifier value)
   | _ =>
     match ← unfold? e with

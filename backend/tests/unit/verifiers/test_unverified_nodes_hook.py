@@ -17,9 +17,9 @@ def test_unverified_nodes_lists_only_the_nodes_with_a_reason():
         "T0",
         "unverified",
         children=[
-            node("C1", "true"),
+            node("c1", "true"),
             node(
-                "C2",
+                "c2",
                 "unverified",
                 children=[
                     node("R1", "unverified", "定義が無い"),

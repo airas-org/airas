@@ -27,7 +27,7 @@ experiment run succeeds, the `verify` workflow starts by itself on it.
 ## Before the full run
 
 Show the user the last sanity verification: the verdict of `T0` and of
-each `C`, with the reason for each false or unverified one. **Wait for
+each `c`, with the reason for each false or unverified one. **Wait for
 their go-ahead.**
 
 ## Full run

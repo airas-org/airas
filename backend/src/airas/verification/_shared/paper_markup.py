@@ -1,7 +1,7 @@
 """論文の原稿の印（\\target、\\val、\\decl）の読み方と、埋め込む値の文字。論文のビルドと照合が、同じ取り方で読むために共有する。
 
 原稿の文は、\\target{<節>}{<文>}（偽の節を指す文は \\negtarget{<節>}{<文>}）で、ターゲット主張の木の節を 1 つ指す。
-節は、判定の木（verification/judgement.json）の、根からの名前の並び（T0/T3/C8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
+節は、判定の木（verification/judgement.json）の、根からの名前の並び（T0/T3/c8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
 記録の値は \\val{<鍵>} で埋め込む。鍵は、判定の値（verification/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
 宣言の値は \\decl{<鍵>} で埋め込む。鍵は、宣言の値（verification/declared.json。Declarations.lean の、名前空間の外にある値の定義）の欄をたどる名前（model.revision など）。
 """
