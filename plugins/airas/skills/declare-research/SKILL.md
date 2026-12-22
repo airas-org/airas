@@ -9,17 +9,19 @@ The verification judges the root `T0` of the target claims against the
 record of the experiment run. Write the claims first, top down; the
 experiment code then implements what they name.
 
-1. **Copy the dictionary** into `verification/lean/` (it is not
-   committed; the verification copies its own):
+1. **Copy the definitions of the reliability conditions** into
+   `verification/lean/` (they are not committed; the verification
+   copies its own):
    `uv run --quiet --no-project --python 3.12 --with-requirements verification/airas_version.txt python -m airas.verification copy_lean_files`.
    `MlReliabilityConditions.lean` defines the operations an ML research
    performs, each as a conjunction of reliability conditions.
 2. **Write `TargetClaims.lean`** (`import Declarations`). `T0` is the
    main claim. Split it into `T`s until every branch ends in `C`s. A `C`
-   applies a dictionary definition to this research's arguments; a `T`
+   applies one of those definitions to this research's arguments; a `T`
    is the conjunction of the `C`s and `T`s under it. Every `C` and `T`
-   takes only the record. A `T` that is not decomposed yet has `sorry` as
-   its body (`def T4 (record : Record) : Prop := sorry`): the
+   takes only the record. A `T` that is not proved yet keeps its
+   proposition, and its proof is left as `sorry`
+   (`theorem T4.proof (record : Record) : T4 record := sorry`): the
    verification leaves it, and every node above it, unverified.
 3. **Write `Declarations.lean`**: the values the research declares
    (`opaque` until decided), the specifications (in

@@ -6,7 +6,7 @@
         "--python",
         "3.12",
         "--from",
-        "airas @ git+https://github.com/airas-org/airas@cbd3b90949a04d4521e7e91f892d42fd4c0989c7#subdirectory=backend",
+        "airas @ git+https://github.com/airas-org/airas@5c4b433ad5408305e87d2bce9073e9575d41383a#subdirectory=backend",
         "airas"
       ]
     }

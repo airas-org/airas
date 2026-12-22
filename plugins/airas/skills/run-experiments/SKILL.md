@@ -42,9 +42,9 @@ their go-ahead.**
 
 ## Unverified nodes
 
-A node is unverified when nothing gave it a truth value: it is not
-decomposed yet (`sorry`), its formula cannot be computed, or it rests on
-something the verification does not accept in place of a proof or a
+A node is unverified when nothing gave it a truth value: its proof is
+not written yet (`sorry`), its formula cannot be computed, or it rests
+on something the verification does not accept in place of a proof or a
 computation (the node's reason names it). Every node above it is
 unverified too.
 

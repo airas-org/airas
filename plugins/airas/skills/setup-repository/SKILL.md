@@ -23,10 +23,11 @@ what a repository name needs.
    in `~/.airas/credentials.json` into the repository's Actions secrets.
    Never read or print the keys yourself. If it reports that nothing was
    set, tell the user and stop. The workflows run on GitHub-hosted
-   runners and judge with `rikyu/kimi-k3.1-pro` (which needs
-   `RIKYU_API_KEY`) unless the user sets the repository variables
-   `RUNNER`, `EXPERIMENT_MACHINE` or `LLM_JUDGE_MODEL`; say so in one
-   line.
+   runners, except the paper's verification (`verify_paper`) on
+   `ubicloud-standard-8`, and judge with `rikyu/kimi-k3.1-pro` (which
+   needs `RIKYU_API_KEY`), unless the user sets the repository
+   variables `RUNNER`, `EXPERIMENT_RUNNER`, `EXPERIMENT_MACHINE` or
+   `LLM_JUDGE_MODEL`; say so in one line.
 4. **Clone it** with git, using `clone_url` from step 2: into
    `<repository name>/` under the current folder, or next to the current
    folder when the current folder is itself a git repository (a research
