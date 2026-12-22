@@ -534,6 +534,8 @@ structure MachineType where
   publishedCpus : List Cpu
   /-- 提供元が公表していない、これまでの記録にある CPU -/
   recordedCpus : List Cpu
+  /-- これまでの記録にあるカーネルのリリース -/
+  recordedKernelReleases : List String
   deriving DecidableEq, Inhabited
 
 /-- 宣言する計算機。own は、自前の計算機。service は、外部サービスの計算機。 -/
@@ -546,8 +548,6 @@ inductive DeclaredMachine where
 structure DeclaredHardwareAndOs where
   /-- 宣言した計算機（自前の計算機か、外部サービスの計算機） -/
   machine : DeclaredMachine
-  /-- 宣言したカーネルのリリース -/
-  kernelReleases : List String
   /-- 宣言したメモリ使用量の上限（MiB） -/
   memoryUsageLimitMebibytes : ℕ
   /-- 宣言した並列数 -/

@@ -290,9 +290,9 @@ abbrev passedToLean (record : Record) : Prop :=
   PassedToLogicVerifier .lean (record.environment, record.parallelism, record.sampledUsage, record.maxMemoryMebibytes, record.remoteRun)
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された計算機の値は、宣言した計算機の種類と一致する。 -/
 abbrev machineTypeMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := MachineTypeMatches record.environment hardwareAndOs.machine.machineType
-/-- 宣言一致の条件（Lean、A4）：Lean に渡されたカーネルのリリースは、宣言したカーネルのリリースのどれかと一致する。 -/
+/-- 宣言一致の条件（Lean、A4）：Lean に渡されたカーネルのリリースは、宣言した計算機の種類のカーネルのリリースのどれかと一致する。 -/
 abbrev kernelReleaseMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop :=
-  ∃ k ∈ hardwareAndOs.kernelReleases, AtMost record.environment.kernelRelease k ∧ AtMost k record.environment.kernelRelease
+  ∃ k ∈ hardwareAndOs.machine.machineType.recordedKernelReleases, AtMost record.environment.kernelRelease k ∧ AtMost k record.environment.kernelRelease
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された並列数は、宣言した並列数と一致する。 -/
 abbrev parallelismMatches (record : Record) (hardwareAndOs : DeclaredHardwareAndOs) : Prop := ParallelismMatches record.parallelism hardwareAndOs.parallelism
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行中に測った最大の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である。 -/

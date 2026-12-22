@@ -8,6 +8,7 @@
 
 import io
 import json
+import logging
 import os
 import sys
 import zipfile
@@ -39,6 +40,8 @@ def unverified_nodes(node: dict) -> list[str]:
 
 
 if __name__ == "__main__":
+    # hook の標準エラーは、hook のエラーの記録に入る。通信の行（署名つきの URL を含む）を入れない
+    logging.disable(logging.INFO)
     event = json.load(sys.stdin)
     # Codex は、プロジェクトの場所の環境変数を渡さない
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event["cwd"])
