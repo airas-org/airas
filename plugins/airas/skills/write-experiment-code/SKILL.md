@@ -15,7 +15,10 @@ exactly what the target claims say.
    (the verify workflow names it). Follow `AGENTS.md` (実験コードの書き方).
    The run sets `RUN_MODE` to `sanity` or `full`. A sanity run replaces
    each dataset at its `path` with synthetic data of the same shape, so
-   the code must run on that too.
+   the code must run on that too. For a table (`kind: "parquet"`), write
+   a script that makes a small synthetic table with the same columns as
+   the real one, and commit the script and the table with the code. Make
+   it from the documented format only, never from the real data.
 2. **Pin the environment**: the dependencies in `pyproject.toml` and
    `uv.lock` (Python 3.12), installed by `setup_command` from the lock.
 3. **Write `verification/execution.json`**: the commands, `code_paths`,

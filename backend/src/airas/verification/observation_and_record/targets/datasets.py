@@ -1,4 +1,4 @@
-"""宣言したデータセットを、実験が読む場所に用意し、チェックサムと行のハッシュを記録する。試運転では合成のデータを書く。"""
+"""宣言したデータセットを、実験が読む場所に用意し、チェックサムと行のハッシュを記録する。試運転では合成のデータを置く。"""
 
 import ast
 import hashlib
@@ -35,16 +35,15 @@ MINIMUM_TEST_LINE_LENGTH = 20
 def _prepare_parquet(dataset: dict, mode: str) -> dict:
     """表のファイル（parquet）を取得し、行ごとに、列の中身をファイルに書き分ける。正解の列は、実験の入力とは別の場所に書く。
 
-    files は、列、ファイルの名前、書く場所（places。その下の <行の名前>/<ファイルの名前> に書く）、正解か（test）。"""
+    files は、列、ファイルの名前、書く場所（places。その下の <行の名前>/<ファイルの名前> に書く）、正解か（test）。
+    試運転では、研究リポジトリに置いた合成の表（sanity の file）を使う（本番のデータで先に実験しないため）。"""
     import pyarrow.parquet as parquet
 
     path = Path(dataset["path"])
     path.parent.mkdir(parents=True, exist_ok=True)
     if mode == "sanity":
-        # 本番のデータで先に実験しないため、表の試運転は止める（合成の行の作り方が無い）
-        raise ValueError(
-            f"表のデータセット {dataset['name']} には、試運転の合成の行の作り方が無い"
-        )
+        path.write_bytes(Path(dataset["sanity"]["file"]).read_bytes())
+        location = f"sanity:{dataset['name']}"
     else:
         location = dataset["location"]
         path.write_bytes(urllib.request.urlopen(location).read())

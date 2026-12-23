@@ -119,8 +119,8 @@ def test_a_parquet_is_split_into_inputs_and_answers(tmp_path, monkeypatch):
             },
         ],
     }
-    # 表の試運転には合成の行の作り方が無いので、本番のデータに切り替えずに止める
-    with pytest.raises(ValueError, match="試運転の合成の行の作り方が無い"):
+    # 合成の表が書かれていなければ、試運転を本番のデータに切り替えずに止める
+    with pytest.raises(KeyError, match="sanity"):
         datasets.prepare_dataset(dataset, "sanity")
     prepared = datasets.prepare_dataset(dataset, "full")
     assert sorted(path.name for path in Path("data/inputs/A").iterdir()) == [
@@ -139,6 +139,35 @@ def test_a_parquet_is_split_into_inputs_and_answers(tmp_path, monkeypatch):
     # 正解だけにある行（反応の行）は記録し、入力にもある行（種の行）は記録しない
     assert digest(reaction) in prepared["testLineSha256s"]
     assert digest(species) not in prepared["testLineSha256s"]
+
+
+def test_a_sanity_run_uses_the_synthetic_table_of_the_repository(tmp_path, monkeypatch):
+    import pyarrow as arrow
+    import pyarrow.parquet as parquet
+
+    monkeypatch.chdir(tmp_path)
+    Path("src/sanity").mkdir(parents=True)
+    parquet.write_table(
+        arrow.Table.from_pylist([{"id": "synthetic", "question": "q"}]),
+        "src/sanity/table.parquet",
+    )
+    prepared = datasets.prepare_dataset(
+        {
+            "name": "table",
+            "kind": "parquet",
+            "path": "data/table.parquet",
+            # 本番の取得元を読みに行けば、ここで失敗する
+            "location": (tmp_path / "missing.parquet").as_uri(),
+            "instance_column": "id",
+            "files": [
+                {"column": "question", "name": "question.txt", "places": ["data/in"]}
+            ],
+            "sanity": {"file": "src/sanity/table.parquet"},
+        },
+        "sanity",
+    )
+    assert Path("data/in/synthetic/question.txt").read_text() == "q"
+    assert prepared["location"] == "sanity:table"
 
 
 def test_only_the_user_messages_give_arxiv_ids():
