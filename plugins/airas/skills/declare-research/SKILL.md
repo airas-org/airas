@@ -20,9 +20,13 @@ experiment code then implements what they name.
    main claim. Split it into `T`s until every branch ends in `c`s. A `c`
    (named `c1`, `c2`, …) applies one of those definitions to this
    research's arguments (`def c1 (record : Record) : Prop := C_… record …`);
-   a `T` is the conjunction of the `c`s and `T`s under it. Every `c` and
-   `T` takes only the record. A `T` that is not proved yet keeps its
-   proposition, and its proof is left as `sorry`
+   a `T` is the conjunction of the `c`s and `T`s under it. Do not write
+   as a `T` what a single `C_…`, `B_…` or `A_…` can state: "x and y
+   match" is `B_Matches x y`, so it goes directly into the formula of
+   the `T` that needs it, not into a `T` of its own (not
+   `def T5 … := B_Matches x y`). Every `c` and `T` takes only the
+   record. A `T` that is not proved yet keeps its proposition, and its
+   proof is left as `sorry`
    (`theorem T4.proof (record : Record) : T4 record := sorry`): the
    verification leaves it, and every node above it, unverified.
 3. **Write `Declarations.lean`**: the values the research declares
