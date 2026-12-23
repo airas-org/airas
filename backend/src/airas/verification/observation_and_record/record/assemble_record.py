@@ -536,8 +536,20 @@ class Builder:
         for call in trace["calls"] or []:
             name = f"{Path(call['file']).stem}.{call['function'].split('.')[-1]}"
             arguments = call.get("arguments") or {}
+            # プロンプトのひな形の文は長く、Lean の中核での比較が重くなるので、SHA-256 にする
+            prompt_template = {"template", "placeholder"} <= arguments.keys()
             settings = [
-                (key, json.dumps(value["value"], ensure_ascii=False))
+                (
+                    key,
+                    json.dumps(
+                        _sha(value["value"].encode())
+                        if prompt_template
+                        and key == "template"
+                        and value["type"] == "str"
+                        else value["value"],
+                        ensure_ascii=False,
+                    ),
+                )
                 for key, value in arguments.items()
                 if value and value.get("type") in SCALARS and "value" in value
             ]

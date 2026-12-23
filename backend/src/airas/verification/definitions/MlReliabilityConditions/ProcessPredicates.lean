@@ -1178,11 +1178,11 @@ abbrev requiredDataPassed (record : Record) (requiredData : List (List ObservedV
 abbrev onlyOwnRequiredData (record : Record) (requiredData : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
   ForEachIndex requiredData prompts fun w p => ∀ c ∈ record.callsWhere function.function.name (fun c => (∃ w' ∈ c.writes, ObservedValueMatches p w')),
     ∀ u ∈ (c.inputs.filter fun x => decide (∃ y ∈ requiredData.flatten, ObservedValueMatches x y)), ∃ v ∈ w, ObservedValueMatches u v
-/-- 入力と出力の条件（Lean、A4）：（ひな形を使う場合）Lean に渡された、ひな形の照合の結果（データとプロンプトの組、合わなかった組）は、宣言したプロンプトのひな形に、どの i でもデータ dataᵢ を埋め込んだものがプロンプト promptsᵢ である場合の値（data と prompts の組、空）と一致する。 -/
+/-- 入力と出力の条件（Lean、A4）：（ひな形を使う場合）Lean に渡された、ひな形の照合の結果（データとプロンプトの組、合わなかった組）は、宣言したチェックサムのプロンプトのひな形に、どの i でもデータ dataᵢ を埋め込んだものがプロンプト promptsᵢ である場合の値（data と prompts の組、空）と一致する。 -/
 abbrev templateApplied (record : Record) (data : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
   ∀ t ∈ function.template.toList,
     List.Forall₂ (fun a b => PromptPairsMatch a.1 b.1 ∧ PromptPairsMatch a.2 b.2)
-      ((record.promptTemplateChecks.filter fun k => decide (A_AtMost k.template t.template ∧ A_AtMost t.template k.template ∧ A_AtMost k.placeholder t.placeholder ∧ A_AtMost t.placeholder k.placeholder)).map fun k => (k.pairs, k.mismatched))
+      ((record.promptTemplateChecks.filter fun k => decide (A_AtMost k.templateChecksum t.templateChecksum ∧ A_AtMost t.templateChecksum k.templateChecksum ∧ A_AtMost k.placeholder t.placeholder ∧ A_AtMost t.placeholder k.placeholder)).map fun k => (k.pairs, k.mismatched))
       [(data.zip prompts, [])]
 end CreatesPrompts
 

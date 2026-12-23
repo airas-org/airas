@@ -287,8 +287,8 @@ structure AgentLogCheck where
 
 /-- プロンプトのひな形の照合。 -/
 structure PromptTemplateCheck where
-  /-- 照合に使ったひな形 -/
-  template : String
+  /-- 照合に使ったひな形の文の SHA-256 -/
+  templateChecksum : String
   /-- ひな形の中の、データを入れる印 -/
   placeholder : String
   /-- 照合した（呼び出しに渡されたデータの並び、プロンプト）の組 -/
@@ -756,8 +756,8 @@ structure DeclaredInferenceServer where
 
 /-- プロンプトのひな形。 -/
 structure PromptTemplate where
-  /-- ひな形の文 -/
-  template : String
+  /-- ひな形の文の SHA-256 -/
+  templateChecksum : String
   /-- ひな形の中の、データを入れる印 -/
   placeholder : String
   deriving DecidableEq, Inhabited

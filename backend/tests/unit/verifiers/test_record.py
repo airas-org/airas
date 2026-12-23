@@ -661,3 +661,32 @@ def test_models_give_their_structures_and_the_states_around_inference(monkeypatc
     assert derived_values.model_states(calls, raw) == [
         {"function": "steps.predict", "before": "m1", "after": "m1", "mode": "eval"}
     ]
+
+
+def test_a_prompt_template_is_recorded_by_its_checksum():
+    template = "Fix {{X}}."
+    value = lambda text: {"type": "str", "value": text}  # noqa: E731
+    raw = [
+        {
+            "arguments": {
+                "text": value(text),
+                "template": value(template),
+                "placeholder": value("{{X}}"),
+            }
+        }
+        for text in ("a", "b")
+    ]
+    written = {"p1": "Fix a.", "p2": "Fix something else."}
+    calls = [
+        {"function": "steps.prompt", "arguments": [name], "writes": [{"location": p}]}
+        for name, p in (("d1", "p1"), ("d2", "p2"))
+    ]
+    builder = type("Files", (), {"file_text": staticmethod(written.get)})
+    assert derived_values.prompt_template_checks(builder, calls, raw) == [
+        {
+            "templateChecksum": hashlib.sha256(template.encode()).hexdigest(),
+            "placeholder": "{{X}}",
+            "pairs": [(["d1"], {"location": "p1"}), (["d2"], {"location": "p2"})],
+            "mismatched": [(["d2"], {"location": "p2"})],
+        }
+    ]

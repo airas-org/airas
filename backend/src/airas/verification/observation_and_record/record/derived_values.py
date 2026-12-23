@@ -6,7 +6,7 @@
   エポックごとの行は、その呼び出しの中の epochFunction の呼び出しごとの、配列の引数の行の SHA-256。
 - 推論の前後のモデル（modelStates）は、Declarations.lean の DeclaredInference の関数の呼び出しごとの、引数のモデルの、
   入口と戻る時点の重みの SHA-256 と、戻る時点のモード（train か eval。読めなければ空）。引数にモデルが無い呼び出しは、数えない。
-- プロンプトのひな形の照合は、引数 template と placeholder を受ける関数ごと。データの行のどれかの値を、印に入れたものと、書いたプロンプトを比べる。
+- プロンプトのひな形の照合は、引数 template と placeholder を受ける関数ごと。データの行のどれかの値を、印に入れたものと、書いたプロンプトを比べる。ひな形の文は、SHA-256 にして記録する。
 - 取り出しの照合は、ファイルを書く関数ごと。書いたファイルのどの行も、その呼び出しに渡されたもの（読んだファイル、文字列の値）の中にあるか。
 """
 
@@ -20,6 +20,7 @@ from airas.verification.observation_and_record.record.assemble_record import (
     _numbers,
     _readable,
     _server_config,
+    _sha,
     _text_values,
     observed_value,
 )
@@ -145,7 +146,7 @@ def prompt_template_checks(
         check = checks.setdefault(
             call["function"],
             {
-                "template": template,
+                "templateChecksum": _sha(template.encode()),
                 "placeholder": placeholder,
                 "pairs": [],
                 "mismatched": [],
