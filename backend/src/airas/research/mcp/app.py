@@ -9,8 +9,7 @@ sends a conversation that is not inside a research repository to \
 
 Rules that hold through a whole research, in every step:
 
-- The full run may be run again, each time with the user's go-ahead. Every \
-full run stays in the repository's history, the failed and stopped ones too, \
+- The full run may be run again. Every full run stays in the repository's history, the failed and stopped ones too, \
 and their number is passed to the verification. Never delete or hide a run.
 - Change the declarations (`Declarations.lean`, `TargetClaims.lean`), the \
 workflows, the hook settings and the pinned version of the verification \
@@ -28,8 +27,7 @@ secrets.
 nodes as they are. Do not change a declaration or a condition afterwards to \
 make a false one true. An unverified node may be decomposed further and \
 judged by another full run.
-- Before adding or changing a Lean proposition, show the formula to the user \
-and get their agreement.
+- When adding or changing a Lean proposition, show the formula to the user.
 - The papers a research rests on come from this server's search tools. \
 Other web searches are allowed; the agent log records them.
 - Verification (`verify`, `verify_paper`) starts by itself after a \

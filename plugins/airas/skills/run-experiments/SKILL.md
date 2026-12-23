@@ -1,6 +1,6 @@
 ---
 name: run-experiments
-description: Run an AIRAS research's experiment in its repository workflows (sanity runs and their automatic verification until they pass, the user's go-ahead, then the full run, repeated while nodes are left unverified) and commit each full run's verification output as it came. Use when the code and the declarations are committed and the next thing is to run, check on, or collect a run.
+description: Run an AIRAS research's experiment in its repository workflows (sanity runs and their automatic verification until they pass, then the full run, repeated while nodes are left unverified) and commit each full run's verification output as it came. Use when the code and the declarations are committed and the next thing is to run, check on, or collect a run.
 ---
 
 # Run the experiments
@@ -27,8 +27,7 @@ experiment run succeeds, the `verify` workflow starts by itself on it.
 ## Before the full run
 
 Show the user the last sanity verification: the verdict of `T0` and of
-each `c`, with the reason for each false or unverified one. **Wait for
-their go-ahead.**
+each `c`, with the reason for each false or unverified one.
 
 ## Full run
 
@@ -49,10 +48,8 @@ computation (the node's reason names it). Every node above it is
 unverified too.
 
 1. Show the user the unverified nodes with their reasons.
-2. Decompose each one as `declare-research` says, show the Lean, and
-   wait for the user's agreement.
-3. Run the sanity runs again and then, with the user's go-ahead, the
-   full run again.
+2. Decompose each one as `declare-research` says, and show the Lean.
+3. Run the sanity runs again and then the full run again.
 
 A node that cannot be decomposed stays unverified, and so does the main
 claim. Report it as it is.

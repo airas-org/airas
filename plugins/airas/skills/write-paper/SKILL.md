@@ -16,7 +16,7 @@ description: Write the paper of an AIRAS research (`paper/main.tex`, JSAI format
    (`JudgedTargetClaims`), the paper (`DeclaredPaper` with
    `paper/main.tex` and the main claim `T0`), a `c` applying
    `C_WritesPaper` to them, and the root `TP`, the conjunction of the `c`s.
-   **Show the user its Lean and wait for their agreement.**
+   Show the user its Lean.
 4. **Build**: commit and push, then `dispatch_paper_build`. When the
    build succeeds, `verify_paper` starts by itself on it.
 5. `download_workflow_artifacts` on the build run: `paper/review.pdf`

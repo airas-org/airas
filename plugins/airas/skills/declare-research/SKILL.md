@@ -1,6 +1,6 @@
 ---
 name: declare-research
-description: Write the target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) of an AIRAS research in Lean, from the agreed main claim. Use after the hypothesis is agreed, and when a sanity run's verification shows a claim or a declaration must change (never after the full run).
+description: Write the target claims (`verification/lean/TargetClaims.lean`) and the declarations (`verification/lean/Declarations.lean`) of an AIRAS research in Lean, from the main claim. Use after the hypothesis is settled, and when a sanity run's verification shows a claim or a declaration must change (never after the full run).
 ---
 
 # Declare the research
@@ -40,8 +40,8 @@ experiment code then implements what they name.
    (a shell command, a fetch, a subagent's prompt) as an access to the
    test data, and the agent log cannot be rewritten.
 4. Follow `AGENTS.md` (宣言の書き方).
-5. **Show the user the Lean of `T0` and of every `c`, and wait for their
-   agreement**, then commit and push both files.
+5. Show the user the Lean of `T0` and of every `c`, and commit and push
+   both files.
 6. The push starts the `build_declarations` workflow by itself. It builds
    the Lean and proves the tree without a record, so every node that
    rests on the record comes out unverified. Follow it with
@@ -49,5 +49,4 @@ experiment code then implements what they name.
    Do not build the Lean on the local machine: whether it compiles is
    checked by this workflow.
 
-**Output**: `TargetClaims.lean` and `Declarations.lean`, agreed,
-committed, and built by `build_declarations`.
+**Output**: `TargetClaims.lean` and `Declarations.lean`, committed, and built by `build_declarations`.
