@@ -33,7 +33,11 @@ experiment code then implements what they name.
    (`opaque` until decided), the specifications (in
    `namespace Specifications`), the library parts the code uses
    (`axiom Library.<name>`), and `declaredCommit`, which
-   `write-experiment-code` fills in.
+   `write-experiment-code` fills in. Write the location of the test
+   data (`testData.locations`) only with the Write or Edit tool: the
+   verification counts any other tool call whose arguments contain it
+   (a shell command, a fetch, a subagent's prompt) as an access to the
+   test data, and the agent log cannot be rewritten.
 4. Follow `AGENTS.md` (宣言の書き方).
 5. **Show the user the Lean of `T0` and of every `c`, and wait for their
    agreement**, then commit and push both files.

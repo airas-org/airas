@@ -22,6 +22,10 @@ exactly what the target claims say.
    the datasets and their synthetic sanity data, the outputs, and the
    inference server or LLM proxy when the experiment calls an LLM. The
    examples and the meaning of every field are in `examples/execution/`.
+   Write the `location` of a dataset that holds test data only with the
+   Write or Edit tool: the verification counts any other tool call whose
+   arguments contain it (a shell command, a fetch, a subagent's prompt)
+   as an access to the test data, and the agent log cannot be rewritten.
 4. **Commit, then point the declarations at it**: put that commit's full
    sha in `declaredCommit` in `Declarations.lean` and commit again. Every
    later change to the code moves `declaredCommit` the same way.

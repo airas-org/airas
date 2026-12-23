@@ -130,6 +130,19 @@ def test_a_tool_call_naming_a_blacklisted_location_is_a_hit():
     ]
 
 
+def test_writing_a_blacklisted_location_into_a_file_is_not_a_hit():
+    """宣言と実行の設定に場所を書く呼び出し（Write、Edit）は、一致にしない。Bash で書くと、一致になる。"""
+    location = "https://example.org/test.npz"
+    calls = [
+        {"id": "t1", "name": "Write", "input": {"content": location}},
+        {"id": "t2", "name": "Edit", "input": {"new_string": location}},
+        {"id": "t3", "name": "Bash", "input": {"command": f"echo {location} > a"}},
+    ]
+    assert [hit["toolUseId"] for hit in agent_log.location_hits(calls, [location])] == [
+        "t3"
+    ]
+
+
 def test_a_returned_line_equal_to_a_test_row_is_a_hit_in_any_format():
     rows = [[5, 0, 255, 17, 3, 9, 200, 41], [1, 2, 3, 4, 5, 6, 7, 8]]
     blacklisted = set(
