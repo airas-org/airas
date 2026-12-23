@@ -273,7 +273,7 @@ structure AgentLogCheck where
   checkedLocations : List String
   /-- 照合したブラックリストの、行ごとのハッシュ値 -/
   checkedRowHashes : List String
-  /-- 照合したブラックリストの場所のうち、書き込みの道具（Write、Edit）を除く道具の呼び出しの引数に現れた場所 -/
+  /-- 照合したブラックリストの場所のうち、書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数に現れた場所 -/
   locationHits : List String
   /-- 照合したブラックリストの場所のうち、中身の行が道具の戻り値に現れた場所 -/
   contentHits : List String

@@ -2,7 +2,7 @@
 
 改変の検知: 積み上がった行から、ハッシュチェーンを計算し直し、hook が commit の文に書いた値と比べる。ブランチの書き換えと削除は、GitHub の操作の記録で見る。
 続いていること: 実験の run の起動より後に、ブランチに足された commit があるかを、GitHub の操作の記録の時刻で見る。
-ブラックリストとの照合: 書き込みの道具（Write、Edit）を除く道具の呼び出しの引数を、場所（テストデータの配布元の URL など）と比べる。道具の戻り値を、行に分けて、中身（テストデータの行ごとのハッシュ値）と比べる。
+ブラックリストとの照合: 書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数を、場所（テストデータの配布元の URL など）と比べる。道具の戻り値を、行に分けて、中身（テストデータの行ごとのハッシュ値）と比べる。
 """
 
 import hashlib
@@ -101,16 +101,16 @@ def tool_calls(lines: list[bytes]) -> list[dict]:
     return [call | {"result": results.get(call["id"], "")} for call in calls.values()]
 
 
-# 手元のファイルに書くだけの道具。宣言と実行の設定に場所を書く呼び出しは、取りに行っていないので、一致にしない
-WRITING_TOOLS = ("Write", "Edit")
+# 手元のファイルに書くだけの道具と、subagent が報告の文を返すだけの道具。場所を書いていても、取りに行っていないので、一致にしない
+TOOLS_THAT_DO_NOT_RETRIEVE = ("Write", "Edit", "SubagentHandback")
 
 
 def location_hits(calls: list[dict], locations: list[str]) -> list[dict]:
-    """書き込みの道具を除く道具の呼び出しの引数に、場所のブラックリストの文字があるもの。"""
+    """取りに行かない道具を除く道具の呼び出しの引数に、場所のブラックリストの文字があるもの。"""
     return [
         {"toolUseId": call["id"], "tool": call["name"], "location": location}
         for call in calls
-        if call["name"] not in WRITING_TOOLS
+        if call["name"] not in TOOLS_THAT_DO_NOT_RETRIEVE
         for location in locations
         if location in json.dumps(call["input"], ensure_ascii=False)
     ]

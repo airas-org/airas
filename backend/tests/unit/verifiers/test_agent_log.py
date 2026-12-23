@@ -143,6 +143,18 @@ def test_writing_a_blacklisted_location_into_a_file_is_not_a_hit():
     ]
 
 
+def test_a_subagent_report_naming_a_blacklisted_location_is_not_a_hit():
+    """subagent が報告の文に場所を書いた呼び出し（SubagentHandback）は、一致にしない。subagent への依頼文（Agent）に書くと、一致になる。"""
+    location = "https://example.org/test.npz"
+    calls = [
+        {"id": "t1", "name": "SubagentHandback", "input": {"message": location}},
+        {"id": "t2", "name": "Agent", "input": {"prompt": f"read {location}"}},
+    ]
+    assert [hit["toolUseId"] for hit in agent_log.location_hits(calls, [location])] == [
+        "t2"
+    ]
+
+
 def test_a_returned_line_equal_to_a_test_row_is_a_hit_in_any_format():
     rows = [[5, 0, 255, 17, 3, 9, 200, 41], [1, 2, 3, 4, 5, 6, 7, 8]]
     blacklisted = set(

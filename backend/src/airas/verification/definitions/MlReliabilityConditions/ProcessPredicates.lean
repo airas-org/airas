@@ -208,7 +208,7 @@ abbrev BlacklistChecked (record : Record) (blacklist : Blacklist) : Prop :=
   (∀ u ∈ blacklist.locations, ∃ v ∈ record.agentLog.checkedLocations, A_AtMost u v ∧ A_AtMost v u)
     ∧ ∀ u ∈ blacklist.rowHashes, ∃ v ∈ record.agentLog.checkedRowHashes, A_AtMost u v ∧ A_AtMost v u
 
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：Lean に渡された、ブラックリストとの照合で一致があった場所（書き込みの道具（Write、Edit）を除く道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト blacklist の場所のどれとも一致しない。 -/
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：Lean に渡された、ブラックリストとの照合で一致があった場所（書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト blacklist の場所のどれとも一致しない。 -/
 abbrev BlacklistNotHit (record : Record) (blacklist : Blacklist) : Prop :=
   ∀ u ∈ record.agentLog.locationHits ++ record.agentLog.contentHits, ∀ v ∈ blacklist.locations, ¬ (A_AtMost u v ∧ A_AtMost v u)
 
