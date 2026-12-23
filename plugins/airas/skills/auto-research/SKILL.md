@@ -22,8 +22,8 @@ is in the AIRAS MCP server's instructions and is not repeated here.
    call when it fails; it appends failures to the error log named in
    that file. After your first tool call, read the end of that log. If
    this conversation added lines, stop and tell the user.
-3. **Find where the research stands** (next section) and tell the user
-   in two or three lines: what is already done, which step comes next,
+3. **Find where the research stands** ("To resume" under the steps
+   table) and tell the user in two or three lines: what is already done, which step comes next,
    and what that step will need from them.
 
 ## Steps
