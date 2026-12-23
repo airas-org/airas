@@ -17,6 +17,7 @@ from airas.verification._shared.paper_markup import (
     declared_keys,
     embedded_texts,
     manuscript_body,
+    named_children,
     node_verdicts,
     sentences,
     text_sha256,
@@ -44,10 +45,7 @@ STRUCTURAL = re.compile(
 def _names_under(node: dict) -> set[str]:
     """節と、その下の T と C の名前（兄弟の番号を外したもの）。"""
     return {node["name"].split("[")[0]} | {
-        name
-        for child in node["children"]
-        if child["kind"] in ("T", "C")
-        for name in _names_under(child)
+        name for child in named_children(node) for name in _names_under(child)
     }
 
 

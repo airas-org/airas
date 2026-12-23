@@ -57,6 +57,31 @@ def test_value_text_and_node_paths():
     }
 
 
+def test_node_paths_reach_claims_under_an_unnamed_formula():
+    """名前の無い式の節（「または」などで項を分けたもの）の下の C は、上の T の下のものとして数える。"""
+    tree = {
+        "name": "T0",
+        "kind": "T",
+        "verdict": "true",
+        "children": [
+            {
+                "name": "c1 record ∨ c2 record",
+                "kind": "math",
+                "verdict": "true",
+                "children": [
+                    {"name": "c1", "kind": "C", "verdict": "true", "children": []},
+                    {"name": "c2", "kind": "C", "verdict": "false", "children": []},
+                ],
+            },
+        ],
+    }
+    assert paper_markup.node_verdicts(tree) == {
+        "T0": "true",
+        "T0/c1": "true",
+        "T0/c2": "false",
+    }
+
+
 def test_tree_definitions():
     tree = {
         "name": "T0",

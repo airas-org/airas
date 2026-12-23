@@ -26,14 +26,21 @@ def text_sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def named_children(node: dict) -> list[dict]:
+    """節の下の T と C。名前の無い式の節（「または」などで項を分けたもの）は、その下の T と C を、この節の下のものとして挙げる。"""
+    return [
+        named
+        for child in node["children"]
+        for named in ([child] if child["kind"] in ("T", "C") else named_children(child))
+    ]
+
+
 def tree_nodes(node: dict, prefix: str = "") -> dict[str, dict]:
     """判定の木の、節（T と C）の名前の並び → 節。"""
     path = f"{prefix}/{node['name']}" if prefix else node["name"]
     nodes = {path: node}
     seen: dict[str, int] = {}
-    for child in node["children"]:
-        if child["kind"] not in ("T", "C"):
-            continue
+    for child in named_children(node):
         seen[child["name"]] = seen.get(child["name"], 0) + 1
         named = child | {
             "name": child["name"]

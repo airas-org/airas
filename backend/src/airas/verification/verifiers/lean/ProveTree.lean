@@ -7,10 +7,12 @@ import MlReliabilityConditions
 - `#proveCombined e x y` は、行の並び e が x と y を合わせたものであることを、小分けごとに中核の計算で確かめ、定理にする。
 - `#proveTree "<書く先>" [与えた定理] T0 Values.record` は、T0 の木をたどり、節ごとに定理を足す。結果の木を JSON で、書く先のファイルに書く。
   - ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義のうち、名前が c と数字のもの（c3 など）は C、ほかは T。
-    C は、ML研究の信頼性条件の定義（C_…）に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
+    C は、ML研究の信頼性条件の定義（C_…）に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。
+    T は、展開して、いちばん外の形（「かつ」「または」「ならば」「でない」）の項に分ける。項が名前の無い式でも、その形なら、同じように分ける（math）。
     commit の条件（CommitCondition）も、展開して「かつ」の項に分ける。それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。名前は式そのもの）。
   - 末端の節: 公理 A1〜A3 の文から作る証明か、公理として置いた信頼性条件の文か、決定手続きの計算（計算は中核がする）。偽なら、否定の定理を足す。
-  - 途中の節: 子の定理から「かつ」を組む。偽の子があれば、その否定の定理から、否定の定理を足す。未証明の子があれば、定理にしない。
+  - 途中の節: 子の定理と否定の定理から、形ごとに、定理か否定の定理を組む。「かつ」は、偽の子が 1 つあれば偽、すべて真なら真。「または」は、真の子が 1 つあれば真、すべて偽なら偽。
+    「ならば」は、後ろが真か前が偽なら真、前が真で後ろが偽なら偽。「でない」は、子が偽なら真、子が真なら偽。どれでも決まらなければ、定理にしない（未証明の子に頼る）。
   - 判定の言葉: 定理は true（公理 A1〜A3 の文か、公理として置いた信頼性条件の文から作ったものは axiom）、否定の定理は false、定理にならなかった節は unverified（未検証）。
 - 未検証にする節:
   - 命題か、その定理が、sorry か、頼ってよい公理（Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文）のほかの axiom に頼る節。
@@ -345,6 +347,22 @@ partial def conjuncts (e : Expr) : List Expr :=
   | (``And, #[a, b]) => conjuncts a ++ conjuncts b
   | _ => [e]
 
+partial def disjuncts (e : Expr) : List Expr :=
+  match e.getAppFnArgs with
+  | (``Or, #[a, b]) => disjuncts a ++ disjuncts b
+  | _ => [e]
+
+/-- 命題 e の、いちばん外の形（and、or、implies、not）と、その項。どの形でもなければ、and と、e だけ。 -/
+def operands (e : Expr) : MetaM (String × List Expr) := do
+  match e.getAppFnArgs with
+  | (``And, #[_, _]) => return ("and", conjuncts e)
+  | (``Or, #[_, _]) => return ("or", disjuncts e)
+  | (``Not, #[a]) => return ("not", [a])
+  | _ =>
+    if let .forallE _ a b _ := e then
+      if !b.hasLooseBVars && (← isProp a) then return ("implies", [a, b])
+    return ("and", [e])
+
 def shortName (name : Name) : String :=
   (name.replacePrefix `MlReliabilityConditions .anonymous).toString
 
@@ -429,13 +447,15 @@ structure Report where
   way : String := ""
   /-- 足した定理の名前（未証明は空） -/
   theoremName : String := ""
+  /-- 子をつなぐ形（and、or、implies、not）。末端の節は空 -/
+  operator : String := ""
   children : Array Report := #[]
 
 instance : Inhabited Report := ⟨{ name := "", kind := "", verdict := "" }⟩
 
 partial def Report.toJson (report : Report) : Json :=
   Json.mkObj ([("name", report.name), ("kind", report.kind), ("verdict", report.verdict), ("reason", report.reason), ("definition", report.definition),
-               ("counterexamples", Json.arr #[]), ("way", report.way), ("theorem", report.theoremName),
+               ("counterexamples", Json.arr #[]), ("way", report.way), ("theorem", report.theoremName), ("operator", report.operator),
                ("children", Json.arr (report.children.map Report.toJson))] : List (String × Json))
 
 /-- 結果の、判定の言葉と、足した定理の名前。 -/
@@ -707,6 +727,79 @@ partial def conjunctAt (e h : Expr) (target : Nat) : StateM Nat (Option Expr) :=
     set (index + 1)
     return if index == target then some h else none
 
+/-- 「または」の形 e の証明を、target 番目（0 から。disjuncts と同じ順）の項の証明 h から作る。 -/
+partial def disjunctAt (e h : Expr) (target : Nat) : StateM Nat (Option Expr) := do
+  match e.getAppFnArgs with
+  | (``Or, #[a, b]) =>
+    if let some found ← disjunctAt a h target then return some (mkApp3 (mkConst ``Or.inl) a b found)
+    return (← disjunctAt b h target).map (mkApp3 (mkConst ``Or.inr) a b ·)
+  | _ =>
+    let index ← get
+    set (index + 1)
+    return if index == target then some h else none
+
+/-- 「または」の形 e の否定の証明を、項ごとの否定の証明から組み立てる（項は disjuncts と同じ順に使う）。 -/
+partial def refuteDisjunction (e : Expr) : StateM (List Expr) Expr := do
+  match e.getAppFnArgs with
+  | (``Or, #[a, b]) =>
+    let left ← refuteDisjunction a
+    let right ← refuteDisjunction b
+    return Expr.lam `h e (mkApp6 (mkConst ``Or.elim) a b (mkConst ``False) (Expr.bvar 0) left right) .default
+  | _ =>
+    match ← get with
+    | proof :: rest =>
+      set rest
+      return proof
+    | [] => return e
+
+def Outcome.proof? : Outcome → Option Expr
+  | .proved proof => some proof
+  | _ => none
+
+def Outcome.refutation? : Outcome → Option Expr
+  | .refuted proof => some proof
+  | _ => none
+
+/-- 「かつ」の形 unfolded の証明（true と項）か、否定の証明（false と項）。偽の項が 1 つあれば偽、すべて真なら真。 -/
+def combineConjunction (unfolded : Expr) (proofs refutations : List (Option Expr)) : Option (Bool × Expr) :=
+  match refutations.findIdx? Option.isSome with
+  | some target =>
+    (Id.run ((conjunctAt unfolded (Expr.bvar 0) target).run 0)).1.map fun projection =>
+      (false, Expr.lam `h unfolded (mkApp (refutations[target]!).get! projection) .default)
+  | none =>
+    if proofs.all Option.isSome then
+      some (true, (Id.run ((assemble unfolded).run (proofs.filterMap id))).1)
+    else none
+
+/-- 「または」の形 unfolded の証明（true と項）か、否定の証明（false と項）。真の項が 1 つあれば真、すべて偽なら偽。 -/
+def combineDisjunction (unfolded : Expr) (proofs refutations : List (Option Expr)) : Option (Bool × Expr) :=
+  match proofs.findIdx? Option.isSome with
+  | some target =>
+    (Id.run ((disjunctAt unfolded (proofs[target]!).get! target).run 0)).1.map fun proof => (true, proof)
+  | none =>
+    if refutations.all Option.isSome then
+      some (false, (Id.run ((refuteDisjunction unfolded).run (refutations.filterMap id))).1)
+    else none
+
+/-- 項の結果から、unfolded の証明（true と項）か、否定の証明（false と項）を作る。どちらも作れなければ none（未証明の項に頼る）。
+implies は、後ろが真か前が偽なら真、前が真で後ろが偽なら偽。not は、項が偽なら真、項が真なら偽。 -/
+def combine (operator : String) (unfolded : Expr) (outcomes : List Outcome) : Option (Bool × Expr) :=
+  let proofs := outcomes.map Outcome.proof?
+  let refutations := outcomes.map Outcome.refutation?
+  match operator, proofs, refutations with
+  | "not", [some proof], _ => some (false, Expr.lam `h unfolded (mkApp (Expr.bvar 0) proof) .default)
+  | "not", _, [some refutation] => some (true, refutation)
+  | "not", _, _ => none
+  | "implies", [_, some proof], _ => some (true, Expr.lam `h unfolded.bindingDomain! proof .default)
+  | "implies", _, [some refutation, _] =>
+    some (true, Expr.lam `h unfolded.bindingDomain!
+      (mkApp2 (mkConst ``False.elim [Level.zero]) unfolded.bindingBody! (mkApp refutation (Expr.bvar 0))) .default)
+  | "implies", [some proof, _], [_, some refutation] =>
+    some (false, Expr.lam `h unfolded (mkApp refutation (mkApp (Expr.bvar 0) proof)) .default)
+  | "implies", _, _ => none
+  | "or", _, _ => combineDisjunction unfolded proofs refutations
+  | _, _, _ => combineConjunction unfolded proofs refutations
+
 def indent (depth : Nat) : String := String.ofList (List.replicate (2 * depth) ' ')
 
 def memory : IO String := do
@@ -727,6 +820,10 @@ partial def prove (e : Expr) (depth : Nat) : ProverM (Outcome × Counts × Repor
   return result
 
 partial def proveNew (e : Expr) (depth : Nat) : ProverM (Outcome × Counts × Report) := do
+  -- 名前の無い式が、「かつ」「または」「ならば」「でない」の形なら、その項を子にする
+  let (operator, parts) ← operands e
+  if operator != "and" || parts.length > 1 then
+    return ← node (toString (← ppExpr e)) "math" e e depth ""
   let some head := e.getAppFn.constName? | leaf (toString (← ppExpr e)) "math" e e depth
   if ← isLibraryConstant head then
     return ← leaf (toString (← ppExpr e)) "math" e e depth
@@ -747,9 +844,9 @@ partial def proveNew (e : Expr) (depth : Nat) : ProverM (Outcome × Counts × Re
     let some inner ← unfold? body | leaf name "C" e e depth
     node name "C" e inner depth ((body.getAppFn.constName?.map shortName).getD "")
   | some kind =>
-    let parts := conjuncts body
-    -- 「かつ」でない T（値の比較など）は、それ自体を計算する
-    if parts.length == 1 && kind == "T" && (← headKind parts.head!).isNone then
+    let (operator, parts) ← operands body
+    -- 項に分かれない T（値の比較など）は、それ自体を計算する
+    if operator == "and" && parts.length == 1 && kind == "T" && (← headKind parts.head!).isNone then
       return ← leaf name "T" e body depth
     node name kind e body depth ""
   | none => leaf name "R" e e depth
@@ -776,46 +873,44 @@ partial def leaf (name kind : String) (statement p : Expr) (depth : Nat) : Prove
     | _ => if way == "その場合でない（前提の否定を中核が計算）" then "その場合でない" else ""
   return (outcome, Counts.of outcome, { name, kind, verdict := outcome.verdict way, reason, way, theoremName := outcome.theoremName })
 
-/-- 途中の節。unfolded（e を展開した「かつ」）の項を子にして、子の定理から e の定理を足す。 -/
+/-- 途中の節。unfolded（e を展開した形）の項を子にして、子の結果から、e の定理か、否定の定理を足す。項のつなぎ方は、unfolded のいちばん外の形。 -/
 partial def node (name kind : String) (e unfolded : Expr) (depth : Nat) (definition : String) : ProverM (Outcome × Counts × Report) := do
-  say s!"{indent depth}{name} [{kind}] の子:"
+  let (operator, parts) ← operands unfolded
+  let joined := match operator with
+    | "or" => "（または）"
+    | "implies" => "（ならば）"
+    | "not" => "（でない）"
+    | _ => ""
+  say s!"{indent depth}{name} [{kind}] の子{joined}:"
   let started ← IO.monoMsNow
   let mut counts : Counts := {}
   let mut reports : Array Report := #[]
-  let mut proofs : Array Expr := #[]
-  let mut refutedAt : Option (Nat × Expr) := none
+  let mut outcomes : Array Outcome := #[]
   let mut unprovedCount := 0
-  let mut index := 0
-  for part in conjuncts unfolded do
+  for part in parts do
     let (outcome, more, report) ← prove part (depth + 1)
     counts := counts.add more
     reports := reports.push report
-    match outcome with
-    | .proved proof => proofs := proofs.push proof
-    | .refuted proof => if refutedAt.isNone then refutedAt := some (index, proof)
-    | .unproved _ => unprovedCount := unprovedCount + 1
-    index := index + 1
+    outcomes := outcomes.push outcome
+    if let .unproved _ := outcome then unprovedCount := unprovedCount + 1
   let label ← if kind == "T" || kind == "C" then pure name else fresh
   let outcome : Outcome ← (do
-    if let some (target, notPart) := refutedAt then
-      let (projection, _) := Id.run ((conjunctAt unfolded (.bvar 0) target).run 0)
-      let some projection := projection | return .unproved "偽の子の場所が取れない"
-      let theoremName := Name.mkStr `Refuted label
-      match ← addTheorem theoremName (mkApp (mkConst ``Not) e) (Expr.lam `h unfolded (mkApp notPart projection) .default) leafHeartbeats with
-      | none => return .refuted (mkConst theoremName)
-      | some whyNot => return .unproved s!"子の否定の定理から作った証明を、中核が通さない: {whyNot}"
-    else if unprovedCount == 0 then
-      let (proof, _) := Id.run ((assemble unfolded).run proofs.toList)
+    match combine operator unfolded outcomes.toList with
+    | some (true, proof) =>
       let theoremName := Name.mkStr `Proved label
       match ← addTheorem theoremName e proof leafHeartbeats with
       | none => return .proved (mkConst theoremName)
-      | some whyNot => return .unproved s!"子の定理から作った証明を、中核が通さない: {whyNot}"
-    else
-      return .unproved s!"未証明の子が {unprovedCount} 個")
+      | some whyNot => return .unproved s!"子の結果から作った証明を、中核が通さない: {whyNot}"
+    | some (false, proof) =>
+      let theoremName := Name.mkStr `Refuted label
+      match ← addTheorem theoremName (mkApp (mkConst ``Not) e) proof leafHeartbeats with
+      | none => return .refuted (mkConst theoremName)
+      | some whyNot => return .unproved s!"子の結果から作った否定の証明を、中核が通さない: {whyNot}"
+    | none => return .unproved s!"未証明の子が {unprovedCount} 個")
   let outcome ← trusted outcome
   let way := match outcome with
-    | .proved _ => "子の定理から"
-    | .refuted _ => "子の否定の定理から"
+    | .proved _ => if operator == "and" then "子の定理から" else "子の結果から"
+    | .refuted _ => if operator == "and" then "子の否定の定理から" else "子の結果から"
     | .unproved reason => s!"理由: {reason}"
   match outcome with
   | .proved _ | .refuted _ => tally way
@@ -829,7 +924,7 @@ partial def node (name kind : String) (e unfolded : Expr) (depth : Nat) (definit
     | .unproved _ => ""
     | _ => way
   return (outcome, counts.add (Counts.of outcome),
-          { name, kind, verdict := outcome.verdict way, reason, definition, way := shownWay, theoremName := outcome.theoremName, children := reports })
+          { name, kind, verdict := outcome.verdict way, reason, definition, way := shownWay, theoremName := outcome.theoremName, operator, children := reports })
 end
 
 /-- `#proveTree "<書く先>" [与えた定理, …] T0 Values.record` は、T0 の木の節を、定理にし、結果の木を、書く先のファイルに書く。 -/
