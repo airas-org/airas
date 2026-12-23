@@ -24,7 +24,11 @@ def openrouterChatCompletions : String := "https://openrouter.ai/api/v1/chat/com
 -- https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions（curl の例の URL。2026-12-22 に読んだ）
 def vercelAiGatewayChatCompletions : String := "https://ai-gateway.vercel.sh/v1/chat/completions"
 
+-- RIKYU の API（OpenAI 互換の chat completions）。
+-- 公開のページは見つからない（2026-12-23 に探した）。AIRAS の既定の送り先（airas/infra/llm_provider_resolver.py の RIKYU_DEFAULT_BASE_URL）に /chat/completions を付けたもの
+def rikyuChatCompletions : String := "https://api.rikyu.r-ccs.riken.jp/v1/chat/completions"
+
 /-- 公理として置く信頼性条件を認める、外部サービスの送り先。 -/
-def endpoints : List String := [openaiChatCompletions, anthropicChatCompletions, googleChatCompletions, openrouterChatCompletions, vercelAiGatewayChatCompletions]
+def endpoints : List String := [openaiChatCompletions, anthropicChatCompletions, googleChatCompletions, openrouterChatCompletions, vercelAiGatewayChatCompletions, rikyuChatCompletions]
 
 end MlReliabilityConditions.LlmServices
