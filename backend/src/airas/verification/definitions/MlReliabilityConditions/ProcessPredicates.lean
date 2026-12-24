@@ -235,6 +235,16 @@ abbrev checkoutRecorded (record : Record) : Prop := A_RecordedIn record.artifact
 abbrev readByParser (record : Record) : Prop := A_Observed .parser record.verifiedCommit
 /-- artifact からの読み取り条件（公理、A3）：workflow ファイルが checkout した commit の値は、機械的に Lean に渡される。 -/
 abbrev passedToLean (record : Record) : Prop := A_PassedToLogicVerifier .lean record.verifiedCommit
+/-- artifact への記録条件（公理、A1）：実験の run の番号と attempt は、プロセスの外で観測される。 -/
+abbrev runObserved (record : Record) : Prop := A_Observed .outsideProcess record.run
+/-- artifact への記録条件（公理、A2）：実験の run の番号と attempt は、artifact に記録される。 -/
+abbrev runRecorded (record : Record) : Prop := A_RecordedIn record.artifact record.run
+/-- artifact からの読み取り条件（公理、A1）：実験の run の番号と attempt は、AIRAS のパーサーで観測される。 -/
+abbrev runReadByParser (record : Record) : Prop := A_Observed .parser record.run
+/-- artifact からの読み取り条件（公理、A3）：実験の run の番号と attempt は、機械的に Lean に渡される。 -/
+abbrev runPassedToLean (record : Record) : Prop := A_PassedToLogicVerifier .lean record.run
+/-- チェリーピックの条件（GitHub、A4）：Lean に渡された、実験の run の attempt は、1 と一致する。 -/
+abbrev runNotRepeated (record : Record) : Prop := A_AtMost record.run.attempt 1 ∧ A_AtMost 1 record.run.attempt
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された commit は、宣言した commit と一致する。 -/
 abbrev commitMatches (record : Record) : Prop := A_AtMost record.verifiedCommit record.declaredCommit ∧ A_AtMost record.declaredCommit record.verifiedCommit
 /-- HARKing の条件（GitHub、A4）：検証の時の宣言のチェックサムは、実験の run の時の宣言のチェックサムと一致する。 -/
@@ -245,7 +255,8 @@ end CommitCondition
 /-- commit の条件（HARKing の条件を含む）。どの定義にも入るので、共通にしている。対象の commit は、宣言した commit（record.declaredCommit）。 -/
 abbrev CommitCondition (record : Record) : Prop :=
   CommitCondition.checkoutObserved record ∧ CommitCondition.checkoutRecorded record ∧ DigestMatches record ∧ CommitCondition.readByParser record ∧ CommitCondition.passedToLean record
-  ∧ CommitCondition.commitMatches record ∧ CommitCondition.declarationBeforeRun record
+  ∧ CommitCondition.runObserved record ∧ CommitCondition.runRecorded record ∧ CommitCondition.runReadByParser record ∧ CommitCondition.runPassedToLean record
+  ∧ CommitCondition.commitMatches record ∧ CommitCondition.runNotRepeated record ∧ CommitCondition.declarationBeforeRun record
 
 /-! ## ハードウェア・OS -/
 

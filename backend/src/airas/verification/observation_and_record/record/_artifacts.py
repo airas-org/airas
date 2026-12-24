@@ -1,6 +1,6 @@
 """workflow の run の artifact を、GitHub から取る。中身が GitHub の記録した digest と一致することを確かめてから開く。
 
-実験の値を読む artifact は、その mode（"full" は本番、"sanity" は試運転）の、成功した最新の実験の run のもの。
+実験の値を読む artifact は、検証を起動した実験の run（workflow が番号を渡す）のもの。
 クライアントは、検証のプロセスの入口が作って渡す。
 """
 
@@ -25,18 +25,16 @@ def experiment_runs(client: GithubClient, repository: str, mode: str) -> list[di
     return [run for run in runs if run["display_title"].split()[-1] == mode]
 
 
-def latest_successful_experiment_run(
-    client: GithubClient, repository: str, mode: str
+def experiment_run(
+    client: GithubClient, repository: str, mode: str, run_id: int
 ) -> dict:
-    """値の元になる実験の run（その mode の、成功した最新の run）。"""
-    succeeded = [
-        run
-        for run in experiment_runs(client, repository, mode)
-        if run["conclusion"] == "success"
+    """値の元になる実験の run（検証を起動した run）。"""
+    found = [
+        run for run in experiment_runs(client, repository, mode) if run["id"] == run_id
     ]
-    if not succeeded:
-        raise ValueError(f"成功した {mode} の run が無い")
-    return succeeded[0]
+    if not found:
+        raise ValueError(f"{mode} の run {run_id} が無い")
+    return found[0]
 
 
 @functools.cache
@@ -80,9 +78,8 @@ def artifact(
     return zipfile.ZipFile(io.BytesIO(archive))
 
 
-def artifact_digest(client: GithubClient, repository: str, mode: str) -> dict:
+def artifact_digest(client: GithubClient, repository: str, run: int) -> dict:
     """値を読む artifact を指すもの。GitHub が記録した digest。"""
-    run = latest_successful_experiment_run(client, repository, mode)["id"]
     return {
         "digest": _artifact_record(client, repository, run, RUN_OUTPUT_ARTIFACT)[
             "digest"
@@ -90,7 +87,6 @@ def artifact_digest(client: GithubClient, repository: str, mode: str) -> dict:
     }
 
 
-def downloaded_artifact_digest(client: GithubClient, repository: str, mode: str) -> str:
+def downloaded_artifact_digest(client: GithubClient, repository: str, run: int) -> str:
     """取得した artifact（zip）から計算した digest。GitHub が記録した digest（artifact_digest）と、Lean が比べる。"""
-    run = latest_successful_experiment_run(client, repository, mode)["id"]
     return _digest(_archive(client, repository, run, RUN_OUTPUT_ARTIFACT))

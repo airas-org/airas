@@ -122,7 +122,7 @@ def test_the_declaration_checksum_covers_both_files_at_the_run_commit_and_now(
             return committed[path].encode()
 
     stored({})
-    builder = assemble_record.Builder(Client(), "owner/study", "full", "")
+    builder = assemble_record.Builder(Client(), "owner/study", "full", 1, "")
     builder.experiment_run = {"head_sha": "b" * 40}
     now = builder.declaration_checksum(False)
     assert builder.declaration_checksum(True) == now

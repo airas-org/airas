@@ -47,6 +47,11 @@ from airas.verification.observation_and_record.targets.literature import (
 
 
 def run(mode: str) -> None:
+    # 主張の真偽は、この run（GitHub が振る番号と attempt）の値についてのもの。渡されていなければ、実験を始める前に止める
+    github_run = {
+        "id": int(os.environ["GITHUB_RUN_ID"]),
+        "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+    }
     commit = declarations.declared_commit()
     subprocess.run(
         ["git", "worktree", "add", "--detach", str(EXECUTION), commit], check=True
@@ -92,7 +97,7 @@ def run(mode: str) -> None:
         capture_output=True,
         text=True,
     ).stdout.strip()
-    write_run_output(REPOSITORY_COMMIT_FILE, {"commit": head})
+    write_run_output(REPOSITORY_COMMIT_FILE, {"commit": head, "run": github_run})
     # 仕様 S が名前で指すライブラリの部品が、実験の環境にあるかは、実験の Python で調べる
     python = json.loads((EXECUTION / EXECUTION_CONFIG).read_text(encoding="utf-8"))[
         "command"

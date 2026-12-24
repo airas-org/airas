@@ -40,6 +40,12 @@ structure Artifact where
   digest : String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
+/-- 実験の run（GitHub が振った番号と、実行し直しの回数）。 -/
+structure RunId where
+  id : ℕ
+  attempt : ℕ
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
 /-- データの項目の、名前、型、件数、1 件の形。表のデータでは、列が項目に当たる。 -/
 structure Field where
   /-- 項目の名前 -/
@@ -1031,6 +1037,8 @@ structure Record where
   declaredCommit : String
   /-- workflow ファイルが checkout した commit -/
   verifiedCommit : String
+  /-- 値の元になった実験の run（実験の run が artifact に書いたもの） -/
+  run : RunId
   /-- 実験の run の時の宣言のチェックサム -/
   declarationChecksumAtExperimentRun : String
   /-- 検証の時の宣言のチェックサム -/

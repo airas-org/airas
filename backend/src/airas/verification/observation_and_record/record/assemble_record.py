@@ -275,14 +275,19 @@ def _text_values(value: dict | None) -> list[str]:
 
 class Builder:
     def __init__(
-        self, client: GithubClient, repository: str, mode: str, connecting_path: str
+        self,
+        client: GithubClient,
+        repository: str,
+        mode: str,
+        run_id: int,
+        connecting_path: str,
     ):
-        """client は検証のプロセスの入口が作ったもの。connecting_path は、工程をつなぐ部分のファイル（LLM as a judge が読む）。"""
+        """client は検証のプロセスの入口が作ったもの。run_id は、検証を起動した実験の run の番号。connecting_path は、工程をつなぐ部分のファイル（LLM as a judge が読む）。"""
         self.client, self.repository, self.mode = client, repository, mode
         self.connecting_path = connecting_path
         self.errors: dict[str, str] = {}
-        self.experiment_run = _artifacts.latest_successful_experiment_run(
-            client, repository, mode
+        self.experiment_run = _artifacts.experiment_run(
+            client, repository, mode, run_id
         )
         self.archive = _artifacts.artifact(
             client, repository, self.experiment_run["id"]
@@ -341,21 +346,24 @@ class Builder:
         self.metrics = metrics = json.loads(
             self.read(METRICS_FILE), parse_float=Fraction
         )
+        run_id = self.experiment_run["id"]
+        written = self.json(REPOSITORY_COMMIT_FILE)
         record = {
             "artifact": self.attempt(
                 "artifact",
-                lambda: _artifacts.artifact_digest(self.client, repository, mode),
+                lambda: _artifacts.artifact_digest(self.client, repository, run_id),
                 {"digest": ""},
             ),
             "downloadedArtifactDigest": self.attempt(
                 "downloadedArtifactDigest",
                 lambda: _artifacts.downloaded_artifact_digest(
-                    self.client, repository, mode
+                    self.client, repository, run_id
                 ),
                 "?",
             ),
             "declaredCommit": declarations.declared_commit(),
-            "verifiedCommit": self.json(REPOSITORY_COMMIT_FILE)["commit"],
+            "verifiedCommit": written["commit"],
+            "run": written["run"],
             "declarationChecksumAtExperimentRun": self.attempt(
                 "declarationChecksumAtExperimentRun",
                 lambda: self.declaration_checksum(True),

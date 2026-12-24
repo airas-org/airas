@@ -383,7 +383,7 @@ def test_vllm_values_come_from_the_log_lines_with_the_response_id(
             "final": {"maxMemoryMebibytes": 1},
         },
     }
-    builder = assemble_record.Builder(None, "r", "sanity", "")
+    builder = assemble_record.Builder(None, "r", "sanity", 1, "")
     exchanges = builder.exchanges([], [], server)
     assert [
         (e["sampling"], e["seed"], e["truncated"], e["serverVersion"])
@@ -443,10 +443,10 @@ def test_the_remote_run_takes_the_tree_of_the_declared_commit(
         "remoteChecksum": "r",
     }
     stored({"remote_run.json": json.dumps(remote)})
-    builder = assemble_record.Builder(None, "r", "sanity", "")
+    builder = assemble_record.Builder(None, "r", "sanity", 1, "")
     assert builder.remote_run() == remote | {"declaredCodeChecksum": tree}
     stored({})
-    assert assemble_record.Builder(None, "r", "sanity", "").remote_run() is None
+    assert assemble_record.Builder(None, "r", "sanity", 1, "").remote_run() is None
 
 
 def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response():

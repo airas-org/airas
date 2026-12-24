@@ -72,12 +72,17 @@ EMPTY_PAPER_CHECK = {
 
 
 def verify(
-    mode: str, repository: str, root: str, judge_model: str, connecting_path: str
+    mode: str,
+    repository: str,
+    run_id: str,
+    root: str,
+    judge_model: str,
+    connecting_path: str,
 ) -> None:
     write_mechanism_files()
     started = time.monotonic()
     builder = assemble_record.Builder(
-        github_client(), repository, mode, connecting_path
+        github_client(), repository, mode, int(run_id), connecting_path
     )
     observations = builder.build()
     report_time("記録の組み立て", started)

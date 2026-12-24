@@ -20,8 +20,8 @@ def stored(monkeypatch):
         opened = zipfile.ZipFile(io.BytesIO(buffer.getvalue()))
         monkeypatch.setattr(
             _artifacts,
-            "latest_successful_experiment_run",
-            lambda client, repository, mode: {"id": 1},
+            "experiment_run",
+            lambda client, repository, mode, run_id: {"id": run_id},
         )
         monkeypatch.setattr(
             _artifacts, "artifact", lambda client, repository, run_id: opened
