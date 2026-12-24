@@ -31,7 +31,10 @@ judged by another full run.
 - The papers a research rests on come from this server's search tools. \
 Other web searches are allowed; the agent log records them.
 - Verification (`verify`, `verify_paper`) starts by itself after a \
-successful experiment run or paper build. Do not start or re-run it.
+successful experiment run or paper build. Do not start it. When it ends \
+without its output (it failed or was stopped), re-run it with \
+`rerun_verification`: that verifies the same run again and is not another \
+full run.
 """
 
 mcp = FastMCP("airas", instructions=INSTRUCTIONS)
