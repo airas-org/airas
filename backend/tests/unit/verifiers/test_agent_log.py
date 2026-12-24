@@ -237,6 +237,26 @@ def test_a_tool_call_without_an_anchor_is_counted():
     assert result["toolCallCount"] == 2 and result["unanchoredToolCallCount"] == 1
 
 
+def test_a_call_rejected_before_running_is_not_counted_as_unanchored():
+    """入力の誤りで実行の前に拒まれた呼び出しは、hook が動かないので、値が無くても数えない。"""
+    lines = log(
+        result_text="<tool_use_error>InputValidationError: bad input</tool_use_error>"
+    )
+    lines[1] = entry(
+        "user",
+        {
+            "type": "tool_result",
+            "tool_use_id": "t1",
+            "is_error": True,
+            "content": "<tool_use_error>InputValidationError: bad input</tool_use_error>",
+        },
+    )
+    result = agent_log.check(
+        {"session.jsonl": lines}, pushed(lines, ["t2"]), {}, [], set()
+    )
+    assert result["toolCallCount"] == 2 and result["unanchoredToolCallCount"] == 0
+
+
 def run_hook(event, project, home, wait=True, arguments=()):
     import subprocess
     import sys
