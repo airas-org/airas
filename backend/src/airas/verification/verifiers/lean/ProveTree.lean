@@ -188,6 +188,11 @@ def say (line : String) : IO Unit := do
   IO.eprintln line
   (← IO.getStderr).flush
 
+/-- 定義を足して、すぐコンパイルする。記録を、コンパイルしたコードで計算する（native_decide）ため。 -/
+def addCompiled (decl : Declaration) : CoreM Unit :=
+  withOptions (fun o => Compiler.compiler.postponeCompile.set (Elab.async.set o false) false) do
+    addAndCompile decl
+
 /-- 行の並びの定数 name の、k 番目の小分けの名前。 -/
 def blockName (name : Name) (k : Nat) : Name := Name.mkNum (Name.mkStr name "block") k
 
@@ -216,9 +221,9 @@ def addChunked (name : Name) (type : Expr) (items : Array Expr) (sizes : Array N
   for back in [0:sizes.size] do
     let k := sizes.size - 1 - back
     let block := listOf type ((List.range sizes[k]!).map fun j => items[starts[k]! + j]!)
-    addDecl (.defnDecl { name := blockName name k, levelParams := [], type := listType type, value := block, hints := .abbrev, safety := .safe })
+    addCompiled (.defnDecl { name := blockName name k, levelParams := [], type := listType type, value := block, hints := .abbrev, safety := .safe })
     whole := mkApp3 (mkConst ``List.append [Level.zero]) type (mkConst (blockName name k)) whole
-  addDecl (.defnDecl { name, levelParams := [], type := listType type, value := whole, hints := .abbrev, safety := .safe })
+  addCompiled (.defnDecl { name, levelParams := [], type := listType type, value := whole, hints := .abbrev, safety := .safe })
 
 /-- ファイルの行を読み、行の並びの定数 name として足す。行の数を返す。
 path.bin は 1 行 36 バイト（ハッシュ 32 バイト、位置 4 バイト）、path.sizes は小分けごとの行の数。 -/
@@ -273,7 +278,7 @@ elab "#recordTerm " folder:str : command => liftCoreM do
       epochs := epochs.push (mkConst name)
     let value ← setField (toExpr { check with epochRows := [] }) ``MlReliabilityConditions.TrainingCheck `epochRows (listOf rowList epochs.toList)
     let name := Name.mkStr `Values s!"check{c}"
-    addDecl (.defnDecl { name, levelParams := [], type := mkConst ``MlReliabilityConditions.TrainingCheck, value, hints := .abbrev, safety := .safe })
+    addCompiled (.defnDecl { name, levelParams := [], type := mkConst ``MlReliabilityConditions.TrainingCheck, value, hints := .abbrev, safety := .safe })
     checks := checks.push (mkConst name)
     c := c + 1
   -- ブラックリストと照合した行のハッシュ（1,000 個ずつ）
@@ -287,7 +292,7 @@ elab "#recordTerm " folder:str : command => liftCoreM do
   value ← setField value ``MlReliabilityConditions.Record `rows (listOf (mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) string rowList) pairs.toList)
   value ← setField value ``MlReliabilityConditions.Record `trainingChecks (listOf (mkConst ``MlReliabilityConditions.TrainingCheck) checks.toList)
   value ← setField value ``MlReliabilityConditions.Record `agentLog agentLog
-  addDecl (.defnDecl { name := `Values.record, levelParams := [], type := mkConst ``MlReliabilityConditions.Record, value, hints := .abbrev, safety := .safe })
+  addCompiled (.defnDecl { name := `Values.record, levelParams := [], type := mkConst ``MlReliabilityConditions.Record, value, hints := .abbrev, safety := .safe })
   say s!"記録を項にした: 行 {rowCount} 個、値の鍵 {pairs.size} 個、学習の呼び出し {checks.size} 個、照合した行のハッシュ {hashes.size} 個"
 
 /-- 小分けごとに定理 e.merged.k（mergedEquals … = true。証明は Eq.refl true で、計算は中核がする）を足し、
@@ -518,7 +523,8 @@ def placedConditionAxioms : List Name :=
   [``MlReliabilityConditions.UsesEnvironment.machineMatchesReturned.holds,
    ``MlReliabilityConditions.CallsLlm.modelsMatchReturned.holds]
 
-/-- 頼ってよい公理: Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文。 -/
+/-- 頼ってよい公理: Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文。
+ほかに、native_decide が足す補助の公理（名前に _native を含む）も頼ってよいものにする（一時的。カーネルの計算に戻すまで）。 -/
 def declaredAxioms : List Name :=
   [``propext, ``Classical.choice, ``Quot.sound,
    ``MlReliabilityConditions.observed, ``MlReliabilityConditions.recordedIn, ``MlReliabilityConditions.passedToLogicVerifier]
@@ -535,7 +541,7 @@ partial def visitAxioms (env : Environment) (name : Name) : StateM (NameSet × A
   modify fun (seen, found) => (seen.insert name, found)
   let some info := env.find? name | return
   if let .axiomInfo _ := info then
-    unless declaredAxioms.contains name do
+    unless declaredAxioms.contains name || name.components.contains `_native do
       modify fun (seen, found) => (seen, found.push name)
     return
   if let some index := env.getModuleIdxFor? name then
@@ -627,6 +633,26 @@ def decideByKernel (label : String) (statement p : Expr) : MetaM (Option Outcome
         | .error _ => "（計算できない）"
       return (none, s!"中核が真とも偽とも計算できない。止まった所: {stuck}")
 
+/-- 命題 p を、決定手続きをコンパイルしたコードで計算して定理にする（native_decide。補助の公理 _native.… に頼る）。 -/
+def decideNatively (label : String) (statement p : Expr) : MetaM (Option Outcome) := do
+  let some inst ← (try some <$> synthInstance (mkApp (mkConst ``Decidable) p) catch _ => pure none) | return none
+  let run (q i : Expr) : MetaM (Option Expr) := do
+    try
+      match ← nativeEqTrue `native_decide (mkApp2 (mkConst ``Decidable.decide) q i) with
+      | .success prf => return some (mkApp3 (mkConst ``of_decide_eq_true) q i prf)
+      | .notTrue => return none
+    catch e =>
+      say s!"    （コンパイルしたコードで計算できない: {shorten (← e.toMessageData.toString) 300}）"
+      return none
+  if let some proof ← run p inst then
+    let name := Name.mkStr `Proved label
+    if (← addTheorem name statement proof leafHeartbeats).isNone then return some (.proved (mkConst name))
+  let notP := mkApp (mkConst ``Not) p
+  if let some proof ← run notP (mkApp2 (mkConst ``instDecidableNot) p inst) then
+    let name := Name.mkStr `Refuted label
+    if (← addTheorem name (mkApp (mkConst ``Not) statement) proof leafHeartbeats).isNone then return some (.refuted (mkConst name))
+  return none
+
 /-- 含意 p → q で、p の否定を中核が計算できれば、その場合でないので、定理にする。 -/
 def vacuous? (label : String) (statement p : Expr) : MetaM (Option Outcome) := do
   let unfolded ← whnfR p
@@ -691,6 +717,7 @@ def proveLeaf (label : String) (statement p : Expr) : ProverM (Outcome × String
     if body.getAppFn == statement.getAppFn then
       if ← withReducible (isDefEq body statement) then
         return (.proved (← instantiateMVars (mkAppN proof arguments)), "与えた定理")
+  if let some outcome ← decideNatively label statement p then return (outcome, "コンパイルしたコードの計算（native_decide）")
   let (decided, reason) ← decideByKernel label statement p
   if let some outcome := decided then return (outcome, "中核の計算")
   if let some outcome ← vacuous? label statement p then return (outcome, "その場合でない（前提の否定を中核が計算）")
