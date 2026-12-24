@@ -250,7 +250,7 @@ structure CodeCheck where
   specification : String
   /-- 仕様 S の検査の結果 -/
   specificationCheck : SpecificationCheck
-  /-- 仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがあるか -/
+  /-- 仕様 S の location で指定した場所（ファイル、関数）に、この工程の実験コードがあるか -/
   codeLocationFound : Bool
   /-- 型の検証の結果 -/
   typeCheck : TypeCheck

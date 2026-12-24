@@ -474,13 +474,13 @@ class Builder:
         )
 
     def read_code_sources(self) -> dict[str, str | None]:
-        """宣言した commit の、仕様の振る舞いが指すファイルと、工程をつなぐファイルの中身（GitHub の記録）。忠実性の検証器と LLM as a judge が読む。
+        """宣言した commit の、仕様の location が指すファイルと、工程をつなぐファイルの中身（GitHub の記録）。忠実性の検証器と LLM as a judge が読む。
         commit に無いファイルは None。ほかの理由で取れなかったファイルは入れず、理由を errors に残す（読む検証器の値が取れないままになる）。"""
         commit = declarations.declared_commit()
         paths = {
-            behavior["file"]
-            for behavior in declared_specification.behaviors().values()
-            if "error" not in behavior
+            location["file"]
+            for location in declared_specification.locations().values()
+            if "error" not in location
         } | {self.connecting_path}
         owner, name = self.repository.split("/")
         sources: dict[str, str | None] = {}

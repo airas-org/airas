@@ -142,7 +142,7 @@ namespace Specification
 abbrev complete (record : Record) (s : String) : Prop :=
   List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) ((record.codeChecksOf s).map fun k =>
       (k.specificationCheck.built, k.specificationCheck.declarationsOutsideLibrary, k.specificationCheck.namesMissingFromLibrary)) [(true, [], [])]
-/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する。 -/
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、形式化の忠実性検証の「仕様 S の location で指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する。 -/
 abbrev codeAtLocation (record : Record) (s : String) : Prop :=
   A_AtMost ((record.codeChecksOf s).map (·.codeLocationFound)) [true] ∧ A_AtMost [true] ((record.codeChecksOf s).map (·.codeLocationFound))
 /-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する。 -/

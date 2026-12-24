@@ -400,7 +400,7 @@ def check_function(
 def type_check(sources: dict[str, str | None], specification_name: str) -> dict:
     """型の検証の結果。verdict は、pass か fail。reason は、fail のときの理由。
 
-    実験コードは、宣言した commit のものを読む。仕様の入力に当たる引数の名前は、仕様の振る舞いの inputs から読む。"""
+    実験コードは、宣言した commit のものを読む。仕様の入力に当たる引数の名前は、仕様の location の inputs から読む。"""
     code, source = declared_specification.declared_code(sources, specification_name)
     return check_function(
         declared_specification.interfaces()[specification_name],

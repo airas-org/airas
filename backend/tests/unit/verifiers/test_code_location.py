@@ -20,7 +20,7 @@ def declared(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         declared_specification,
-        "behaviors",
+        "locations",
         lambda: {
             "createPromptSpec": {
                 "file": "src/steps.py",

@@ -37,7 +37,7 @@ SPECIFICATION_QUERIES = (
     "print_interface",
     "print_ranges",
     "print_configuration",
-    "print_behavior",
+    "print_location",
 )
 # 宣言の値を問い合わせる型と、出す欄（JSON の名前 → 宣言の欄）
 DECLARED_VALUE_FIELDS = {
@@ -119,7 +119,7 @@ def _json_line(tag: str, password: str, values: str) -> str:
 
 def answers() -> tuple[str, str]:
     """宣言への問い合わせを、1 本の Lean でまとめて動かした出力と、その合言葉。最初の 1 回だけ Lean を動かし、ほかはそれを使う。
-    問い合わせは、仕様 S の検査・型・範囲・構成・振る舞い（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared。
+    問い合わせは、仕様 S の検査・型・範囲・構成・location（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared。
     どの行にも、その場で作る合言葉を付け、読む側は合言葉の付いた行だけを読む（宣言のファイルが出す行は読まない）。"""
     with _ASKING:
         return _answers()

@@ -7,7 +7,8 @@ structure CodeLocation where
   inputs : List String
 
 /-- 仕様のテンプレート。構成、インターフェース（入力、出力、その範囲）、振る舞いを持つ。
-構成は、何を使うか。振る舞いは、実験コードそのもの（ここには、その場所を書く）。 -/
+構成は、何を使うか。振る舞いは、構成と入力から出力を決めるロジック（ライブラリの部品は Library の公理として呼ぶ）。
+location は、そのロジックを実装した実験コードの場所。 -/
 structure Specification where
   Configuration : Type
   configuration : Configuration
@@ -15,6 +16,7 @@ structure Specification where
   Output : Type
   inputRange : Configuration → Input → Prop
   outputRange : Configuration → Output → Prop
-  behavior : CodeLocation
+  behavior : Configuration → Input → Output
+  location : CodeLocation
 
 end Specifications

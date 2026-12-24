@@ -26,12 +26,14 @@ noncomputable def readSpec : Specification :=
     Output := String
     inputRange := fun _ _ => True
     outputRange := fun _ _ => True
-    behavior := {{ file := "src/steps.py", function := "read_partial", inputs := ["instance"] }} }}
+    behavior := fun c path => c.readText path
+    location := {{ file := "src/steps.py", function := "read_partial", inputs := ["instance"] }} }}
 
 def askSpec : Specification :=
   {{ Configuration := Unit, configuration := (), Input := String, Output := String,
     inputRange := fun _ _ => True, outputRange := fun _ _ => True,
-    behavior := {{ file := "src/steps.py", function := "ask_model", inputs := ["prompt"] }} }}
+    behavior := fun _ prompt => prompt
+    location := {{ file := "src/steps.py", function := "ask_model", inputs := ["prompt"] }} }}
 
 end Specifications
 

@@ -32,7 +32,10 @@ experiment code then implements what they name.
    verification leaves it, and every node above it, unverified.
 3. **Write `Declarations.lean`**: the values the research declares
    (`opaque` until decided), the specifications (in
-   `namespace Specifications`), the library parts the code uses
+   `namespace Specifications`; a specification's `behavior` is the
+   logic, written in Lean, that gives the output from the configuration
+   and the input, and its `location` is where the code implementing it
+   is), the library parts the code uses
    (`axiom Library.<name>`), and `declaredCommit`, which
    `write-experiment-code` fills in. Write the location of the test
    data (`testData.locations`) only with the Write or Edit tool: the

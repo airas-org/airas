@@ -275,12 +275,12 @@ def test_reasons_show_the_types_readably():
     }
 
 
-def test_the_code_location_is_read_from_the_behavior_of_the_specification(
+def test_the_code_location_is_read_from_the_location_of_the_specification(
     monkeypatch,
 ):
     monkeypatch.setattr(
         declared_specification,
-        "behaviors",
+        "locations",
         lambda: {
             "askSpec": {
                 "file": "src/steps.py",
@@ -298,7 +298,7 @@ def test_the_code_location_is_read_from_the_behavior_of_the_specification(
         "name": "ask_model",
         "inputs": ["instance"],
     } and source.startswith("def ask_model")
-    with pytest.raises(ValueError, match="brokenSpec の振る舞いを読めない"):
+    with pytest.raises(ValueError, match="brokenSpec の location を読めない"):
         declared_specification.declared_code(sources, "brokenSpec")
     with pytest.raises(ValueError, match="宣言した commit に src/steps.py が無い"):
         declared_specification.declared_code({"src/steps.py": None}, "askSpec")

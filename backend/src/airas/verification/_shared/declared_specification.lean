@@ -130,14 +130,14 @@ partial def stringLiterals (e : Expr) : MetaM (List String) := do
 
 open Lean Elab Command Meta in
 /-- 仕様の入力と出力の範囲を、∧ で分けた条件ごとに、1 行で出す。値の範囲の検証が、実験コードの Annotated と突き合わせるのに使う。
-入力の変数の名前は、仕様の振る舞いの inputs（実験コードの、仕様の入力に当たる引数の名前）。返り値の変数は result。 -/
+入力の変数の名前は、仕様の location の inputs（実験コードの、仕様の入力に当たる引数の名前）。返り値の変数は result。 -/
 elab "#print_ranges " password:str id:ident : command => do
   let line ← try
       let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
       liftTermElabM do
         let specification := mkConst name
-        let behavior ← mkAppM ``Specifications.Specification.behavior #[specification]
-        let arguments := (← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[behavior])).toArray.map Name.mkSimple
+        let location ← mkAppM ``Specifications.Specification.location #[specification]
+        let arguments := (← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[location])).toArray.map Name.mkSimple
         let configuration ← mkAppM ``Specifications.Specification.configuration #[specification]
         -- 入力の引数が無いときも、入力の値は要る。その変数は、条件の引数として数えない
         let names := if arguments.isEmpty then #[`input] else arguments
@@ -187,22 +187,22 @@ elab "#print_configuration " password:str id:ident : command => do
   logInfo s!"SPECIFICATION_CONFIGURATION {password.getString} {line}"
 
 open Lean Elab Command Meta in
-/-- 仕様の振る舞い（実験コードの場所）を、1 行で出す。実験コードを読む検証器が、どのファイルの、どの関数を読むか、仕様の入力に当たる引数はどれかを決めるのに使う。 -/
-elab "#print_behavior " password:str id:ident : command => do
+/-- 仕様の location（実験コードの場所）を、1 行で出す。実験コードを読む検証器が、どのファイルの、どの関数を読むか、仕様の入力に当たる引数はどれかを決めるのに使う。 -/
+elab "#print_location " password:str id:ident : command => do
   let line ← try
       let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
       liftTermElabM do
-        let behavior ← mkAppM ``Specifications.Specification.behavior #[mkConst name]
+        let location ← mkAppM ``Specifications.Specification.location #[mkConst name]
         let text := fun (field : Name) => do
-          let .lit (.strVal value) ← whnf (← mkAppM field #[behavior]) | throwError "{field} が、文字の字面でない"
+          let .lit (.strVal value) ← whnf (← mkAppM field #[location]) | throwError "{field} が、文字の字面でない"
           pure value
         let file ← text ``Specifications.CodeLocation.file
         let function ← text ``Specifications.CodeLocation.function
-        let inputs ← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[behavior])
+        let inputs ← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[location])
         pure s!"{id.getId} {(Json.mkObj [("file", Json.str file), ("function", Json.str function),
           ("inputs", Json.arr (inputs.map Json.str).toArray)]).compress}"
     catch error => pure s!"{id.getId} error {(← error.toMessageData.toString).replace "\n" " "}"
-  logInfo s!"SPECIFICATION_BEHAVIOR {password.getString} {line}"
+  logInfo s!"SPECIFICATION_LOCATION {password.getString} {line}"
 
 open Lean Meta in
 /-- 宣言の値の JSON。構造体は欄の名前の object、並びは array、組は 2 つの要素の array、Option は null か中身。

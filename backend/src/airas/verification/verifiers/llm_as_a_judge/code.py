@@ -30,7 +30,8 @@ VIEWPOINTS = (
 )
 INSTRUCTION = """You are reviewing experiment code against its formal specification. Mechanical checks have already run. You judge only what they cannot decide.
 
-The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, and a behavior.
+The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, a behavior (the logic that gives the output
+from the configuration and the input, written in Lean), and the location of the experiment code that implements it.
 Declarations under `Library.` are parts of third-party libraries, named by their name in the library. Trust them; do not check their internals.
 The declared call is also written in Lean 4. It gives the function the experiment calls and the arguments it passes (setting values).
 Do not question whether the experiment really passes those arguments: that is verified separately.

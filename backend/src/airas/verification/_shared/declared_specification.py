@@ -1,4 +1,4 @@
-"""宣言した仕様 S を読む。入力と出力の型、範囲、構成、振る舞いは、宣言への問い合わせ（declarations.answers）の Lean の出力から読む。
+"""宣言した仕様 S を読む。入力と出力の型、範囲、構成、location は、宣言への問い合わせ（declarations.answers）の Lean の出力から読む。
 仕様が指す実験コードは、宣言した commit のものを GitHub から読む（declared_code）。読んで渡すだけで、判定はしない。
 """
 
@@ -50,7 +50,7 @@ def read_ranges(lean_output: str, password: str) -> dict[str, dict]:
 def ranges() -> dict[str, dict]:
     """宣言の中の仕様 S の、入力と出力の範囲を、∧ で分けた条件。Lean が出す。
 
-    入力の変数の名前は、振る舞いの inputs の名前（Lean が振る舞いから読む）。振る舞いを読めない仕様は、{"error": 理由}。"""
+    入力の変数の名前は、location の inputs の名前（Lean が location から読む）。location を読めない仕様は、{"error": 理由}。"""
     output, password = declarations.answers()
     names = declarations.specification_names()
     found = read_ranges(output, password)
@@ -83,44 +83,46 @@ def configurations() -> dict[str, dict]:
     return found
 
 
-def read_behaviors(lean_output: str, password: str) -> dict[str, dict]:
-    """Lean の出力から、仕様ごとの振る舞い（実験コードの file と function）を読む。Lean が読めなかった仕様は、{"error": 理由}。合言葉の付いた行だけを読む。"""
+def read_locations(lean_output: str, password: str) -> dict[str, dict]:
+    """Lean の出力から、仕様ごとの location（実験コードの file と function）を読む。Lean が読めなかった仕様は、{"error": 理由}。合言葉の付いた行だけを読む。"""
     return {
         name.removeprefix(NAMESPACE): json.loads(rest)
         if rest.startswith("{")
         else {"error": rest.removeprefix("error").strip()}
         for name, rest in re.findall(
-            rf"SPECIFICATION_BEHAVIOR {password} ([\w.]+) (.*)$", lean_output, re.M
+            rf"SPECIFICATION_LOCATION {password} ([\w.]+) (.*)$", lean_output, re.M
         )
     }
 
 
-def behaviors() -> dict[str, dict]:
-    """宣言の中の仕様 S の、振る舞い（実験コードの場所）。Lean が出す。"""
+def locations() -> dict[str, dict]:
+    """宣言の中の仕様 S の、location（実験コードの場所）。Lean が出す。"""
     output, password = declarations.answers()
     names = declarations.specification_names()
-    found = read_behaviors(output, password)
+    found = read_locations(output, password)
     missing = [name for name in names if name not in found]
     if missing:
-        raise ValueError(f"振る舞いが出ていない仕様がある: {missing}\n{output[-2000:]}")
+        raise ValueError(
+            f"location が出ていない仕様がある: {missing}\n{output[-2000:]}"
+        )
     return found
 
 
 def declared_code(
     sources: dict[str, str | None], specification_name: str
 ) -> tuple[dict, str]:
-    """仕様の振る舞いが指す実験コード（path、name）、仕様の入力に当たる引数の名前（inputs）と、宣言した commit の、そのファイルの中身。
+    """仕様の location が指す実験コード（path、name）、仕様の入力に当たる引数の名前（inputs）と、宣言した commit の、そのファイルの中身。
     sources は、記録の組み立てが読んだ、宣言した commit のファイル（assemble_record.Builder.read_code_sources）。"""
-    behavior = behaviors()[specification_name]
-    if "error" in behavior:
+    location = locations()[specification_name]
+    if "error" in location:
         raise ValueError(
-            f"Lean で、仕様 {specification_name} の振る舞いを読めない（{behavior['error']}）"
+            f"Lean で、仕様 {specification_name} の location を読めない（{location['error']}）"
         )
-    source = sources[behavior["file"]]
+    source = sources[location["file"]]
     if source is None:
-        raise ValueError(f"宣言した commit に {behavior['file']} が無い")
+        raise ValueError(f"宣言した commit に {location['file']} が無い")
     return {
-        "path": behavior["file"],
-        "name": behavior["function"],
-        "inputs": behavior["inputs"],
+        "path": location["file"],
+        "name": location["function"],
+        "inputs": location["inputs"],
     }, source
