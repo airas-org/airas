@@ -159,11 +159,11 @@ def prove_tree_without_record(root: str, module: str) -> dict:
 
 
 def _written_tree(path: Path, written: Path) -> dict:
-    """Lean のファイル path を動かし、それが written に書いた結果の木を返す。Lean の出力（節ごとの経過）は、そのままログに出す。"""
+    """Lean のファイル path を動かし、それが written に書いた結果の木を返す。節ごとの経過は、Lean が標準エラーにその場で出す。"""
     done = lake.run_lean_file(LEAN, path)
     print(done.stdout, flush=True)
     if done.returncode != 0 or not written.exists():
         raise RuntimeError(
-            f"Lean（{path.name}）が失敗した（終了コード {done.returncode}）:\n{(done.stdout + done.stderr)[-3000:]}"
+            f"Lean（{path.name}）が失敗した（終了コード {done.returncode}）:\n{done.stdout[-3000:]}"
         )
     return json.loads(written.read_text(encoding="utf-8"))

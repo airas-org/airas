@@ -183,9 +183,10 @@ def statusMB (field : String) : IO Nat := do
       return (String.ofList (line.toList.filter Char.isDigit)).toNat! / 1024
   return 0
 
+/-- 経過の 1 行を標準エラーに出す。Lean を -DstderrAsMessages=false で動かすと、コマンドの終わりを待たずにログに出る。 -/
 def say (line : String) : IO Unit := do
-  IO.println line
-  (← IO.getStdout).flush
+  IO.eprintln line
+  (← IO.getStderr).flush
 
 /-- 行の並びの定数 name の、k 番目の小分けの名前。 -/
 def blockName (name : Name) (k : Nat) : Name := Name.mkNum (Name.mkStr name "block") k
