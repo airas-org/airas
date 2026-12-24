@@ -66,8 +66,10 @@ def push_count_after(activities: list[dict], started: str) -> int:
 
 
 def tool_calls(lines: list[bytes]) -> list[dict]:
-    """ログの中の、道具の呼び出し。番号、道具の名前、引数、戻り値の文字。"""
-    calls, results = {}, {}
+    """ログの中の、道具の呼び出し。番号、道具の名前、引数、戻り値の文字、実行の前に拒まれたか。
+
+    入力の誤りなどで Claude Code が実行の前に拒んだ呼び出しは、戻り値が <tool_use_error> で始まるエラーになる。そのとき hook（PreToolUse）は動かない。"""
+    calls, results, rejected = {}, {}, set()
     for line in lines:
         try:
             entry = json.loads(line)
@@ -89,6 +91,12 @@ def tool_calls(lines: list[bytes]) -> list[dict]:
                 }
             elif entry.get("type") == "user" and block.get("type") == "tool_result":
                 returned = block.get("content")
+                if (
+                    block.get("is_error")
+                    and isinstance(returned, str)
+                    and returned.startswith("<tool_use_error>")
+                ):
+                    rejected.add(block["tool_use_id"])
                 results[block["tool_use_id"]] = (
                     returned
                     if isinstance(returned, str)
@@ -98,7 +106,11 @@ def tool_calls(lines: list[bytes]) -> list[dict]:
                         if isinstance(part, dict)
                     )
                 )
-    return [call | {"result": results.get(call["id"], "")} for call in calls.values()]
+    return [
+        call
+        | {"result": results.get(call["id"], ""), "rejected": call["id"] in rejected}
+        for call in calls.values()
+    ]
 
 
 # 手元のファイルに書くだけの道具と、subagent が報告の文を返すだけの道具。場所を書いていても、取りに行っていないので、一致にしない
@@ -226,10 +238,15 @@ def check(
 ) -> dict:
     """ログ（名前 → 行）と、hook が commit の文に書いた値から、照合の結果を作る。
 
-    unanchoredToolCallCount は、ログにある道具の呼び出しのうち、hook の値が付いていないものの数（hook が動いていない間の呼び出し）。"""
+    unanchoredToolCallCount は、ログにある道具の呼び出しのうち、hook の値が付いていないものの数（hook が動いていない間の呼び出し）。
+    実行の前に拒まれた呼び出しは、hook が動かないので数えない。"""
     calls = [call for lines in logs.values() for call in tool_calls(lines)]
     anchored = {value["toolUseId"] for value in pushed}
-    unanchored = [call["id"] for call in calls if call["id"] not in anchored]
+    unanchored = [
+        call["id"]
+        for call in calls
+        if call["id"] not in anchored and not call["rejected"]
+    ]
     mismatched = mismatched_anchors(logs, pushed, starts)
     return {
         "toolCallCount": len(calls),
