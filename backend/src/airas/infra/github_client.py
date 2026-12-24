@@ -1509,6 +1509,26 @@ class GithubClient(BaseHTTPClient):
                 self._raise_for_status(response, path)
                 return False
 
+    async def arerun_workflow_run(
+        self,
+        github_owner: str,
+        repository_name: str,
+        workflow_run_id: int,
+    ) -> bool:
+        path = f"/repos/{github_owner}/{repository_name}/actions/runs/{workflow_run_id}/rerun"
+
+        response = await self.apost(path=path)
+        match response.status_code:
+            case 201:
+                logger.info(f"Workflow run {workflow_run_id} rerun accepted (201)")
+                return True
+            case 403:
+                logger.warning(f"Workflow run {workflow_run_id} is still running (403)")
+                return False
+            case _:
+                self._raise_for_status(response, path)
+                return False
+
     async def aget_repository_content(
         self,
         github_owner: str,

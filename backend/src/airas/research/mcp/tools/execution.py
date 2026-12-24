@@ -15,6 +15,9 @@ from airas.research.usecases.execution.download_workflow_artifacts import (
 from airas.research.usecases.execution.get_experiment_run_status import (
     get_experiment_run_status as get_experiment_run_status_usecase,
 )
+from airas.research.usecases.execution.rerun_verification import (
+    rerun_verification as rerun_verification_usecase,
+)
 
 
 @mcp.tool()
@@ -28,8 +31,8 @@ async def dispatch_experiment(
     Push the experiment code and the declarations first. "sanity" is the
     trial run on synthetic data, repeated as often as needed; "full" is the
     real run, and every full run is counted. When the run succeeds, the repository's
-    `verify` workflow starts by itself on it; do not start or re-run the
-    verification. Returns `workflow_run_id` and `html_url`. Requires
+    `verify` workflow starts by itself on it; do not start it (re-run it
+    with `rerun_verification` when it ends without its output). Returns `workflow_run_id` and `html_url`. Requires
     GH_PERSONAL_ACCESS_TOKEN.
     """
     return await dispatch_workflow(
@@ -50,7 +53,8 @@ async def dispatch_paper_build(
 
     Push the paper and its claims first. When the build succeeds, the
     repository's `verify_paper` workflow starts by itself on it; do not
-    start or re-run it. Returns `workflow_run_id` and `html_url`. Requires
+    start it (re-run it with `rerun_verification` when it ends without its
+    output). Returns `workflow_run_id` and `html_url`. Requires
     GH_PERSONAL_ACCESS_TOKEN.
     """
     return await dispatch_workflow(
@@ -95,6 +99,25 @@ async def cancel_experiment(
     had already finished. Requires GH_PERSONAL_ACCESS_TOKEN.
     """
     return await cancel_experiment_usecase(
+        _github_client(), github_owner, repository_name, workflow_run_id
+    )
+
+
+@mcp.tool()
+async def rerun_verification(
+    github_owner: str,
+    repository_name: str,
+    workflow_run_id: int,
+) -> dict[str, Any]:
+    """Re-run a verification run (`verify` or `verify_paper`), for one that ended without its output (failed or stopped).
+
+    It verifies the same experiment run or paper build again, at the same
+    commit, and is not another full run. Other workflow runs are refused.
+    `rerun` is False when the run is still running. Returns
+    `workflow_run_id`, `rerun` and `html_url`. Requires
+    GH_PERSONAL_ACCESS_TOKEN.
+    """
+    return await rerun_verification_usecase(
         _github_client(), github_owner, repository_name, workflow_run_id
     )
 
