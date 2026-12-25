@@ -181,18 +181,24 @@ def start_inference_server(server: dict) -> tuple[subprocess.Popen, dict]:
 
 
 def stop_inference_server(
-    started: subprocess.Popen, server: dict, record: dict, sampled: dict
+    started: subprocess.Popen,
+    server: dict,
+    record: dict,
+    sampled: dict,
+    max_memory_kibibytes: int,
 ) -> None:
     """推論サーバーを止め、記録（inference_server.json）と、ログのうち宣言した形に合う行（inference_server.log）を書く。"""
     # 止める前に、OS が持っている、サーバーのプロセスの木の、プロセスごとの最大のメモリ使用量（KiB）を読み、最大のものを取る
     # （実行中の測定も、木の中で最大のプロセスの値。コンテナで動かすと、モデルを持つのは子のプロセス）
+    # VmHWM は、それまでの最大を残さないことがあるので、実行中に読んだ VmHWM の最大（max_memory_kibibytes）とも比べる
     final = math.ceil(
         max(
-            (
+            max_memory_kibibytes,
+            *(
                 int(process_status(process).get("VmHWM", "0 kB").split()[0])
                 for process in process_tree(started.pid)
             ),
-            default=0,
+            0,
         )
         / 1024
     )

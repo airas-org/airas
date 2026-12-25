@@ -157,7 +157,7 @@ def _execute(mode: str) -> None:
         for path in config["outputs"] + config.get("watch_writes", [])
     ]
     try:
-        usage, server_sampled = run_and_monitor(
+        usage, server_sampled, server_max_memory_kibibytes = run_and_monitor(
             config["command"],
             environment,
             watched,
@@ -166,7 +166,13 @@ def _execute(mode: str) -> None:
             server_process.pid if server else None,
         )
         if server:
-            stop_inference_server(server_process, server, server_record, server_sampled)
+            stop_inference_server(
+                server_process,
+                server,
+                server_record,
+                server_sampled,
+                server_max_memory_kibibytes,
+            )
     finally:
         if proxy:
             started.terminate()
