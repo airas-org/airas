@@ -36,10 +36,6 @@ language, which says how each step is done in it:
    outputs, and the inference server or LLM proxy when the experiment
    calls an LLM. The examples and the meaning of every field are in
    `examples/execution/`.
-   Write the `location` of a dataset that holds test data only with the
-   Write or Edit tool: the verification counts any other tool call whose
-   arguments contain it (a shell command, a fetch, a subagent's prompt)
-   as an access to the test data, and the agent log cannot be rewritten.
 4. **Commit and push, and check the code against the specifications** as
    the language's file says. Never change a specification to make the
    code pass.

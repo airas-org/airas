@@ -22,7 +22,9 @@ be used.
    e.g. `arXiv:1706.03762v7`) and where its e-print is fetched from
    (`url`). The run fetches them and records their checksums; the
    declarations (`declare-research`) say what the research takes from
-   each.
+   each. A repository is listed the same way
+   (`github:<owner>/<repository>@<commit>`, with the `url` of its tar
+   at that commit), and only when the user gave its URL with the commit.
 
 **Output**: the search results in the agent log, and the papers the
 research uses listed under `literature`.

@@ -40,14 +40,25 @@ experiment code then implements what they name.
    implements; several implementations may point at one specification),
    the library parts the code uses
    (`axiom Library.<name>`), and `declaredCommit`, which
-   `write-experiment-code` fills in. Write the location of the test
-   data (`testData.locations`) only with the Write or Edit tool: the
-   verification counts any other tool call whose arguments contain it
-   (a shell command, a fetch, a subagent's prompt) as an access to the
-   test data, and the agent log cannot be rewritten.
+   `write-experiment-code` fills in.
    Define what a step computes (a metric, a mean) in a Lean file under
    `verification/lean/Specifications/`, import it in
    `Declarations.lean`, and call it by name from `behavior`.
+   The code returns a value with decimals as the integer
+   `value × 10^digits`. Define the digits once
+   (`def metricDigits : ℕ := 18`), outside the namespace, and give them
+   as the `configuration` of the specification; the `behavior` stays the
+   formula itself. Write a threshold for such a value as
+   `threshold * 10 ^ metricDigits`.
+   A specification written for this research has `origin := ""`. One
+   taken from another repository has the location it was taken from
+   (`github:<owner>/<repository>@<commit>/<path>#L<first>-L<last>`).
+   Declare that repository as literature, the same location as an entry
+   of the kind `code`, and its use as `C_UsesEntry` with the purpose
+   `specification` and the value `Specifications.<name>.origin`.
+   Declare also the function that connects the steps, with a
+   specification whose `behavior` composes the steps' definitions, and
+   state it with `C_ConnectsSteps`. Every `T0` contains that `c`.
 4. Follow `AGENTS.md` (宣言の書き方).
 5. Show the user the Lean of `T0` and of every `c`, and commit and push
    these files.
