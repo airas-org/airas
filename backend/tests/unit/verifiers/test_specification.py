@@ -1,4 +1,6 @@
-from airas.verification._shared.declared_specification import read_behaviors
+import pytest
+
+from airas.verification._shared.declared_specification import read_implementations
 from airas.verification.verifiers.lean.code_specification import read_checks
 
 
@@ -18,18 +20,22 @@ info: SPECIFICATION_CHECK other loadSpec built=true outside=[] library=[]"""
     }
 
 
-def test_read_behaviors_reads_the_code_location_and_the_reason_when_lean_cannot_read_it():
-    # 行は、論文 5 の仕様を新しい形に書き直したものと、字面でない書き方の仕様から、#print_behavior が出したもの
-    output = """Specifications.lean:310:0: info: SPECIFICATION_BEHAVIOR abc Specifications.createPromptSpec {"file":"src/scigym_once.py","function":"create_prompt","inputs":["instance"]}
-info: SPECIFICATION_BEHAVIOR abc Specifications.notLiteralSpec error Specifications.CodeLocation.file が、文字の字面でない
-info: SPECIFICATION_BEHAVIOR other Specifications.askSpec {"file":"src/other.py","function":"ask_model","inputs":[]}"""
-    assert read_behaviors(output, "abc") == {
-        "createPromptSpec": {
-            "file": "src/scigym_once.py",
-            "function": "create_prompt",
-            "inputs": ["instance"],
-        },
-        "notLiteralSpec": {
-            "error": "Specifications.CodeLocation.file が、文字の字面でない"
-        },
+def test_read_implementations_reads_the_declared_implementations_and_refuses_unclear_ones():
+    line = 'DECLARED_IMPLEMENTATION {} {{"file":"{}","inputs":["values"],"name":"steps.average","ranges":{{}},"specification":"averageSpec"}}'
+    same = line.format("abc", "src/steps.py")
+    assert read_implementations(
+        f"{same}\n{same}\n{line.format('other', 'src/other.py')}", "abc"
+    ) == {
+        "steps.average": {
+            "file": "src/steps.py",
+            "inputs": ["values"],
+            "ranges": {},
+            "specification": "averageSpec",
+        }
     }
+    with pytest.raises(ValueError, match="steps.average の宣言が 2 つ"):
+        read_implementations(f"{same}\n{line.format('abc', 'src/other.py')}", "abc")
+    with pytest.raises(ValueError, match="文字の字面でない"):
+        read_implementations(
+            "DECLARED_IMPLEMENTATION abc error x が、文字の字面でない", "abc"
+        )

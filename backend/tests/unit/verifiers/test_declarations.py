@@ -26,17 +26,18 @@ noncomputable def readSpec : Specification :=
     Output := String
     inputRange := fun _ _ => True
     outputRange := fun _ _ => True
-    behavior := {{ file := "src/steps.py", function := "read_partial", inputs := ["instance"] }} }}
+    behavior := fun c path => c.readText path }}
 
 def askSpec : Specification :=
   {{ Configuration := Unit, configuration := (), Input := String, Output := String,
     inputRange := fun _ _ => True, outputRange := fun _ _ => True,
-    behavior := {{ file := "src/steps.py", function := "ask_model", inputs := ["prompt"] }} }}
+    behavior := fun _ prompt => prompt }}
 
 end Specifications
 
 -- 提案の枝で、LLM を呼ぶ関数
-def llmP : DeclaredFunction := {{ name := "ask_model", specification := "askSpec", settings := [] }}
+def llmP : DeclaredImplementation :=
+  {{ name := "steps.ask_model", file := "src/steps.py", inputs := ["prompt"], specification := "askSpec", settings := [] }}
 '''
 
 
@@ -79,6 +80,7 @@ def test_every_query_to_the_declarations_runs_in_one_lean_and_only_password_line
         assert len(written) == 1
         for query in declarations.SPECIFICATION_QUERIES:
             assert f"#{query} " in written[0] and "Specifications.askSpec" in written[0]
+        assert "#print_implementations " in written[0]
         with pytest.raises(ValueError):
             declarations.tagged("DECLARED_ENTRIES")
     finally:
@@ -86,33 +88,43 @@ def test_every_query_to_the_declarations_runs_in_one_lean_and_only_password_line
 
 
 def test_the_judge_sees_one_specification_with_the_library_parts_and_the_function_that_points_to_it(
-    declared,
+    declared, monkeypatch, tmp_path
 ):
+    # 仕様が名前で呼ぶ定義は、宣言が import する、別のファイルにもある
+    (tmp_path / "MeanSpec.lean").write_text("def mean := 0\n", encoding="utf-8")
+    declared.write_text(f"import MeanSpec\n{DECLARATIONS}", encoding="utf-8")
+    monkeypatch.setattr(declarations, "LEAN", tmp_path)
+    monkeypatch.setattr(declarations, "TARGET_CLAIMS", declared)
     shown = declarations.specification_text("askSpec")
+    assert shown.startswith("def mean := 0\n\n")
     assert (
         "axiom Library.pathlib.Path.read_text" in shown
         and "structure ReadConfiguration" in shown
     )
     assert "def askSpec" in shown and "readSpec" not in shown
-    assert declarations.declared_call("askSpec").startswith(
+    assert declarations.declared_call("steps.ask_model").startswith(
         "-- 提案の枝で、LLM を呼ぶ関数\ndef llmP"
     )
-    with pytest.raises(
-        ValueError, match="readSpec を指す、宣言した関数の定義が 0 個ある"
-    ):
-        declarations.declared_call("readSpec")
+    with pytest.raises(ValueError, match="実装 steps.read の宣言の定義を読めない"):
+        declarations.declared_call("steps.read")
 
 
-def test_the_declaration_checksum_covers_both_files_at_the_run_commit_and_now(
+def test_the_declaration_checksum_covers_the_files_at_the_run_commit_and_now(
     declared, monkeypatch, tmp_path, stored
 ):
     claims = tmp_path / "TargetClaims.lean"
     claims.write_text("import Declarations\n", encoding="utf-8")
-    monkeypatch.setattr(assemble_record, "DECLARATIONS", declared)
-    monkeypatch.setattr(assemble_record, "TARGET_CLAIMS", claims)
+    # 宣言が import する仕様の正本も入る。検証機構が写すファイルと、置いていないライブラリは入らない
+    specification = tmp_path / "MeanSpec.lean"
+    specification.write_text("import Mathlib\n", encoding="utf-8")
+    (tmp_path / "CodeSpecificationTemplate.lean").write_text("", encoding="utf-8")
+    declared.write_text(f"import MeanSpec\n{DECLARATIONS}", encoding="utf-8")
+    monkeypatch.setattr(declarations, "LEAN", tmp_path)
+    monkeypatch.setattr(declarations, "TARGET_CLAIMS", claims)
     committed = {
-        declared.as_posix(): DECLARATIONS,
+        declared.as_posix(): f"import MeanSpec\n{DECLARATIONS}",
         claims.as_posix(): "import Declarations\n",
+        specification.as_posix(): "import Mathlib\n",
     }
     asked = []
 
@@ -129,6 +141,7 @@ def test_the_declaration_checksum_covers_both_files_at_the_run_commit_and_now(
     assert asked == [
         ("owner", "study", declared.as_posix(), "b" * 40),
         ("owner", "study", claims.as_posix(), "b" * 40),
+        ("owner", "study", specification.as_posix(), "b" * 40),
     ]
-    claims.write_text("import Declarations\n-- 足した主張\n", encoding="utf-8")
+    specification.write_text("import Mathlib\n-- 変えた仕様\n", encoding="utf-8")
     assert builder.declaration_checksum(False) != now

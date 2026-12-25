@@ -13,6 +13,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from airas.verification import declarations
+from airas.verification._shared import declared_specification
 from airas.verification._shared.step_time import report_time
 from airas.verification.constants import (
     CHECK_FIELDS,
@@ -38,6 +39,7 @@ from airas.verification.verifiers.formalization_faithfulness import (
     behavior,
     code_location,
     configuration,
+    proof,
     types,
     value_range,
 )
@@ -48,7 +50,10 @@ from airas.verification.verifiers.formalization_faithfulness.configuration impor
     configuration_record,
 )
 from airas.verification.verifiers.lean import code_specification, prove_tree
-from airas.verification.verifiers.llm_as_a_judge.code import code_llm_judgement
+from airas.verification.verifiers.llm_as_a_judge.code import (
+    code_llm_judgement,
+    theorem_judgement,
+)
 from airas.verification.verifiers.llm_as_a_judge.literature import literature_judgements
 
 # 検証を同時に回す数。LLM の判定を同時に投げる数でもある
@@ -127,7 +132,9 @@ def verify_without_lean(builder: Builder, record: dict, judge_model: str) -> dic
     どの検証も、記録と artifact と宣言だけを読み、ほかの検証の結果を使わないので、CHECK_WORKERS 個ずつ同時に回す。秒数は、検証ごとにログに出す。"""
     started = time.monotonic()
     calls, raw = record["calls"], builder.raw_calls
-    names = declarations.specification_names()
+    implementations = declared_specification.implementations()
+    in_rust = [n for n, i in implementations.items() if i["file"].endswith(".rs")]
+    names = [name for name in implementations if name not in in_rust]
     tasks: dict[str, Callable[[], object]] = {
         "mismatchedPromptCount": lambda: chat_template_mismatches(
             builder.inference_server, record["exchanges"]
@@ -148,6 +155,7 @@ def verify_without_lean(builder: Builder, record: dict, judge_model: str) -> dic
             ),
             [],
         ),
+        "proofs": lambda: proof_checks(builder, in_rust, judge_model),
         **{
             f"codeChecks.{name}": functools.partial(
                 code_check, builder, name, judge_model
@@ -166,12 +174,15 @@ def verify_without_lean(builder: Builder, record: dict, judge_model: str) -> dic
         results = dict(zip(tasks, pool.map(run, tasks), strict=False))
     report_time("Lean 以外の検証", started)
     training, interaction, states = results.pop("trainingAndInteractionChecks")
+    proofs, locked_crates = results.pop("proofs")
     return {
         key: value
         for key, value in results.items()
         if not key.startswith("codeChecks.")
     } | {
         "codeChecks": [results[f"codeChecks.{name}"] for name in names],
+        "proofs": proofs,
+        "lockedCrates": locked_crates,
         "trainingChecks": training,
         "interactionChecks": interaction,
         "modelStates": states,
@@ -198,9 +209,41 @@ def merged(record: dict, checks: dict) -> dict:
     )
 
 
+def proof_checks(
+    builder: Builder, names: list[str], judge_model: str
+) -> tuple[list[dict], list[str]]:
+    """Rust の実装 names の、証明の検査の結果と、Cargo.lock にある外部のクレート。定理の式は、証明ができている実装だけを LLM に判定させる。"""
+    if not names:
+        return [], []
+    checks, locked_crates = builder.attempt(
+        "proofs",
+        lambda: proof.proof_checks(builder.code_sources, names),
+        ([proof.unchecked(name, "検査できなかった") for name in names], []),
+    )
+
+    def judged(check: dict) -> dict:
+        if check["unprovedReasons"]:
+            return check
+        name = check["implementation"]
+        source = builder.code_sources[
+            declared_specification.implementations()[name]["file"]
+        ]
+        return check | {
+            "judgement": builder.attempt(
+                f"{name}.judgement",
+                lambda: theorem_judgement(source, check, judge_model),
+                {"verdict": "inconclusive", "reason": "判定が取れなかった"},
+            )
+        }
+
+    with ThreadPoolExecutor(max_workers=CHECK_WORKERS) as pool:
+        return list(pool.map(judged, checks)), locked_crates
+
+
 def code_check(builder: Builder, name: str, judge_model: str) -> dict:
-    """仕様 name の検査。検査ごとの秒数をログに出す。"""
+    """実装 name（Python）の検査。検査ごとの秒数をログに出す。"""
     sources = builder.code_sources
+    specification = declared_specification.implementations()[name]["specification"]
 
     def timed(key: str, compute, fallback):
         started = time.monotonic()
@@ -209,11 +252,12 @@ def code_check(builder: Builder, name: str, judge_model: str) -> dict:
         return value
 
     return {
-        "specification": name,
+        "implementation": name,
+        "specification": specification,
         "specificationCheck": timed(
             "specificationCheck",
             lambda: code_specification.specification_check(
-                builder.json(LIBRARY_NAMES_FILE), name
+                builder.json(LIBRARY_NAMES_FILE), specification
             ),
             {
                 "built": False,

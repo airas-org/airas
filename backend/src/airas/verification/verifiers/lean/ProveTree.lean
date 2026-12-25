@@ -378,6 +378,18 @@ def unfold? (e : Expr) : MetaM (Option Expr) := do
   | some body => return some body.headBeta
   | none => return none
 
+/-- 「かつ」の項のうち、実装の条件（Specification.implemented）を、宣言した実装のファイルの言語（.rs なら Rust）の側の条件に置き換える。
+置き換える前と同じ命題であることは、木の定理を足すときに、中核が確かめる。 -/
+partial def openImplemented (e : Expr) : MetaM Expr := do
+  match e.getAppFnArgs with
+  | (``And, #[a, b]) => return mkApp2 (mkConst ``And) (← openImplemented a) (← openImplemented b)
+  | (``MlReliabilityConditions.Specification.implemented, #[_, implementation]) =>
+    let some body ← unfold? e | return e
+    let (``ite, #[_, _, _, proof, check]) := body.getAppFnArgs | return e
+    let .lit (.strVal file) ← whnf (mkApp (mkConst ``MlReliabilityConditions.DeclaredImplementation.file) implementation) | return e
+    return if file.endsWith ".rs" then proof else check
+  | _ => return e
+
 /-- 名前が c と数字か（c3 など）。定義（C_…）に、研究の値を入れた命題の名前。 -/
 def isClaimName (name : Name) : Bool :=
   match name with
@@ -453,6 +465,8 @@ structure Report where
   way : String := ""
   /-- 足した定理の名前（未証明は空） -/
   theoremName : String := ""
+  /-- 節に添えるもの（見出しと文。定義 <信頼性条件>.shown の値） -/
+  shown : List (String × String) := []
   /-- 子をつなぐ形（and、or、implies、not）。末端の節は空 -/
   operator : String := ""
   children : Array Report := #[]
@@ -460,9 +474,11 @@ structure Report where
 instance : Inhabited Report := ⟨{ name := "", kind := "", verdict := "" }⟩
 
 partial def Report.toJson (report : Report) : Json :=
-  Json.mkObj ([("name", report.name), ("kind", report.kind), ("verdict", report.verdict), ("reason", report.reason), ("definition", report.definition),
+  let fields : List (String × Json) := [("name", report.name), ("kind", report.kind), ("verdict", report.verdict), ("reason", report.reason), ("definition", report.definition),
                ("counterexamples", Json.arr #[]), ("way", report.way), ("theorem", report.theoremName), ("operator", report.operator),
-               ("children", Json.arr (report.children.map Report.toJson))] : List (String × Json))
+               ("children", Json.arr (report.children.map Report.toJson))]
+  let shown : List (String × Json) := if report.shown.isEmpty then [] else [("shown", Lean.toJson report.shown)]
+  Json.mkObj (fields ++ shown)
 
 /-- 結果の、判定の言葉と、足した定理の名前。 -/
 def Outcome.verdict (outcome : Outcome) (way : String) : String :=
@@ -518,10 +534,11 @@ def addTheorem (name : Name) (type value : Expr) (heartbeats : Nat) : MetaM (Opt
     (fun error => do
       return some (shorten (← error.toMessageData.toString) 240))
 
-/-- 公理として置いた信頼性条件の文。外部サービスが返した値しか手に入らず、検証できないもの。前提（宣言した外部サービスがリストにある）が付くものは、前提が真のときだけ使う。 -/
+/-- 公理として置いた信頼性条件の文。外部サービスが返した値しか手に入らないか、外部のクレートの中身で、検証できないもの。前提（宣言した外部サービスがリストにある、クレートが Cargo.lock にある）が付くものは、前提が真のときだけ使う。 -/
 def placedConditionAxioms : List Name :=
   [``MlReliabilityConditions.UsesEnvironment.machineMatchesReturned.holds,
-   ``MlReliabilityConditions.CallsLlm.modelsMatchReturned.holds]
+   ``MlReliabilityConditions.CallsLlm.modelsMatchReturned.holds,
+   ``MlReliabilityConditions.Specification.cratesTrusted.holds]
 
 /-- 頼ってよい公理: Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文。
 ほかに、native_decide が足す補助の公理（名前に _native を含む）も頼ってよいものにする（一時的。カーネルの計算に戻すまで）。 -/
@@ -585,6 +602,26 @@ def leftUnproved? (e : Expr) : MetaM (Option String) := do
   match info.value with
   | .lit (.strVal reason) => return some reason
   | _ => return none
+
+/-- 節 e の先頭の記号に、定義 <記号>.<field>（引数は e と同じ、値は見出しと文の並び）が置かれていれば、その値。無いか、値まで計算できなければ空。 -/
+partial def attached (e : Expr) (field : String) : MetaM (List (String × String)) := do
+  let some head := e.getAppFn.constName? | return []
+  let env ← getEnv
+  let name := Name.mkStr head field
+  unless env.contains name do return []
+  let literal := fun (text : Expr) => match Kernel.whnf env {} text with
+    | .ok (.lit (.strVal value)) => some value
+    | _ => none
+  let rec items (list : Expr) : List (String × String) :=
+    match Kernel.whnf env {} list with
+    | .ok cons => match cons.getAppFnArgs with
+      | (``List.cons, #[_, first, rest]) =>
+        match literal (mkProj ``Prod 0 first), literal (mkProj ``Prod 1 first) with
+        | some title, some text => (title, text) :: items rest
+        | _, _ => items rest
+      | _ => []
+    | .error _ => []
+  return items (mkAppN (mkConst name) e.getAppArgs)
 
 def boolRefl (value : Bool) : Expr :=
   mkApp2 (mkConst ``Eq.refl [Level.one]) (mkConst ``Bool) (mkConst (if value then ``Bool.true else ``Bool.false))
@@ -695,6 +732,9 @@ def proveLeaf (label : String) (statement p : Expr) : ProverM (Outcome × String
   unless others.isEmpty do
     return (.unproved s!"sorry か、宣言していない axiom に頼る: {", ".intercalate others}", "")
   if let some reason ← leftUnproved? statement then return (.unproved reason, "")
+  let reasons ← attached statement "unproved"
+  unless reasons.isEmpty do
+    return (.unproved ("、".intercalate (reasons.map fun (title, text) => s!"{title}: {text}")), "")
   -- 公理として置いた信頼性条件は、中核に計算させない（片方の値に定義が無く、計算は止まる）
   for name in placedConditionAxioms do
     let (arguments, _, body) ← forallMetaTelescope (← inferType (mkConst name))
@@ -702,13 +742,13 @@ def proveLeaf (label : String) (statement p : Expr) : ProverM (Outcome × String
       if ← withReducible (isDefEq body statement) then
         -- 外部サービスを宣言していなければ、その場合でないので、公理は使わない
         if let some outcome ← vacuous? label statement p then return (outcome, "その場合でない（前提の否定を中核が計算）")
-        -- 公理の前提（宣言した外部サービスがリストにある）は、中核が計算する。真にならなければ、公理は使わない
+        -- 公理の前提は、中核が計算する。真にならなければ、公理は使わない
         for argument in arguments do
           if (← instantiateMVars argument).isMVar then
             let premise ← instantiateMVars (← inferType argument)
             match ← decideByKernel (label ++ "listed") premise premise with
             | (some (.proved proof), _) => argument.mvarId!.assign proof
-            | _ => return (.unproved "宣言した外部サービスが、公理として認めるリストに無い", "")
+            | _ => return (.unproved "公理の前提（外部サービスは認めるリストにあること、クレートは Cargo.lock にあること）が、真にならない", "")
         return (.proved (← instantiateMVars (mkAppN (mkConst name) arguments)), "公理として置いた信頼性条件")
   for (type, proof) in (← get).given do
     if type == statement then return (.proved proof, "与えた定理")
@@ -870,7 +910,7 @@ partial def proveNew (e : Expr) (depth : Nat) : ProverM (Outcome × Counts × Re
   | some "C" =>
     -- C は、信頼性条件の定義に引数を渡したもの。定義を開いて、その項を子にする
     let some inner ← unfold? body | leaf name "C" e e depth
-    node name "C" e inner depth ((body.getAppFn.constName?.map shortName).getD "")
+    node name "C" e (← openImplemented inner) depth ((body.getAppFn.constName?.map shortName).getD "")
   | some kind =>
     let (operator, parts) ← operands body
     -- 項に分かれない T（値の比較など）は、それ自体を計算する
@@ -899,7 +939,8 @@ partial def leaf (name kind : String) (statement p : Expr) (depth : Nat) : Prove
   let reason := match outcome with
     | .unproved reason => reason
     | _ => if way == "その場合でない（前提の否定を中核が計算）" then "その場合でない" else ""
-  return (outcome, Counts.of outcome, { name, kind, verdict := outcome.verdict way, reason, way, theoremName := outcome.theoremName })
+  return (outcome, Counts.of outcome,
+          { name, kind, verdict := outcome.verdict way, reason, way, theoremName := outcome.theoremName, shown := (← attached statement "shown") })
 
 /-- 途中の節。unfolded（e を展開した形）の項を子にして、子の結果から、e の定理か、否定の定理を足す。項のつなぎ方は、unfolded のいちばん外の形。 -/
 partial def node (name kind : String) (e unfolded : Expr) (depth : Nat) (definition : String) : ProverM (Outcome × Counts × Report) := do

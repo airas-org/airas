@@ -32,13 +32,22 @@ experiment code then implements what they name.
    verification leaves it, and every node above it, unverified.
 3. **Write `Declarations.lean`**: the values the research declares
    (`opaque` until decided), the specifications (in
-   `namespace Specifications`), the library parts the code uses
+   `namespace Specifications`; a specification's `behavior` is the
+   logic, written in Lean, that gives the output from the configuration
+   and the input), the implementations (`DeclaredImplementation`: the
+   name and the file of the function or the method, its arguments that
+   are the specification's input, and the name of the specification it
+   implements; several implementations may point at one specification),
+   the library parts the code uses
    (`axiom Library.<name>`), and `declaredCommit`, which
    `write-experiment-code` fills in. Write the location of the test
    data (`testData.locations`) only with the Write or Edit tool: the
    verification counts any other tool call whose arguments contain it
    (a shell command, a fetch, a subagent's prompt) as an access to the
    test data, and the agent log cannot be rewritten.
+   Define what a step computes (a metric, a mean) in a Lean file of its
+   own under `verification/lean/`, add it to `lakefile.toml` as a
+   `lean_lib`, and call it by name from `behavior`.
 4. Follow `AGENTS.md` (宣言の書き方).
 5. Show the user the Lean of `T0` and of every `c`, and commit and push
    both files.

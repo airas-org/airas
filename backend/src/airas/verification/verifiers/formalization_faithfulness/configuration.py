@@ -356,14 +356,18 @@ def passed_environment_variables() -> set[str]:
 
 
 def configuration_check(
-    sources: dict[str, str | None], specification_name: str
+    sources: dict[str, str | None], implementation_name: str
 ) -> dict:
     """構成の検証の結果。violations は、違反（無ければ空）。forwardedToJudge は、機械的に決まらず、LLM as a judge に回すもの。
 
     実験コードは、宣言した commit のものを読む。"""
-    code, source = declared_specification.declared_code(sources, specification_name)
+    code, source = declared_specification.declared_code(sources, implementation_name)
     return check_configuration(
-        declared_specification.configurations()[specification_name],
+        declared_specification.configurations()[
+            declared_specification.implementations()[implementation_name][
+                "specification"
+            ]
+        ],
         source,
         code["path"],
         code["name"],

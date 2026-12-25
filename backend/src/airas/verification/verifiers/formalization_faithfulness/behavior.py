@@ -432,9 +432,9 @@ def check_behavior(source: str, path: str, function_name: str) -> dict:
     }
 
 
-def behavior_check(sources: dict[str, str | None], specification_name: str) -> dict:
+def behavior_check(sources: dict[str, str | None], implementation_name: str) -> dict:
     """振る舞いの検証の結果。violations は、違反（無ければ空）。実験コードは、宣言した commit のものを読む。"""
-    code, source = declared_specification.declared_code(sources, specification_name)
+    code, source = declared_specification.declared_code(sources, implementation_name)
     return check_behavior(source, code["path"], code["name"])
 
 
