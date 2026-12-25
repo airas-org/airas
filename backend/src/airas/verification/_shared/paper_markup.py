@@ -3,6 +3,7 @@
 原稿の文は、\\target{<節>}{<文>}（偽の節を指す文は \\negtarget{<節>}{<文>}）で、ターゲット主張の木の節を 1 つ指す。
 節は、判定の木（verification/judgement.json）の、根からの名前の並び（T0/T3/c8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
 記録の値は \\val{<鍵>} で埋め込む。鍵は、判定の値（verification/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
+整数で持つ小数の値（値 × 10^桁数）は、\\val[<桁数の宣言の鍵>]{<鍵>} で埋め込む。
 宣言の値は \\decl{<鍵>} で埋め込む。鍵は、宣言の値（verification/declared.json。Declarations.lean の、名前空間の外にある値の定義）の欄をたどる名前（model.revision など）。
 """
 
@@ -11,7 +12,7 @@ import re
 from fractions import Fraction
 
 TARGET = re.compile(r"\\(neg)?target\{([^{}]+)\}\{((?:[^{}]|\{[^{}]*\})*)\}")
-VALUE = re.compile(r"\\val\{([^{}]+)\}")
+VALUE = re.compile(r"\\val(?:\[([^\[\]{}]+)\])?\{([^{}]+)\}")
 DECLARED_VALUE = re.compile(r"\\decl\{([^{}]+)\}")
 # 本文から外すもの: コメントと、参考文献の環境
 COMMENT = re.compile(r"(?<!\\)%.*$", re.M)
@@ -55,8 +56,8 @@ def node_verdicts(node: dict, prefix: str = "") -> dict[str, str]:
     return {path: child["verdict"] for path, child in tree_nodes(node, prefix).items()}
 
 
-def value_text(values: dict, key: str) -> str:
-    """鍵の値の、論文に書く文字。整数でない数は、小数点以下 4 桁。"""
+def value_text(values: dict, key: str, digits: int = 0) -> str:
+    """鍵の値の、論文に書く文字。整数でない数は、小数点以下 4 桁。digits は、整数で持つ小数の桁数。"""
     value = values
     for part in key.split("."):
         if isinstance(value, dict):
@@ -75,7 +76,7 @@ def value_text(values: dict, key: str) -> str:
         or isinstance(value, (int, float))
         and not isinstance(value, bool)
     ):
-        number = Fraction(value)
+        number = Fraction(value) / 10**digits
         return (
             str(number.numerator)
             if number.denominator == 1
@@ -94,8 +95,8 @@ def manuscript_body(source: str) -> str:
     )
 
 
-def embedded_keys(source: str) -> list[str]:
-    """原稿（コメントを除く）が埋め込む、記録の値の鍵。"""
+def embedded_keys(source: str) -> list[tuple[str, str]]:
+    """原稿（コメントを除く）が埋め込む、記録の値の、桁数の宣言の鍵（無ければ空）と、鍵。"""
     return sorted(set(VALUE.findall(COMMENT.sub("", source))))
 
 
@@ -104,11 +105,17 @@ def declared_keys(source: str) -> list[str]:
     return sorted(set(DECLARED_VALUE.findall(COMMENT.sub("", source))))
 
 
+def recorded_text(values: dict, declared: dict, digits: str, key: str) -> str:
+    """記録の値の、論文に書く文字。digits は、桁数の宣言の鍵（無ければ空）。"""
+    return value_text(values, key, int(value_text(declared, digits)) if digits else 0)
+
+
 def embedded_texts(source: str, values: dict, declared: dict) -> dict[str, str]:
-    """埋め込みの名前（記録の値は鍵、宣言の値は decl: と鍵）→ 論文に書く文字。記録の値が先で、それぞれ鍵の順。"""
-    return {key: value_text(values, key) for key in embedded_keys(source)} | {
-        f"decl:{key}": value_text(declared, key) for key in declared_keys(source)
-    }
+    """埋め込みの名前（記録の値は val: と桁数の宣言の鍵と : と鍵、宣言の値は decl: と鍵）→ 論文に書く文字。記録の値が先で、それぞれ鍵の順。"""
+    return {
+        f"val:{digits}:{key}": recorded_text(values, declared, digits, key)
+        for digits, key in embedded_keys(source)
+    } | {f"decl:{key}": value_text(declared, key) for key in declared_keys(source)}
 
 
 def sentences(source: str) -> list[tuple[str, str, bool]]:

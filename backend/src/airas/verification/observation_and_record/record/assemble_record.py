@@ -467,9 +467,8 @@ class Builder:
         """宣言のチェックサム（Declarations.lean と TargetClaims.lean と、そこから import する、研究が書いた Lean のファイル）。実験の run が起動された commit（GitHub が run に記録したもの）のファイルか、検証するファイルのもの。"""
         paths = declarations.declaration_files()
         if not at_experiment_run_commit:
-            return _declaration_checksum(
-                [path.read_text(encoding="utf-8") for path in paths]
-            )
+            # read_text は CRLF を LF に直すので、GitHub から取る中身と食い違う
+            return _declaration_checksum([path.read_bytes().decode() for path in paths])
         owner, name = self.repository.split("/")
         commit = self.experiment_run["head_sha"]
         return _declaration_checksum(
@@ -527,12 +526,13 @@ class Builder:
     def literature_entries(self) -> list[dict]:
         """宣言した記載ごとの、宣言した場所の文（取得した文献から読む）。宣言した意味は、文献の判定（llm_as_a_judge/literature.py）のために Builder に残す。"""
         entries: list[dict] = []
-        self.literature_meanings: list[list[str]] = []
+        # コードの記載は、意味を判定しない（None）
+        self.literature_meanings: list[list[str] | None] = []
         for entry in literature.declared_entries():
             source, path, first, last = literature.parse_location(entry["location"])
             data = self.read(f"literature/{literature.literature_file_name(source)}")
             content = literature.entry_content(
-                literature.archive_files(data), path, first, last
+                literature.archive_files(source, data), path, first, last
             )
             entries.append(
                 {
@@ -542,7 +542,9 @@ class Builder:
                     "headers": [],
                 }
             )
-            self.literature_meanings.append(entry["meaning"])
+            self.literature_meanings.append(
+                None if entry["isCode"] else entry["meaning"]
+            )
         return entries
 
     def calls(self, trace: dict) -> list[dict]:

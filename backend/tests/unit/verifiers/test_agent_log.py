@@ -122,58 +122,19 @@ def test_rewrites_and_pushes_after_the_run_are_counted_from_the_records_of_githu
     )
 
 
-def test_a_tool_call_naming_a_blacklisted_location_is_a_hit():
-    calls = agent_log.tool_calls(log())
-    assert agent_log.location_hits(calls, ["https://example.org/test.npz"]) == []
-    assert agent_log.location_hits(calls, ["https://example.org/paper"]) == [
-        {"toolUseId": "t2", "tool": "WebFetch", "location": "https://example.org/paper"}
-    ]
+def test_a_returned_line_equal_to_a_test_row_is_viewed_in_any_format():
+    rows = [[5, 0, 255], [1, 2, 3]]
+    hashes = row_hash.row_sha256s([2, 3], "|u1", struct.pack("6B", *rows[0], *rows[1]))
 
+    def viewed(text):
+        return agent_log.viewed_rows(
+            agent_log.tool_calls(log(text)), set(hashes), set()
+        )
 
-def test_writing_a_blacklisted_location_into_a_file_is_not_a_hit():
-    """宣言と実行の設定に場所を書く呼び出し（Write、Edit）は、一致にしない。Bash で書くと、一致になる。"""
-    location = "https://example.org/test.npz"
-    calls = [
-        {"id": "t1", "name": "Write", "input": {"content": location}},
-        {"id": "t2", "name": "Edit", "input": {"new_string": location}},
-        {"id": "t3", "name": "Bash", "input": {"command": f"echo {location} > a"}},
-    ]
-    assert [hit["toolUseId"] for hit in agent_log.location_hits(calls, [location])] == [
-        "t3"
-    ]
-
-
-def test_a_subagent_report_naming_a_blacklisted_location_is_not_a_hit():
-    """subagent が報告の文に場所を書いた呼び出し（SubagentHandback）は、一致にしない。subagent への依頼文（Agent）に書くと、一致になる。"""
-    location = "https://example.org/test.npz"
-    calls = [
-        {"id": "t1", "name": "SubagentHandback", "input": {"message": location}},
-        {"id": "t2", "name": "Agent", "input": {"prompt": f"read {location}"}},
-    ]
-    assert [hit["toolUseId"] for hit in agent_log.location_hits(calls, [location])] == [
-        "t2"
-    ]
-
-
-def test_a_returned_line_equal_to_a_test_row_is_a_hit_in_any_format():
-    rows = [[5, 0, 255, 17, 3, 9, 200, 41], [1, 2, 3, 4, 5, 6, 7, 8]]
-    blacklisted = set(
-        row_hash.row_sha256s([2, 8], "|u1", struct.pack("16B", *rows[0], *rows[1]))
-    )
-
-    def seen(text):
-        return [
-            hit["toolUseId"]
-            for hit in agent_log.content_hits(
-                agent_log.tool_calls(log(text)), blacklisted
-            )
-        ]
-
-    assert seen("5,0,255,17,3,9,200,41") == ["t1"]
-    assert seen("row: [5.0, 0.0, 255.0, 17.0, 3.0, 9.0, 200.0, 41.0]") == ["t1"]
-    assert seen("1 2 3 4 5 6 7 8\n5 0 255 17 3 9 200 41") == ["t1", "t1"]
-    assert seen("5,0,255,17,3,9,200,42") == []
-    assert seen("5,0,255,17") == []
+    assert viewed("5,0,255") == {hashes[0]}
+    assert viewed("row: [5.0, 0.0, 255.0]") == {hashes[0]}
+    assert viewed("1 2 3\n5 0 255") == set(hashes)
+    assert viewed("5,0,254") == set()
 
 
 def test_row_hashes_use_the_first_dimension_as_rows():
@@ -197,21 +158,17 @@ def pushed(lines, tool_use_ids, name="session.jsonl"):
     ]
 
 
-def test_check_counts_mismatches_and_hits():
+def test_check_counts_mismatches():
     lines = log()
     result = agent_log.check(
         {"session.jsonl": lines},
         pushed(lines, ["t1", "t2"]),
         {},
-        ["https://example.org/paper"],
-        set(),
     )
     assert result == {
         "toolCallCount": 2,
         "unanchoredToolCallCount": 0,
         "mismatchedAnchorCount": 0,
-        "locationHitCount": 1,
-        "contentHitCount": 0,
     }
     edited = [
         lines[0],
@@ -221,9 +178,9 @@ def test_check_counts_mismatches_and_hits():
         *lines[2:],
     ]
     assert (
-        agent_log.check(
-            {"session.jsonl": edited}, pushed(lines, ["t1", "t2"]), {}, [], set()
-        )["mismatchedAnchorCount"]
+        agent_log.check({"session.jsonl": edited}, pushed(lines, ["t1", "t2"]), {})[
+            "mismatchedAnchorCount"
+        ]
         == 1
     )
 
@@ -231,9 +188,7 @@ def test_check_counts_mismatches_and_hits():
 def test_a_tool_call_without_an_anchor_is_counted():
     """hook が動いていない間の呼び出しは、止めずに、数として返す。"""
     lines = log()
-    result = agent_log.check(
-        {"session.jsonl": lines}, pushed(lines, ["t1"]), {}, [], set()
-    )
+    result = agent_log.check({"session.jsonl": lines}, pushed(lines, ["t1"]), {})
     assert result["toolCallCount"] == 2 and result["unanchoredToolCallCount"] == 1
 
 
@@ -251,9 +206,7 @@ def test_a_call_rejected_before_running_is_not_counted_as_unanchored():
             "content": "<tool_use_error>InputValidationError: bad input</tool_use_error>",
         },
     )
-    result = agent_log.check(
-        {"session.jsonl": lines}, pushed(lines, ["t2"]), {}, [], set()
-    )
+    result = agent_log.check({"session.jsonl": lines}, pushed(lines, ["t2"]), {})
     assert result["toolCallCount"] == 2 and result["unanchoredToolCallCount"] == 0
 
 
@@ -354,9 +307,7 @@ def test_the_hook_pushes_the_new_lines_and_the_chain_head_to_the_origin_of_the_p
         "head": list(chain_heads(lines[:3]))[-1],
     }
     assert logs == {"session.jsonl": lines[:4], "agent-a1.jsonl": [lines[2]]}
-    assert (
-        agent_log.check(logs, values, starts, [], set())["mismatchedAnchorCount"] == 0
-    )
+    assert agent_log.check(logs, values, starts)["mismatchedAnchorCount"] == 0
 
 
 def test_from_now_pushes_only_the_lines_after_the_start(tmp_path):
@@ -395,19 +346,15 @@ def test_from_now_pushes_only_the_lines_after_the_start(tmp_path):
         }
     }
     assert logs == {"session.jsonl": lines[2:], "agent-a1.jsonl": [lines[0]]}
-    assert (
-        agent_log.check(logs, values, starts, [], set())["mismatchedAnchorCount"] == 0
-    )
+    assert agent_log.check(logs, values, starts)["mismatchedAnchorCount"] == 0
     # 始まりの前の行の道具の呼び出し（t1）は、数えない
-    assert agent_log.check(logs, values, starts, [], set())["toolCallCount"] == 2
+    assert agent_log.check(logs, values, starts)["toolCallCount"] == 2
     # 始まりより後ろの行を書き換えると、合わなくなる
     edited = {
         "session.jsonl": [lines[2], lines[3].replace(b"a page", b"b page")],
         "agent-a1.jsonl": [lines[0]],
     }
-    assert (
-        agent_log.check(edited, values, starts, [], set())["mismatchedAnchorCount"] == 1
-    )
+    assert agent_log.check(edited, values, starts)["mismatchedAnchorCount"] == 1
 
 
 def test_rewriting_the_local_log_after_it_was_pushed_does_not_match(tmp_path):
@@ -443,9 +390,7 @@ def test_rewriting_the_local_log_after_it_was_pushed_does_not_match(tmp_path):
     assert (
         logs["session.jsonl"] == lines
     )  # 積み上がっているのは、最初に足した行と、その後に増えた行
-    assert (
-        agent_log.check(logs, values, starts, [], set())["mismatchedAnchorCount"] == 1
-    )
+    assert agent_log.check(logs, values, starts)["mismatchedAnchorCount"] == 1
 
 
 def test_a_hidden_string_is_not_pushed_and_makes_the_later_anchors_mismatch(tmp_path):

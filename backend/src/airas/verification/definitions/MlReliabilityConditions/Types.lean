@@ -312,10 +312,8 @@ structure AgentLogCheck where
   checkedLocations : List String
   /-- 照合したブラックリストの、行ごとのハッシュ値 -/
   checkedRowHashes : List String
-  /-- 照合したブラックリストの場所のうち、書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数に現れた場所 -/
-  locationHits : List String
-  /-- 照合したブラックリストの場所のうち、中身の行が道具の戻り値に現れた場所 -/
-  contentHits : List String
+  /-- checkedRowHashes のうち、道具の戻り値に現れた行のもの -/
+  viewedRowHashes : List String
   /-- 検索の MCP ツールが返した文献（識別子と版） -/
   searchResults : List String
   /-- 検索の MCP ツールを通さずに文献を取得した呼び出しの数 -/
@@ -969,14 +967,14 @@ structure DeclaredLiterature where
 
 /-- 記載の種類。 -/
 inductive EntryKind where
-  | table | sentence | formula | figure
+  | table | sentence | formula | figure | code
   deriving DecidableEq, Inhabited
 
 /-- 参照する記載。 -/
 structure DeclaredEntry where
   /-- 場所（表の行と列、本文の文、数式、図） -/
   location : String
-  /-- 記載の種類（表、本文の文、数式、図） -/
+  /-- 記載の種類（表、本文の文、数式、図、コード） -/
   kind : EntryKind
   /-- 記載（値、引用する文、定義） -/
   content : String
@@ -986,14 +984,14 @@ structure DeclaredEntry where
 
 /-- 文献の用途。 -/
 inductive Purpose where
-  | comparison | definition | source | setting | claim | difference
+  | comparison | definition | source | setting | claim | difference | specification
   deriving DecidableEq, Inhabited
 
 /-- 用途。 -/
 structure DeclaredUse where
   /-- 文献の用途 -/
   purpose : Purpose
-  /-- 設定値の出典のときの、宣言した設定値（ほかは空） -/
+  /-- 設定値の出典のときは、宣言した設定値。仕様の出どころのときは、仕様 S が指す場所（<仕様>.origin）。ほかは空 -/
   value : String
   /-- 引用する研究との違いを言うときの、違いの項目（ほかは空） -/
   differences : List String

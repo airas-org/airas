@@ -271,9 +271,14 @@ abbrev BlacklistChecked (record : Record) (blacklist : Blacklist) : Prop :=
   (∀ u ∈ blacklist.locations, ∃ v ∈ record.agentLog.checkedLocations, A_AtMost u v ∧ A_AtMost v u)
     ∧ ∀ u ∈ blacklist.rowHashes, ∃ v ∈ record.agentLog.checkedRowHashes, A_AtMost u v ∧ A_AtMost v u
 
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：Lean に渡された、ブラックリストとの照合で一致があった場所（書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト blacklist の場所のどれとも一致しない。 -/
-abbrev BlacklistNotHit (record : Record) (blacklist : Blacklist) : Prop :=
-  ∀ u ∈ record.agentLog.locationHits ++ record.agentLog.contentHits, ∀ v ∈ blacklist.locations, ¬ (A_AtMost u v ∧ A_AtMost v u)
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：Lean に渡されたテストデータの行（行ごとのハッシュ値）のどれもが、道具の戻り値に現れた、ということはない。現れていない行が 1 つでもあれば真なので、99% を見ていても真になる。 -/
+abbrev TestDataNotFullyViewed (record : Record) : Prop :=
+  ¬ ∀ u ∈ record.agentLog.checkedRowHashes, ∃ v ∈ record.agentLog.viewedRowHashes, A_AtMost u v ∧ A_AtMost v u
+/-- TestDataNotFullyViewed の節を未検証にする理由（見出しと文）。 -/
+abbrev TestDataNotFullyViewed.unproved (record : Record) : List (String × String) :=
+  match record.agentLog.checkedRowHashes with
+  | [] => [("照合できない", "テストデータの行のハッシュ値が、記録に無い")]
+  | _ => []
 
 namespace FolderUse
 /-- コードの条件（Lean、A4）：Lean に渡された、フォルダ u の operation の関数の並びは、宣言した関数の並びと一致する。 -/
@@ -446,6 +451,30 @@ abbrev C_UsesCode (record : Record) (code : DeclaredCode) : Prop :=
   ∧ DigestMatches record ∧ UsesCode.readByParser record ∧ UsesCode.passedToLean record
   ∧ UsesCode.languageMatches record code ∧ UsesCode.gitDependenciesMatch record code ∧ UsesCode.executionMatches record code
 
+/-! ## 工程のつなぎ -/
+
+/-! ### 信頼性条件の定義 -/
+namespace ConnectsSteps
+/-- artifact への記録条件（公理、A1）：実験のプロセスの工程のつなぎの値（関数の呼び出し、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
+abbrev observed (record : Record) : Prop := A_Observed .osLevel (record.calls, record.processes)
+/-- artifact への記録条件（公理、A2）：実験のプロセスの工程のつなぎの値（関数の呼び出し、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
+abbrev recorded (record : Record) : Prop := A_RecordedIn record.artifact (record.calls, record.processes)
+/-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
+abbrev readByParser (record : Record) : Prop := A_Observed .parser (record.calls, record.processes)
+/-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
+abbrev passedToLean (record : Record) : Prop := A_PassedToLogicVerifier .lean (record.calls, record.processes)
+/-- コードの条件（Lean、A4）：Lean に渡された関数 function の呼び出しの数は、1 と一致する。 -/
+abbrev calledOnce (record : Record) (function : DeclaredImplementation) : Prop :=
+  A_AtMost (record.callsOf function.name).length 1 ∧ A_AtMost 1 (record.callsOf function.name).length
+end ConnectsSteps
+
+/-! ### 定義 -/
+/-- 工程を、関数 function でつないで実行する。 -/
+abbrev C_ConnectsSteps (record : Record) (function : DeclaredImplementation) : Prop :=
+  CommitCondition record ∧ ConnectsSteps.observed record ∧ ConnectsSteps.recorded record
+  ∧ DigestMatches record ∧ ConnectsSteps.readByParser record ∧ ConnectsSteps.passedToLean record
+  ∧ Specification.implemented record function ∧ ConnectsSteps.calledOnce record function
+
 /-! ## データセットのダウンロード -/
 
 /-! ### 信頼性条件の定義 -/
@@ -534,8 +563,13 @@ abbrev testLogIntact (record : Record) (function : DeclaredLoad) : Prop := ¬ (A
 abbrev testLogContinues (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → AgentLogContinues record
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（テストデータの場所を宣言した場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
 abbrev testBlacklistChecked (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → BlacklistChecked record function.testData
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（テストデータの場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない。 -/
-abbrev testDataNotViewed (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → BlacklistNotHit record function.testData
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：（テストデータの場所を宣言した場合）Lean に渡されたテストデータの行のどれもが、道具の戻り値に現れた、ということはない。 -/
+abbrev testDataNotViewed (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → TestDataNotFullyViewed record
+/-- testDataNotViewed の節を未検証にする理由（見出しと文）。 -/
+abbrev testDataNotViewed.unproved (record : Record) (function : DeclaredLoad) : List (String × String) :=
+  match function.testData.locations with
+  | [] => []
+  | _ => TestDataNotFullyViewed.unproved record
 end LoadsDataset
 
 /-! ### 定義 -/
@@ -588,8 +622,13 @@ abbrev answerLogIntact (record : Record) (function : DeclaredGeneration) : Prop 
 abbrev answerLogContinues (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → AgentLogContinues record
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）宣言したデータセット dataset の正解のブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
 abbrev answerBlacklistChecked (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → BlacklistChecked record function.answers
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したデータセット dataset の正解の場所のどれとも一致しない。 -/
-abbrev answersNotViewed (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → BlacklistNotHit record function.answers
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：（正解の場所を宣言した場合）Lean に渡された正解の行のどれもが、道具の戻り値に現れた、ということはない。 -/
+abbrev answersNotViewed (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → TestDataNotFullyViewed record
+/-- answersNotViewed の節を未検証にする理由（見出しと文）。 -/
+abbrev answersNotViewed.unproved (record : Record) (function : DeclaredGeneration) : List (String × String) :=
+  match function.answers.locations with
+  | [] => []
+  | _ => TestDataNotFullyViewed.unproved record
 end GeneratesDataset
 
 /-! ### 定義 -/
@@ -779,7 +818,7 @@ abbrev C_Splits (record : Record) (dataset : List (List ObservedValue)) (functio
   ∧ Splits.outputRowsFromInput record dataset train test ∧ Splits.countsMatch record function train test
   ∧ Splits.callMaps record dataset function train test ∧ Splits.noOverlap record train test
   ∧ Splits.testDataDeclared function ∧ AgentLogIntact record ∧ AgentLogContinues record
-  ∧ BlacklistChecked record function.testData ∧ BlacklistNotHit record function.testData
+  ∧ BlacklistChecked record function.testData ∧ TestDataNotFullyViewed record
   ∧ Splits.allRowsUsed record dataset train test
   ∧ SeedMatches record function.implementation.name function.seed ∧ GeneratorMatches record function.implementation.name function.generator
 
@@ -1664,6 +1703,9 @@ abbrev declarationsDifferOnly (record : Record) (entry : DeclaredEntry) (purpose
 abbrev codeDiffersOnly (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
   purpose.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf entry.location "code",
     ∀ u ∈ k.differingItems, ∃ v ∈ purpose.differences, A_AtMost u v ∧ A_AtMost v u
+/-- 文献の条件（Lean、A4）：（仕様の出どころの場合）仕様 S が指す場所は、宣言した文献の記載の場所と一致する。 -/
+abbrev specificationMatches (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.specification → A_AtMost purpose.value entry.location ∧ A_AtMost entry.location purpose.value
 end UsesEntry
 
 /-! ### 定義 -/
@@ -1672,6 +1714,7 @@ abbrev C_UsesEntry (record : Record) (entry : DeclaredEntry) (purpose : Declared
   CommitCondition record ∧ UsesEntry.comparisonBasisMatches record entry purpose ∧ UsesEntry.sourceMatches record entry purpose
   ∧ UsesEntry.settingMatches entry purpose ∧ UsesEntry.claimSupported record entry purpose
   ∧ UsesEntry.declarationsDifferOnly record entry purpose ∧ UsesEntry.codeDiffersOnly record entry purpose
+  ∧ UsesEntry.specificationMatches entry purpose
 
 /-! ## 論文の作成 -/
 

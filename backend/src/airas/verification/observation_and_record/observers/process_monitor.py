@@ -104,6 +104,7 @@ def run_and_monitor(
     watched: list[Path],
     watched_reads: list[Path],
     code_paths: list[str],
+    named_functions: list[str],
     server_process_id: int | None,
     language: str,
 ) -> tuple[dict, dict, int]:
@@ -111,6 +112,7 @@ def run_and_monitor(
 
     watched のファイル（フォルダ）への書き込みと、watched_reads のファイル（フォルダ）を読むために開くこと、外への接続は、
     見張り役が、observed_operations.json に記録する。推論サーバーのプロセスがあれば、同じ間隔で、別に測る。
+    named_functions は、宣言と主張に名前が書いてある関数。ほかの関数の中から呼ばれても、記録する。
     language は、実験コードの言語（languages.py の LANGUAGES の名前）。
     返すのは、実験のプロセスの使用量、推論サーバーの実行中の最大、実行中に読んだ推論サーバーの VmHWM の最大（KiB）。"""
     writes, process_id_file, environment_file = (
@@ -136,6 +138,11 @@ def run_and_monitor(
                 for argument in ("--watch-read", str(path))
             ],
             *[argument for path in code_paths for argument in ("--code", path)],
+            *[
+                argument
+                for name in named_functions
+                for argument in ("--function", name)
+            ],
             "--language",
             language,
             "--",

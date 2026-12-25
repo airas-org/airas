@@ -40,7 +40,7 @@ def traced(built, tmp_path):
         built
     )  # LLVM IR は、起動した場所の target から読む
 
-    def run(*arguments):
+    def run(*arguments, named=()):
         (tmp_path / "results").mkdir(exist_ok=True)
         (tmp_path / "reference").mkdir(exist_ok=True)
         (tmp_path / "reference/answer.txt").write_text("answer")
@@ -62,6 +62,7 @@ def traced(built, tmp_path):
                 "rust",
                 "--code",
                 str(TARGET / "src"),
+                *[argument for name in named for argument in ("--function", name)],
                 "--",
                 str(built / "experiment"),
                 *map(str, arguments),
@@ -251,6 +252,17 @@ def test_library_functions_are_recorded_only_from_the_outside(traced):
         ("shapes.repeat", {"n": 50}, sum(i % 7 for i in range(50))),
         ("shapes.small", {"x": 3}, 3),
     ]
+
+
+def test_a_named_library_function_is_recorded_inside_the_library(traced, tmp_path):
+    calls = traced("inner", 5, named=["shapes.small"])["calls"]
+    outer = next(i for i, c in enumerate(calls) if c["function"] == "shapes.repeat")
+    small = [c for c in calls if c["function"] == "shapes.small"]
+    assert [plain(call["returned"]) for call in small] == [0, 1, 2, 3, 4, 3]
+    assert [call["parent"] == outer for call in small] == [True] * 5 + [False]
+    # main.rs の側から、じかには呼ばれない関数
+    calls = traced("shapes", tmp_path, named=["shapes.inner"])["calls"]
+    assert ("shapes.inner", {"text": "答え"}, 6, False) in map(summary, calls)
 
 
 def test_writers_and_readers(traced):

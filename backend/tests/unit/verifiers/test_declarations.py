@@ -145,3 +145,18 @@ def test_the_declaration_checksum_covers_the_files_at_the_run_commit_and_now(
     ]
     specification.write_text("import Mathlib\n-- 変えた仕様\n", encoding="utf-8")
     assert builder.declaration_checksum(False) != now
+
+
+def test_named_functions_are_read_from_the_declarations_and_the_claims(
+    monkeypatch, tmp_path
+):
+    for name, text in (
+        (
+            "DECLARATIONS",
+            '{ name := "ste.ste", file := "src/ste.rs", version := "1.0.157" }',
+        ),
+        ("TARGET_CLAIMS", '(returnedOf record "main.Files.read_label")'),
+    ):
+        (tmp_path / name).write_text(text)
+        monkeypatch.setattr(declarations, name, tmp_path / name)
+    assert declarations.named_functions() == ["main.Files.read_label", "ste.ste"]

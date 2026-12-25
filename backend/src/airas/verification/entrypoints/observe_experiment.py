@@ -53,6 +53,7 @@ def run(mode: str) -> None:
         "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
     }
     commit = declarations.declared_commit()
+    named_functions = declarations.named_functions()
     subprocess.run(
         ["git", "worktree", "add", "--detach", str(EXECUTION), commit], check=True
     )
@@ -75,7 +76,7 @@ def run(mode: str) -> None:
     top = Path.cwd()
     os.chdir(EXECUTION)
     try:
-        _execute(mode)
+        _execute(mode, named_functions)
     finally:
         os.chdir(top)
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
@@ -108,7 +109,7 @@ def run(mode: str) -> None:
         )
 
 
-def _execute(mode: str) -> None:
+def _execute(mode: str, named_functions: list[str]) -> None:
     config = execution_config()
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
     RUN_OUTPUT.mkdir()
@@ -157,6 +158,7 @@ def _execute(mode: str) -> None:
             watched,
             [Path(path).resolve() for path in config.get("watch_reads", [])],
             code_paths,
+            named_functions,
             server_process.pid if server else None,
             config["language"],
         )

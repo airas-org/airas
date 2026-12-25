@@ -7,7 +7,12 @@ import asyncio
 import json
 import re
 
-from airas.verification._shared.paper_markup import DECLARED_VALUE, VALUE, value_text
+from airas.verification._shared.paper_markup import (
+    DECLARED_VALUE,
+    VALUE,
+    recorded_text,
+    value_text,
+)
 from airas.verification.constants import RELIABILITY_CONDITIONS
 
 VERDICTS = ("pass", "fail", "inconclusive")
@@ -69,14 +74,20 @@ def sentence_judgements(
     """文ごとの、LLM の判定（文、判定、理由）。文の埋め込みは、値に置き換え、鍵と値の並びも添えて見せる。"""
 
     def shown(text: str) -> str:
-        embedded = [f"{key} = {value_text(values, key)}" for key in VALUE.findall(text)]
+        embedded = [
+            f"{key} = {recorded_text(values, declared, digits, key)}"
+            for digits, key in VALUE.findall(text)
+        ]
         embedded += [
             f"{key} = {value_text(declared, key)} (declared)"
             for key in DECLARED_VALUE.findall(text)
         ]
         replaced = DECLARED_VALUE.sub(
             lambda match: value_text(declared, match[1]),
-            VALUE.sub(lambda match: value_text(values, match[1]), text),
+            VALUE.sub(
+                lambda match: recorded_text(values, declared, match[1] or "", match[2]),
+                text,
+            ),
         )
         return replaced + (
             f" (embedded values: {', '.join(embedded)})" if embedded else ""

@@ -6,7 +6,7 @@ OS の観測（os_trace.py）が、実験のプロセスを止めるたびに、
 戻り値の場所は、デバッグ情報に無いので、コンパイラが実行ファイルと一緒に出した LLVM IR の、関数の形から読む。
 最適化すると、関数が呼び出し元に埋め込まれて消えるので、実験コードは、最適化を切ってビルドしてあることが要る。
 
-見るのは、main.rs の側の関数すべてと、そこから呼ばれた lib.rs の側の関数。lib.rs の側の関数の中から呼ばれた、lib.rs の側の関数は見ない。
+見るのは、main.rs の側の関数すべてと、そこから呼ばれた lib.rs の側の関数。lib.rs の側の関数の中から呼ばれた、lib.rs の側の関数は、名指しされたもの（named）だけを見る。
 関数の、最初の命令（戻り先が分かる）、引数を置き終えた命令、戻り先の命令に、止まる印を置く。
 panic を受け止める所（__rust_try）にも置く。panic しても、しなくても戻って来るので、その間に抜けた関数が分かる。
 """
@@ -88,7 +88,7 @@ class Placed:
 
 
 class RustCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、named は名指しされた関数（ファイル.関数）、start は実験を起動した場所、events は OS の観測が記録した操作。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT: dict[str, str] = {}
@@ -96,12 +96,13 @@ class RustCalls:
     def __init__(
         self,
         code_paths: list[str],
+        named: set[str],
         start: str,
         events: list[dict],
         stops: Stops,
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
-        self.stops = stops
+        self.named, self.stops = named, stops
         self.signatures = read_signatures(Path(start, BUILD_FOLDER))
         self.calls: list[dict] = []
         self.programs: dict[str, Program | None] = {}
@@ -116,7 +117,7 @@ class RustCalls:
         """起動した（入れ替えた）プログラムが実験のものなら、印を置く。"""
         process, path = process_of(thread), link(f"/proc/{thread}/exe")
         if path not in self.programs:
-            program = Program(path, self.code_paths, self.signatures)
+            program = Program(path, self.code_paths, self.named, self.signatures)
             self.programs[path] = program if program.functions else None
         found = self.programs[path]
         self.placed[process] = None
@@ -157,7 +158,11 @@ class RustCalls:
         if place in placed.bodies and thread in self.entering:
             entered, function = self.entering.pop(thread), placed.bodies[place]
             outer = self._innermost(thread)
-            if not (function.in_library and outer and outer.function.in_library):
+            if (
+                function.name in self.named
+                or not function.in_library
+                or not (outer and outer.function.in_library)
+            ):
                 # parent は、同じスレッドで実行中の、外側の呼び出し（calls の番号）
                 entered.call |= {
                     "function": function.name,
@@ -392,6 +397,7 @@ class Program:
         self,
         path: str,
         code_paths: tuple[str, ...],
+        named: set[str],
         signatures: dict[str, tuple[str, str]],
     ):
         self.signatures = signatures
@@ -442,7 +448,9 @@ class Program:
         self.functions = [
             function
             for function in self.functions
-            if not function.in_library or function.start in called
+            if not function.in_library
+            or function.start in called
+            or function.name in named
         ]
 
     def _functions_of(

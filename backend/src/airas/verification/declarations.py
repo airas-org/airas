@@ -53,7 +53,8 @@ DECLARED_VALUE_FIELDS = {
     "DeclaredTraining": {"function": "implementation.name", "epoch": "epochFunction"},
 }
 ENTRY_JSON = """def entryJson (e : DeclaredEntry) : Lean.Json :=
-  Lean.Json.mkObj [("location", e.location), ("content", e.content), ("meaning", Lean.toJson e.meaning)]"""
+  Lean.Json.mkObj [("location", e.location), ("content", e.content), ("meaning", Lean.toJson e.meaning),
+    ("isCode", Lean.toJson (decide (e.kind = EntryKind.code)))]"""
 _ASKING = threading.Lock()
 
 
@@ -91,6 +92,12 @@ def declared_commit() -> str:
     return re.search(r'def declaredCommit : String := "([0-9a-f]{40})"', _text()).group(
         1
     )
+
+
+def named_functions() -> list[str]:
+    """宣言と主張に、名前（"ファイル.関数"）が書いてある関数。"""
+    text = _text() + TARGET_CLAIMS.read_text(encoding="utf-8")
+    return sorted(set(re.findall(r'"([A-Za-z_]\w*(?:\.\w+)+)"', text)))
 
 
 def library_names() -> list[str]:

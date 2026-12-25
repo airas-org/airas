@@ -23,6 +23,7 @@ from airas.verification.verifiers.formalization_faithfulness import (
     configuration,
 )
 from airas.verification.verifiers.lean import prove_tree
+from airas.verification.verifiers.llm_as_a_judge import literature as literature_judge
 
 
 def test_merged_puts_the_check_results_into_the_record():
@@ -143,11 +144,40 @@ def test_entry_content_reads_lines_from_e_print():
     )
     assert (
         literature.entry_content(
-            literature.archive_files(buffer.getvalue()), path, first, last
+            literature.archive_files(source, buffer.getvalue()), path, first, last
         )
         == "We measure the error of each model."
     )
-    assert literature.archive_files(gzip.compress(b"x\n")) == {"main.tex": b"x\n"}
+    assert literature.archive_files("arXiv:1", gzip.compress(b"x\n")) == {
+        "main.tex": b"x\n"
+    }
+
+
+def test_entry_content_reads_lines_from_a_repository_at_a_commit():
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        data = b"def a := 1\ndef b := 2\n"
+        info = tarfile.TarInfo(f"specs-{'a' * 40}/lean/Ste.lean")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    source, path, first, last = literature.parse_location(
+        f"github:owner/specs@{'a' * 40}/lean/Ste.lean#L2-L2"
+    )
+    assert source == f"github:owner/specs@{'a' * 40}"
+    assert (
+        literature.entry_content(
+            literature.archive_files(source, buffer.getvalue()), path, first, last
+        )
+        == "def b := 2"
+    )
+
+
+def test_the_meaning_of_code_is_not_judged(monkeypatch):
+    monkeypatch.setattr(literature_judge, "meaning_verdict", lambda *_: "pass")
+    entries = [{"location": "a", "content": "x"}, {"location": "b", "content": "y"}]
+    assert literature_judge.literature_judgements(entries, [["x"], None], "m") == [
+        {"location": "a", "aspect": "meaning", "verdict": "pass"}
+    ]
 
 
 def _str(text):
@@ -500,6 +530,25 @@ def test_the_remote_run_takes_the_tree_of_the_declared_commit(
     assert builder.remote_run() == remote | {"declaredCodeChecksum": tree}
     stored({})
     assert assemble_record.Builder(None, "r", "sanity", 1, "").remote_run() is None
+
+
+def test_the_declaration_checksum_is_the_same_for_a_file_with_crlf(
+    monkeypatch, tmp_path
+):
+    file = tmp_path / "Declarations.lean"
+    file.write_bytes(b"def a := 1\r\n")
+    monkeypatch.setattr(
+        assemble_record.declarations, "declaration_files", lambda: [file]
+    )
+
+    class Client:
+        def get_repository_content(self, *_: object) -> bytes:
+            return file.read_bytes()
+
+    builder: Any = assemble_record.Builder.__new__(assemble_record.Builder)
+    builder.repository, builder.client = "o/r", Client()
+    builder.experiment_run = {"head_sha": "c"}
+    assert builder.declaration_checksum(True) == builder.declaration_checksum(False)
 
 
 def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response():

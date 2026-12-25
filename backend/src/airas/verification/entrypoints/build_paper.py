@@ -9,6 +9,7 @@ from pathlib import Path
 
 from airas.verification._shared.paper_markup import (
     declared_keys,
+    embedded_keys,
     embedded_texts,
     node_verdicts,
     sentences,
@@ -40,17 +41,17 @@ def build(source_path: str) -> None:
     values = json.loads(VALUES.read_text(encoding="utf-8"))
     declared = (
         json.loads(DECLARED.read_text(encoding="utf-8"))
-        if declared_keys(source)
+        if declared_keys(source) or any(digits for digits, _ in embedded_keys(source))
         else {}
     )
     verdicts = node_verdicts(json.loads(JUDGEMENT.read_text(encoding="utf-8")))
     texts = embedded_texts(source, values, declared)
     definitions = [
-        "\\newcommand{\\val}[1]{\\csname val@#1\\endcsname}",
-        "\\newcommand{\\decl}[1]{\\csname decl@#1\\endcsname}",
+        "\\newcommand{\\val}[2][]{\\csname val:#1:#2\\endcsname}",
+        "\\newcommand{\\decl}[1]{\\csname decl:#1\\endcsname}",
     ]
     definitions += [
-        f"\\expandafter\\def\\csname {name.replace('decl:', 'decl@', 1) if name.startswith('decl:') else 'val@' + name}\\endcsname{{{_tex(text)}}}"
+        f"\\expandafter\\def\\csname {name}\\endcsname{{{_tex(text)}}}"
         for name, text in texts.items()
     ]
     (source_file.parent / "values.tex").write_text(

@@ -1,4 +1,4 @@
-"""文献の照合。宣言した文献（arXiv の識別子と版）の原稿（e-print）を取得し、宣言した記載が、宣言した場所にあるかを確かめる。
+"""文献の照合。宣言した文献（arXiv の識別子と版、または github:<所有者>/<リポジトリ>@<commit>）の原稿（e-print）かリポジトリの tar を取得し、宣言した記載が、宣言した場所にあるかを確かめる。
 
 記載は、表の 1 行と、その表の見出しの 1 行を、原稿の TeX のまま引用して宣言する。値は、見出しの列（column の文字を含むセル）と同じ位置の、行のセル。
 
@@ -19,7 +19,7 @@ from airas.verification import declarations
 from airas.verification.constants import DECLARATIONS, RUN_OUTPUT
 
 LOCATION = re.compile(
-    r"^(?P<source>[^/]+)/(?P<path>.+)#L(?P<first>\d+)-L(?P<last>\d+)$"
+    r"^(?P<source>github:[^/]+/[^/@]+@[0-9a-f]{40}|[^/]+)/(?P<path>.+)#L(?P<first>\d+)-L(?P<last>\d+)$"
 )
 SINGLE_FILE = "main.tex"
 
@@ -36,12 +36,16 @@ def parse_location(location: str) -> tuple[str, str, int, int]:
     return match["source"], match["path"], int(match["first"]), int(match["last"])
 
 
-def archive_files(data: bytes) -> dict[str, bytes]:
-    """原稿の中のファイル。tar でなければ、1 ファイルの TeX（gzip なら、ほどいたもの）を main.tex とする。"""
+def archive_files(source: str, data: bytes) -> dict[str, bytes]:
+    """原稿の中のファイル。tar でなければ、1 ファイルの TeX（gzip なら、ほどいたもの）を main.tex とする。
+    GitHub の tar は、いちばん上のフォルダ（<リポジトリ>-<commit>）を、パスから除く。"""
+    top = 1 if source.startswith("github:") else 0
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
             return {
-                member.name: archive.extractfile(member).read()
+                "/".join(member.name.split("/")[top:]): archive.extractfile(
+                    member
+                ).read()
                 for member in archive.getmembers()
                 if member.isfile()
             }

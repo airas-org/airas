@@ -120,8 +120,18 @@ def test_condition_definitions():
 
 def test_embedded_keys_skip_comments():
     assert paper_markup.embedded_keys(SOURCE.replace("% メモ 12", "% \\val{鍵}")) == [
-        "outputs.meanProposed.0"
+        ("", "outputs.meanProposed.0")
     ]
+
+
+def test_an_integer_with_declared_digits_is_shown_as_a_decimal():
+    source = SOURCE.replace("\\val{", "\\val[metricDigits]{")
+    assert paper_markup.embedded_texts(
+        source,
+        {"outputs": [["meanProposed", ["333333333333333333"]]]},
+        {"metricDigits": 18},
+    ) == {"val:metricDigits:outputs.meanProposed.0": "0.3333"}
+    assert paper.written_numbers(source) == []
 
 
 def test_lean_without_comments():
@@ -163,16 +173,16 @@ def test_declared_values_build(tmp_path, monkeypatch):
     build_paper.build(str(tmp_path / "main.tex"))
     definitions = (tmp_path / "values.tex").read_text(encoding="utf-8")
     assert (
-        "\\csname decl@model.revision\\endcsname{7fb38b9e}" in definitions
-        and "\\csname val@outputs.meanProposed.0\\endcsname{0.5000}" in definitions
+        "\\csname decl:model.revision\\endcsname{7fb38b9e}" in definitions
+        and "\\csname val::outputs.meanProposed.0\\endcsname{0.5000}" in definitions
     )
     assert (
-        "\\csname decl@limits.1\\endcsname{5}" in definitions
-        and "\\csname decl@code.dependencies.numpy\\endcsname{1.26.4}" in definitions
+        "\\csname decl:limits.1\\endcsname{5}" in definitions
+        and "\\csname decl:code.dependencies.numpy\\endcsname{1.26.4}" in definitions
     )
     embedded = json.loads((tmp_path / "embedded.json").read_text(encoding="utf-8"))
     assert [name for name, _ in embedded] == [
-        "outputs.meanProposed.0",
+        "val::outputs.meanProposed.0",
         "decl:code.dependencies.numpy",
         "decl:limits.1",
         "decl:model.revision",

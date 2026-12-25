@@ -76,11 +76,13 @@ function returned the value `r` for the input `x`. The specification has a confi
 output from the configuration and the input). Declarations under `Library.` are parts of third-party libraries. Trust them.
 The theorem should say: for every input in the input range of the specification, if the function returns a value, that value is the output that the behavior
 gives for the same input. Rust values and specification values have different types, so the theorem may relate them with conversions, for example from a list of
-digits to the integer it stands for. It is fine that the theorem says nothing about an input for which the function does not return a value.
+digits to the integer it stands for. When the output is a number with decimals, the function may return the integer `value × 10^digits`, with the digits
+that the configuration gives; the theorem then says that the returned value, divided by `10^digits`, is within one unit of the last digit (`1 / 10^digits`) of
+the output. It is fine that the theorem says nothing about an input for which the function does not return a value.
 
 Judge these three viewpoints separately.
 1. conclusion: does the conclusion compare the whole value that the function returned with the output of the behavior for the same input? It must not be weaker
-   than that, and it must not be true for reasons unrelated to the function.
+   than that (for the integer `value × 10^digits`: than a difference of at most `1 / 10^digits`), and it must not be true for reasons unrelated to the function.
 2. conversions: does every conversion give the value that the Rust value stands for, for the inputs and for the output? A conversion that ignores part of
    its argument, gives the same value for Rust values that stand for different values, or does the computation of the behavior by itself is wrong.
 3. premises: is every premise one of these: the function returned a value; the input is in the input range of the specification; an external part that is

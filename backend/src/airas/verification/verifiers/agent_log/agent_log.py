@@ -2,7 +2,7 @@
 
 改変の検知: 積み上がった行から、ハッシュチェーンを計算し直し、hook が commit の文に書いた値と比べる。ブランチの書き換えと削除は、GitHub の操作の記録で見る。
 続いていること: 実験の run の起動より後に、ブランチに足された commit があるかを、GitHub の操作の記録の時刻で見る。
-ブラックリストとの照合: 書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数を、場所（テストデータの配布元の URL など）と比べる。道具の戻り値を、行に分けて、中身（テストデータの行ごとのハッシュ値）と比べる。
+ブラックリストとの照合: 道具の戻り値を、行に分けて、テストデータの行ごとのハッシュ値と比べ、現れた行を挙げる。
 """
 
 import hashlib
@@ -16,8 +16,6 @@ from airas.verification.observation_and_record.observers.agent_log_hook import (
     chain_heads,
 )
 
-# 行の中の数が、これより少ない行は、中身の照合に使わない（短い行は、たまたま一致する）
-MINIMUM_ROW_LENGTH = 8
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
@@ -113,43 +111,24 @@ def tool_calls(lines: list[bytes]) -> list[dict]:
     ]
 
 
-# 手元のファイルに書くだけの道具と、subagent が報告の文を返すだけの道具。場所を書いていても、取りに行っていないので、一致にしない
-TOOLS_THAT_DO_NOT_RETRIEVE = ("Write", "Edit", "SubagentHandback")
+def viewed_rows(calls: list[dict], rows: set[str], lines: set[str]) -> set[str]:
+    """テストデータの行のうち、道具の戻り値の行に現れたもの（ハッシュ値）。
 
-
-def location_hits(calls: list[dict], locations: list[str]) -> list[dict]:
-    """取りに行かない道具を除く道具の呼び出しの引数に、場所のブラックリストの文字があるもの。"""
-    return [
-        {"toolUseId": call["id"], "tool": call["name"], "location": location}
-        for call in calls
-        if call["name"] not in TOOLS_THAT_DO_NOT_RETRIEVE
-        for location in locations
-        if location in json.dumps(call["input"], ensure_ascii=False)
-    ]
-
-
-def content_hits(
-    calls: list[dict], blacklisted: set[str], blacklisted_lines: set[str] = frozenset()
-) -> list[dict]:
-    """道具の戻り値の行のうち、ハッシュ値が、中身のブラックリストにあるもの。
-
-    blacklisted は、数の並びの行（書き方に依らない形）のハッシュ値。blacklisted_lines は、文の行（前後の空白を除いたもの）のハッシュ値。"""
-    hits = []
+    rows は、数の並びの行（書き方に依らない形）のハッシュ値。lines は、文の行（前後の空白を除いたもの）のハッシュ値。"""
+    viewed = set()
     for call in calls:
         for line in call["result"].splitlines():
-            numbers = NUMBER.findall(line)
-            if (
-                len(numbers) >= MINIMUM_ROW_LENGTH
-                and hashlib.sha256(canonical_row(numbers).encode()).hexdigest()
-                in blacklisted
-                or hashlib.sha256(line.strip().encode()).hexdigest()
-                in blacklisted_lines
-            ):
-                hits.append({"toolUseId": call["id"], "tool": call["name"]})
-    return hits
+            row = canonical_row(NUMBER.findall(line))
+            viewed |= {hashlib.sha256(row.encode()).hexdigest()} & rows
+            viewed |= {hashlib.sha256(line.strip().encode()).hexdigest()} & lines
+    return viewed
 
 
 ARXIV_URL = re.compile(r"arxiv\.org/(?:abs|pdf|e-print)/(\d{4}\.\d{4,5}(?:v\d+)?)")
+# commit まで書いた URL だけ
+GITHUB_URL = re.compile(
+    r"github\.com/([\w.-]+/[\w.-]+)/(?:tree|blob|commit)/([0-9a-f]{40})"
+)
 
 
 # 識別子（版があれば版も）。arXiv の URL か、「arXiv:」を付けた書き方
@@ -217,13 +196,15 @@ def _user_texts(lines: list[bytes]) -> list[str]:
     return texts
 
 
-def user_arxiv_ids(lines: list[bytes]) -> list[str]:
-    """ログの、利用者の発言にある arXiv の URL の、識別子と版。"""
+def user_sources(lines: list[bytes]) -> list[str]:
+    """ログの、利用者の発言にある arXiv と GitHub の URL の、識別子と版。"""
+    texts = list(_user_texts(lines))
     return sorted(
-        {
-            f"arXiv:{identifier}"
-            for text in _user_texts(lines)
-            for identifier in ARXIV_URL.findall(text)
+        {f"arXiv:{found}" for text in texts for found in ARXIV_URL.findall(text)}
+        | {
+            f"github:{repository}@{commit}"
+            for text in texts
+            for repository, commit in GITHUB_URL.findall(text)
         }
     )
 
@@ -232,9 +213,6 @@ def check(
     logs: dict[str, list[bytes]],
     pushed: list[dict],
     starts: dict[str, dict],
-    locations: list[str],
-    blacklisted: set[str],
-    blacklisted_lines: set[str] = frozenset(),
 ) -> dict:
     """ログ（名前 → 行）と、hook が commit の文に書いた値から、照合の結果を作る。
 
@@ -252,19 +230,17 @@ def check(
         "toolCallCount": len(calls),
         "unanchoredToolCallCount": len(unanchored),
         "mismatchedAnchorCount": len(mismatched),
-        "locationHitCount": len(location_hits(calls, locations)),
-        "contentHitCount": len(content_hits(calls, blacklisted, blacklisted_lines)),
     }
 
 
 def agent_log_record(branch: dict, locations: list[str], prepared: list[dict]) -> dict:
     """agent のログの照合の結果（Lean の AgentLogCheck の形）。branch は記録の組み立てが読んだログのブランチ
-    （assemble_record.Builder.read_agent_log_branch）、locations は場所のブラックリスト、prepared はデータの用意の記録（中身のブラックリスト）。"""
+    （assemble_record.Builder.read_agent_log_branch）、locations は用意したデータの場所、prepared はデータの用意の記録（テストデータの行ごとのハッシュ値）。"""
     logs, pushed, starts = branch["logs"], branch["pushed"], branch["starts"]
     activities = branch["activities"]
     rows = {row for entry in prepared for row in entry.get("testRowSha256s", [])}
     lines = {line for entry in prepared for line in entry.get("testLineSha256s", [])}
-    counted = check(logs, pushed, starts, locations, rows, lines)
+    counted = check(logs, pushed, starts)
     calls = [call for log_lines in logs.values() for call in tool_calls(log_lines)]
     return {
         "toolCallCount": counted["toolCallCount"],
@@ -276,14 +252,10 @@ def agent_log_record(branch: dict, locations: list[str], prepared: list[dict]) -
         ),
         "checkedLocations": locations,
         "checkedRowHashes": sorted(rows | lines),
-        "locationHits": sorted(
-            {hit["location"] for hit in location_hits(calls, locations)}
-        ),
-        # 中身の行が戻り値に現れたら、どの場所のものかは分けられないので、ブラックリストの場所をすべて挙げる
-        "contentHits": locations if content_hits(calls, rows, lines) else [],
+        "viewedRowHashes": sorted(viewed_rows(calls, rows, lines)),
         "searchResults": search_results(calls),
         "retrievalsOutsideSearch": retrievals_outside_search(calls),
-        "userUrls": user_arxiv_ids(
+        "userUrls": user_sources(
             [line for log_lines in logs.values() for line in log_lines]
         ),
     }

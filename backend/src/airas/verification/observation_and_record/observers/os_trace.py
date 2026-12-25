@@ -10,7 +10,7 @@
 
 使い方: python -m airas.verification.observation_and_record.observers.os_trace --output <記録> --process-id-file <ファイル>
           [--environment-file <実験に渡す環境変数>] --watch <見るファイル> ... [--watch-read <見るファイル> ...]
-          --language <実験コードの言語> --code <実験コードの置き場> ... -- <実験のコマンド>
+          --language <実験コードの言語> --code <実験コードの置き場> ... [--function <必ず見る関数> ...] -- <実験のコマンド>
 """
 
 import argparse
@@ -148,6 +148,7 @@ def trace(
     code_paths: list[str],
     process_id_file: Path,
     language: str,
+    named: set[str],
     watched_reads: set[str] = frozenset(),
 ) -> dict:
     root = os.fork()
@@ -172,7 +173,7 @@ def trace(
     reading: dict = {}
     in_read = {}
     stops = Stops()
-    function_calls = FUNCTION_CALLS[language](code_paths, start, events, stops)
+    function_calls = FUNCTION_CALLS[language](code_paths, named, start, events, stops)
     function_calls.on_exec(root)
     stops.resume(root)
     # プロセス → 親、起動と終了の時点（それまでに始まった呼び出しの数）。スレッドは入れない
@@ -417,6 +418,7 @@ if __name__ == "__main__":
     parser.add_argument("--watch", action="append", required=True)
     parser.add_argument("--watch-read", action="append", default=[])
     parser.add_argument("--code", action="append", required=True)
+    parser.add_argument("--function", action="append", default=[])
     parser.add_argument("--language", choices=sorted(FUNCTION_CALLS), required=True)
     parser.add_argument("command", nargs="+")
     arguments = parser.parse_args()
@@ -432,6 +434,7 @@ if __name__ == "__main__":
         [os.path.realpath(path) + os.sep for path in arguments.code],
         arguments.process_id_file,
         arguments.language,
+        set(arguments.function),
         {os.path.realpath(path) for path in arguments.watch_read},
     )
     arguments.output.write_text(

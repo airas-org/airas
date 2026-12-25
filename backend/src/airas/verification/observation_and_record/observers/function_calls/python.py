@@ -622,13 +622,18 @@ def python_stack(thread: int) -> list[dict]:
 
 
 class PythonCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。stops は使わない。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。関数はすべて見るので、named は使わない。stops も使わない。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT = {"PYTHONPERFSUPPORT": "1"}
 
     def __init__(
-        self, code_paths: list[str], start: str, events: list[dict], stops: Stops
+        self,
+        code_paths: list[str],
+        named: set[str],
+        start: str,
+        events: list[dict],
+        stops: Stops,
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
         self.calls: list[dict] = []
