@@ -45,12 +45,12 @@ experiment code then implements what they name.
    verification counts any other tool call whose arguments contain it
    (a shell command, a fetch, a subagent's prompt) as an access to the
    test data, and the agent log cannot be rewritten.
-   Define what a step computes (a metric, a mean) in a Lean file of its
-   own under `verification/lean/`, add it to `lakefile.toml` as a
-   `lean_lib`, and call it by name from `behavior`.
+   Define what a step computes (a metric, a mean) in a Lean file under
+   `verification/lean/Specifications/`, import it in
+   `Declarations.lean`, and call it by name from `behavior`.
 4. Follow `AGENTS.md` (宣言の書き方).
 5. Show the user the Lean of `T0` and of every `c`, and commit and push
-   both files.
+   these files.
 6. The push starts the `build_declarations` workflow by itself. It builds
    the Lean and proves the tree without a record, so every node that
    rests on the record comes out unverified. Follow it with
@@ -58,4 +58,4 @@ experiment code then implements what they name.
    Do not build the Lean on the local machine: whether it compiles is
    checked by this workflow.
 
-**Output**: `TargetClaims.lean` and `Declarations.lean`, committed, and built by `build_declarations`.
+**Output**: `TargetClaims.lean`, `Declarations.lean` and `Specifications/`, committed, and built by `build_declarations`.

@@ -164,12 +164,13 @@ async def download_workflow_artifacts(
     workflow_run_id: int,
     local_path: str,
 ) -> dict[str, Any]:
-    """Bring a run's verification output or paper back into the clone at `local_path`.
+    """Bring a run's verification output, paper or converted Lean back into the clone at `local_path`.
 
     Writes the artifacts `judgement` (from `verify`) and `paper-judgement`
-    (from `verify_paper`) under `verification/`, and `paper` (from the
-    paper build) under `paper/`, at the paths the workflow uploaded them
-    from. Commit them as they are. Any other artifact, the experiment's
+    (from `verify_paper`) under `verification/`, `paper` (from the paper
+    build) under `paper/`, and `generated` (from `prove`) as `Cargo.lock`
+    and `verification/lean/Generated/`, at the paths the workflow uploaded
+    them from. Commit them as they are. Any other artifact, the experiment's
     `run-output` included, is not downloaded and is listed in `skipped`.
     Requires GH_PERSONAL_ACCESS_TOKEN.
     """

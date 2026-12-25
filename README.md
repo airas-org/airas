@@ -138,6 +138,7 @@ The research repository's workflows choose where they run from repository variab
 | --- | --- |
 | `setup-repository` | `prepare_repository`, `set_github_actions_secrets` |
 | `search-papers` | `search_papers` |
+| `write-experiment-code` | `get_workflow_runs`, `get_experiment_run_status`, `download_workflow_artifacts` |
 | `run-experiments` | `dispatch_experiment`, `get_workflow_runs`, `get_experiment_run_status`, `download_workflow_artifacts`, `cancel_experiment`, `rerun_verification` |
 | `write-paper` | `dispatch_paper_build`, `get_workflow_runs`, `get_experiment_run_status`, `download_workflow_artifacts` |
 
