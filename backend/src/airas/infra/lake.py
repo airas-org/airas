@@ -8,6 +8,18 @@ def build(project: Path, *targets: str) -> None:
     subprocess.run(["lake", "build", *targets], cwd=project, check=True)
 
 
+def try_build(project: Path, target: str) -> tuple[bool, str]:
+    """ビルドして、通ったかと、出力を返す。"""
+    done = subprocess.run(
+        ["lake", "build", target],
+        cwd=project,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    return done.returncode == 0, done.stdout
+
+
 def run_lean_file(
     project: Path, file: Path | str, check: bool = False
 ) -> subprocess.CompletedProcess[str]:

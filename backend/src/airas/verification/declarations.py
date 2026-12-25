@@ -104,15 +104,23 @@ def specification_names() -> list[str]:
 
 
 def specification_text(name: str) -> str:
-    """namespace Specifications の中身から、ほかの仕様の定義を除いたもの（ライブラリの部品、型、その仕様）。"""
+    """仕様 name の文。namespace Specifications の中身から、ほかの仕様の定義を除いたもの（ライブラリの部品、型、その仕様）と、その前に、宣言が import する、研究が書いた Lean のファイル（仕様の正本など）。"""
     section = re.search(
         r"^namespace Specifications\n(.*?)^end Specifications", _text(), re.M | re.S
     ).group(1)
     blocks = [block.strip() for block in section.split("\n\n") if block.strip()]
+    imported = [
+        path.read_text(encoding="utf-8").strip()
+        for path in declaration_files()
+        if path not in (DECLARATIONS, TARGET_CLAIMS)
+    ]
     return "\n\n".join(
-        block
-        for block in blocks
-        if (found := SPECIFICATION.search(block)) is None or found.group(1) == name
+        imported
+        + [
+            block
+            for block in blocks
+            if (found := SPECIFICATION.search(block)) is None or found.group(1) == name
+        ]
     )
 
 

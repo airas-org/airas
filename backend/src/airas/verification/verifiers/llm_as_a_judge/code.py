@@ -6,6 +6,10 @@
 判定は、観点ごとに pass（仕様 S に反していない）、fail（反している）、inconclusive（決められない）。pass 以外は、理由が付く。
 全体の判定は、1 つでも fail なら fail。そうでなく、1 つでも inconclusive なら inconclusive。それ以外は pass。
 LLM に見せるのは、仕様 S、宣言した呼び出し、工程の関数とそこから使う自前の関数、工程をつなぐ部分のファイル、構成の検証が回した項目。
+
+Rust の実装は、計算が仕様どおりであることを Lean の証明で確かめるので、定理の式だけを判定させる（theorem_judgement）。
+観点は 3 つ。結論が実装と仕様を比べているか、Rust の値と仕様の値の対応、前提。
+
 判定は、機械的検証とは別の枠で残す。宣言した引数が、実際に渡されたかは、ここでは見ない（宣言と、観測した呼び出しを比べる行が、別にある）。
 LLM は、airas の LiteLLMClient で呼ぶ。名前は、その書き方に従う（RIKYU は「rikyu/<名前>」、鍵は RIKYU_API_KEY）。
 """
@@ -64,6 +68,30 @@ Each verdict is "pass", "fail", or "inconclusive".
 - pass: nothing on this viewpoint contradicts the specification. Leave the reason empty.
 - fail: something contradicts the specification. The reason states each point in one short sentence.
 - inconclusive: what is shown is not enough to decide, for example the code relies on a function that is not shown. The reason says what is missing."""
+THEOREM_VIEWPOINTS = ("conclusion", "conversions", "premises")
+THEOREM_INSTRUCTION = """You are reading one theorem written in Lean 4. Lean has already checked its proof. You judge only what the theorem says.
+
+The theorem is about a step function of an experiment, written in Rust. Aeneas translated the function to Lean mechanically: `f x = .ok r` means that the
+function returned the value `r` for the input `x`. The specification has a configuration, an input, an output, ranges, and a behavior (the logic that gives the
+output from the configuration and the input). Declarations under `Library.` are parts of third-party libraries. Trust them.
+The theorem should say: for every input in the input range of the specification, if the function returns a value, that value is the output that the behavior
+gives for the same input. Rust values and specification values have different types, so the theorem may relate them with conversions, for example from a list of
+digits to the integer it stands for. It is fine that the theorem says nothing about an input for which the function does not return a value.
+
+Judge these three viewpoints separately.
+1. conclusion: does the conclusion compare the whole value that the function returned with the output of the behavior for the same input? It must not be weaker
+   than that, and it must not be true for reasons unrelated to the function.
+2. conversions: does every conversion give the value that the Rust value stands for, for the inputs and for the output? A conversion that ignores part of
+   its argument, gives the same value for Rust values that stand for different values, or does the computation of the behavior by itself is wrong.
+3. premises: is every premise one of these: the function returned a value; the input is in the input range of the specification; an external part that is
+   passed to the function as an argument behaves as the part of the configuration it stands for? Any other premise, or premises that cannot all hold, is wrong.
+
+Answer with one JSON object and nothing else. It has one entry for each viewpoint:
+{"conclusion": {"verdict": "...", "reason": "..."}, "conversions": {...}, "premises": {...}}
+Each verdict is "pass", "fail", or "inconclusive".
+- pass: the theorem says what it should on this viewpoint. Leave the reason empty.
+- fail: it does not. The reason states each point in one short sentence.
+- inconclusive: what is shown is not enough to decide. The reason says what is missing."""
 VERDICTS = ("pass", "fail", "inconclusive")
 UNREADABLE = "LLM の返答を、決まった形で読めなかった"
 ANSWER_ATTEMPTS = 3
@@ -82,14 +110,14 @@ def step_source(source: str, path: str, function_name: str) -> str:
     )
 
 
-def read_answer(answer: str) -> dict:
+def read_answer(answer: str, viewpoint_names: tuple[str, ...]) -> dict:
     """LLM の返答から、観点ごとの判定と理由、全体の判定を読む。決まった形で読めない観点は、inconclusive にする。"""
     try:
         judgement = json.loads(re.search(r"\{.*\}", answer, re.S).group(0))
     except (AttributeError, ValueError):
         judgement = {}
     viewpoints = []
-    for name in VIEWPOINTS:
+    for name in viewpoint_names:
         entry = judgement.get(name) if isinstance(judgement, dict) else None
         verdict = entry.get("verdict") if isinstance(entry, dict) else None
         # 理由は、Lean の文字列としても渡す。制御文字は、空白にする
@@ -156,13 +184,42 @@ def ask(
         f"Step function and the functions it uses (Python):\n\n{step_text}\n\nFile that connects the steps (Python):\n\n{connecting_text}\n\n"
         f"Forwarded items:\n\n{items}"
     )
-    answer = _answer(model, INSTRUCTION, question)
-    return read_answer(answer) | {
-        "forwardedItems": forwarded,
+    return _judgement(model, INSTRUCTION, question, VIEWPOINTS) | {
+        "forwardedItems": forwarded
+    }
+
+
+def _judgement(
+    model: str, instruction: str, question: str, viewpoint_names: tuple[str, ...]
+) -> dict:
+    """LLM に聞いた、観点ごとの判定。LLM の名前、指示の文のハッシュ値、返答そのものも残す。"""
+    answer = _answer(model, instruction, question)
+    return read_answer(answer, viewpoint_names) | {
         "model": model,
-        "instructionSha256": hashlib.sha256(INSTRUCTION.encode()).hexdigest(),
+        "instructionSha256": hashlib.sha256(instruction.encode()).hexdigest(),
         "response": answer,
     }
+
+
+def _specification(implementation_name: str) -> str:
+    """実装が指す仕様 S の文と、その型の定義（テンプレート）。"""
+    template = (RELIABILITY_CONDITIONS / "CodeSpecificationTemplate.lean").read_text(
+        encoding="utf-8"
+    )
+    name = declared_specification.implementations()[implementation_name][
+        "specification"
+    ]
+    return f"{template.strip()}\n\n{declarations.specification_text(name)}"
+
+
+def theorem_judgement(source: str, proof: dict, model: str) -> dict:
+    """定理の式が、実装は仕様 S のとおりだと言っているかの、LLM の判定。source は実装の Rust のファイルの中身、proof は証明の検査の結果（formalization_faithfulness/proof.py）。"""
+    definitions = "\n\n".join(proof["definitions"]) or "(none)"
+    question = (
+        f"Specification (Lean 4):\n\n{_specification(proof['implementation'])}\n\nTheorem {proof['theoremName']} (Lean 4):\n\n{proof['statement']}\n\n"
+        f"Definitions the theorem uses (Lean 4):\n\n{definitions}\n\nFile of the step function (Rust):\n\n{source}"
+    )
+    return _judgement(model, THEOREM_INSTRUCTION, question, THEOREM_VIEWPOINTS)
 
 
 def code_llm_judgement(
@@ -180,21 +237,9 @@ def code_llm_judgement(
     connecting = sources[connecting_path]
     if connecting is None:
         raise ValueError(f"宣言した commit に {connecting_path} が無い")
-    template = (RELIABILITY_CONDITIONS / "CodeSpecificationTemplate.lean").read_text(
-        encoding="utf-8"
-    )
     return ask(
         model,
-        "\n\n".join(
-            [
-                template.strip(),
-                declarations.specification_text(
-                    declared_specification.implementations()[implementation_name][
-                        "specification"
-                    ]
-                ),
-            ]
-        ),
+        _specification(implementation_name),
         declarations.declared_call(implementation_name),
         step_source(source, code["path"], code["name"]),
         connecting,

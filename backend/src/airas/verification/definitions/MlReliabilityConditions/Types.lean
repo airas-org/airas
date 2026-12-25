@@ -271,6 +271,32 @@ structure CodeCheck where
   judgement : CodeJudgement
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
+/-- Rust の実装 1 つについての、証明の検査の結果。 -/
+structure ImplementationProof where
+  /-- 実装の名前 -/
+  implementation : String
+  /-- 実装が指す、仕様 S の名前 -/
+  specification : String
+  /-- 仕様 S の検査の結果 -/
+  specificationCheck : SpecificationCheck
+  /-- 定理の名前 -/
+  theoremName : String
+  /-- 定理の式 -/
+  statement : String
+  /-- 定理の式が使う、証明のファイルの定義（Rust の値と仕様 S の値の対応など） -/
+  definitions : List String
+  /-- 定理が頼る公理 -/
+  axioms : List String
+  /-- Rust から変換し直した Lean が、commit したものと同じか -/
+  convertedAgain : Bool
+  /-- 証明できていない理由。証明できていれば空 -/
+  unprovedReasons : List String
+  /-- 定理の式が、実装は仕様 S のとおりだと言っているかの、LLM as a judge の判定 -/
+  judgement : CodeJudgement
+  /-- 実装が使う外部のクレート（名前と版） -/
+  crates : List String
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
 /-- agent のログの照合の結果。 -/
 structure AgentLogCheck where
   toolCallCount : ℕ
@@ -1083,6 +1109,10 @@ structure Record where
   /-- 実験のプロセスが接続した相手（住所、番号） -/
   connections : List (String × ℕ)
   codeChecks : List CodeCheck
+  /-- Rust の実装の、証明の検査の結果 -/
+  proofs : List ImplementationProof
+  /-- Cargo.lock にある外部のクレート（名前と版） -/
+  lockedCrates : List String
   /-- 推論サーバーについて観測した値 -/
   server : ServerRecord
   /-- 中継が記録した、LLM の API とのやりとり -/

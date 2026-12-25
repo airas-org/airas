@@ -62,7 +62,8 @@ def test_the_step_is_shown_with_what_it_uses_and_without_the_other_functions():
 
 def test_each_viewpoint_gets_a_verdict_and_one_failure_makes_the_whole_fail():
     read = code_judge.read_answer(
-        "Here: " + answer(data_leak="fail", other="inconclusive")
+        "Here: " + answer(data_leak="fail", other="inconclusive"),
+        code_judge.VIEWPOINTS,
     )
     assert [viewpoint["name"] for viewpoint in read["viewpoints"]] == list(
         code_judge.VIEWPOINTS
@@ -81,10 +82,12 @@ def test_each_viewpoint_gets_a_verdict_and_one_failure_makes_the_whole_fail():
 
 
 def test_all_pass_is_pass_and_an_undecided_viewpoint_makes_the_whole_inconclusive():
-    assert code_judge.read_answer(answer())["verdict"] == "pass"
-    assert code_judge.read_answer(answer())["reason"] == ""
+    assert code_judge.read_answer(answer(), code_judge.VIEWPOINTS)["verdict"] == "pass"
+    assert code_judge.read_answer(answer(), code_judge.VIEWPOINTS)["reason"] == ""
     assert (
-        code_judge.read_answer(answer(forwarded="inconclusive"))["verdict"]
+        code_judge.read_answer(answer(forwarded="inconclusive"), code_judge.VIEWPOINTS)[
+            "verdict"
+        ]
         == "inconclusive"
     )
 
@@ -93,13 +96,16 @@ def test_a_viewpoint_that_cannot_be_read_is_inconclusive():
     missing = json.loads(answer())
     del missing["other"]
     missing["data_leak"] = {"verdict": "fine"}
-    read = code_judge.read_answer(json.dumps(missing))
+    read = code_judge.read_answer(json.dumps(missing), code_judge.VIEWPOINTS)
     assert read["verdict"] == "inconclusive"
     assert (
         read["reason"]
         == f"data_leak: {code_judge.UNREADABLE} / other: {code_judge.UNREADABLE}"
     )
-    assert code_judge.read_answer("no JSON here")["verdict"] == "inconclusive"
+    assert (
+        code_judge.read_answer("no JSON here", code_judge.VIEWPOINTS)["verdict"]
+        == "inconclusive"
+    )
 
 
 def test_the_judgement_shows_every_part_and_keeps_the_model_the_instruction_and_the_answer(

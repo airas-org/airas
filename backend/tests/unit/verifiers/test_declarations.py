@@ -88,9 +88,15 @@ def test_every_query_to_the_declarations_runs_in_one_lean_and_only_password_line
 
 
 def test_the_judge_sees_one_specification_with_the_library_parts_and_the_function_that_points_to_it(
-    declared,
+    declared, monkeypatch, tmp_path
 ):
+    # 仕様が名前で呼ぶ定義は、宣言が import する、別のファイルにもある
+    (tmp_path / "MeanSpec.lean").write_text("def mean := 0\n", encoding="utf-8")
+    declared.write_text(f"import MeanSpec\n{DECLARATIONS}", encoding="utf-8")
+    monkeypatch.setattr(declarations, "LEAN", tmp_path)
+    monkeypatch.setattr(declarations, "TARGET_CLAIMS", declared)
     shown = declarations.specification_text("askSpec")
+    assert shown.startswith("def mean := 0\n\n")
     assert (
         "axiom Library.pathlib.Path.read_text" in shown
         and "structure ReadConfiguration" in shown

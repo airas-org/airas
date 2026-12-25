@@ -48,6 +48,11 @@ def _checks() -> dict[str, dict]:
     return checks
 
 
+def library_parts(name: str) -> list[str]:
+    """仕様 S が、名前で指すライブラリの部品。"""
+    return _checks()[name]["library"]
+
+
 def specification_check(library_names: list[dict], name: str) -> dict:
     """仕様 S の検査の結果。built = 検査 1、declarationsOutsideLibrary = 検査 2、namesMissingFromLibrary = 検査 3。
     library_names は、実験の環境にライブラリの名前があったかの記録（実験の出力の library_names.json）。"""

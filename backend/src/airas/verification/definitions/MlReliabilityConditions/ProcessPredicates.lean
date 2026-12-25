@@ -78,6 +78,19 @@ abbrev Record.codeChecksOf (record : Record) (implementation : DeclaredImplement
   record.codeChecks.filter fun k => decide (A_AtMost k.implementation implementation.name ∧ A_AtMost implementation.name k.implementation
     ∧ A_AtMost k.specification implementation.specification ∧ A_AtMost implementation.specification k.specification)
 
+/-- 実装 implementation の証明の検査の結果（検証器は、Rust の実装ごとに 1 つ作る。Rust の実装でなければ空）。 -/
+abbrev Record.proofsOf (record : Record) (implementation : DeclaredImplementation) : List ImplementationProof :=
+  record.proofs.filter fun k => decide (A_AtMost k.implementation implementation.name ∧ A_AtMost implementation.name k.implementation
+    ∧ A_AtMost k.specification implementation.specification ∧ A_AtMost implementation.specification k.specification)
+
+/-- 実装 implementation の指す仕様 S の、検査の結果。 -/
+abbrev Record.specificationChecksOf (record : Record) (implementation : DeclaredImplementation) : List SpecificationCheck :=
+  (record.codeChecksOf implementation).map (·.specificationCheck) ++ (record.proofsOf implementation).map (·.specificationCheck)
+
+/-- Rust の実装 implementation が使う外部のクレート（名前と版）。 -/
+abbrev Record.cratesUsedBy (record : Record) (implementation : DeclaredImplementation) : List String :=
+  (record.proofsOf implementation).flatMap (·.crates)
+
 /-- 文献 source の場所 location の記載（無ければ空）。 -/
 abbrev Record.literatureEntriesOf (record : Record) (source location : String) : List LiteratureEntry :=
   record.literatureEntries.filter fun e => decide (A_AtMost e.source source ∧ A_AtMost source e.source ∧ A_AtMost e.location location ∧ A_AtMost location e.location)
@@ -141,8 +154,8 @@ abbrev DigestMatches (record : Record) : Prop := A_AtMost record.downloadedArtif
 namespace Specification
 /-- コードの条件（Lean、A4）：Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する。 -/
 abbrev complete (record : Record) (implementation : DeclaredImplementation) : Prop :=
-  List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) ((record.codeChecksOf implementation).map fun k =>
-      (k.specificationCheck.built, k.specificationCheck.declarationsOutsideLibrary, k.specificationCheck.namesMissingFromLibrary)) [(true, [], [])]
+  List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) ((record.specificationChecksOf implementation).map fun k =>
+      (k.built, k.declarationsOutsideLibrary, k.namesMissingFromLibrary)) [(true, [], [])]
 /-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、形式化の忠実性検証の「実装の宣言が指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する。 -/
 abbrev codeAtLocation (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.codeChecksOf implementation).map (·.codeLocationFound)) [true] ∧ A_AtMost [true] ((record.codeChecksOf implementation).map (·.codeLocationFound))
@@ -167,6 +180,47 @@ abbrev sideEffectsDeclared (record : Record) (implementation : DeclaredImplement
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
 abbrev judgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.codeChecksOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.codeChecksOf implementation).map (·.judgement.verdict))
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理「この工程の実験コード（Rust）が値を返したなら、その値は仕様 S の振る舞いのとおりである」の検査で、証明できていない理由の集まりは空の集まりと一致し、Rust から変換し直した Lean が commit したものと同じかどうかは true と一致し、定理が頼る公理のどれも、propext、Classical.choice、Quot.sound のどれかと一致する。 -/
+abbrev proved (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  ∃ p ∈ record.proofsOf implementation, (A_AtMost p.unprovedReasons [] ∧ A_AtMost [] p.unprovedReasons)
+    ∧ (A_AtMost p.convertedAgain true ∧ A_AtMost true p.convertedAgain)
+    ∧ ∀ a ∈ p.axioms, ∃ v ∈ ["propext", "Classical.choice", "Quot.sound"], A_AtMost a v ∧ A_AtMost v a
+/-- proved の節を未検証にする理由（見出しと文）。空でなければ、木は、真偽を付けずに、これを理由にする。 -/
+abbrev proved.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.proofsOf implementation).flatMap fun p => p.unprovedReasons.map fun reason => ("証明できていない", reason)
+/-- proved の節に、木が添えるもの（見出しと文）。 -/
+abbrev proved.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.proofsOf implementation).flatMap fun p => [("定理", p.theoremName), ("定理の式", p.statement)]
+    ++ (p.definitions.map fun text => ("定理の式が使う定義", text)) ++ (p.axioms.map fun name => ("使った公理", name))
+/-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「定理の式は、この工程の実験コードが値を返したなら、その値は仕様 S の振る舞いのとおりだと言っている」の判定は、pass と一致する。 -/
+abbrev theoremJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  A_AtMost ((record.proofsOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.proofsOf implementation).map (·.judgement.verdict))
+/-- theoremJudgedPass の節を未検証にする理由（判定と、その理由）。 -/
+abbrev theoremJudgedPass.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  ((record.proofsOf implementation).filter fun p => decide (¬ (A_AtMost p.judgement.verdict "pass" ∧ A_AtMost "pass" p.judgement.verdict))).map
+    fun p => (p.judgement.verdict, p.judgement.reason)
+/-- この工程の実験コードが使う外部のクレートは、その文書のとおりに動く。中身は検証しない。 -/
+opaque cratesBehave (record : Record) (implementation : DeclaredImplementation) : Prop
+/-- 外部のクレートの条件（公理（外部のクレート））：（外部のクレートを使う場合）この工程の実験コードが使う外部のクレートは、その文書のとおりに動く。中身は検証せず、信頼している。 -/
+abbrev cratesTrusted (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  A_AtMost 1 (record.cratesUsedBy implementation).length → cratesBehave record implementation
+/-- 使う外部のクレートがどれも Cargo.lock にあるなら、上の条件を公理として置く。 -/
+axiom cratesTrusted.holds (record : Record) (implementation : DeclaredImplementation)
+    (listed : ∀ c ∈ record.cratesUsedBy implementation, c ∈ record.lockedCrates) : cratesTrusted record implementation
+/-- cratesTrusted の節に、木が添えるもの（見出しと文）。 -/
+abbrev cratesTrusted.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.cratesUsedBy implementation).map fun crate => ("信頼している外部のクレート", crate)
+
+/-- この工程の実験コードは、仕様 S のとおりに書かれている。Rust の実装は証明で、ほかの実装はコードの検査と LLM as a judge で確かめる。木には、その実装の言語の側の条件だけが並ぶ。 -/
+abbrev implemented (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  if A_AtMost 1 (record.proofsOf implementation).length then
+    complete record implementation ∧ proved record implementation ∧ theoremJudgedPass record implementation ∧ cratesTrusted record implementation
+  else
+    complete record implementation ∧ codeAtLocation record implementation
+    ∧ typesCorrespond record implementation ∧ rangesMatch record implementation
+    ∧ configurationInCode record implementation ∧ callsInConfiguration record implementation
+    ∧ failuresReported record implementation ∧ sideEffectsDeclared record implementation
+    ∧ judgedPass record implementation
 end Specification
 
 /-- コードの条件（Lean、A4）：関数 function のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する。 -/
@@ -489,11 +543,7 @@ end LoadsDataset
 abbrev C_LoadsDataset (record : Record) (files : List ObservedDatasetFile) (function : DeclaredLoad) (dataset : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ LoadsDataset.observed record ∧ LoadsDataset.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ LoadsDataset.readByParser record ∧ LoadsDataset.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ LoadsDataset.callCountMatches record function ∧ LoadsDataset.callCountWithinLimit record function ∧ LoadsDataset.functionMatches record function
   ∧ LoadsDataset.callMaps record files function dataset ∧ LoadsDataset.rowCountMatches files dataset ∧ LoadsDataset.fieldNamesMatch files dataset ∧ LoadsDataset.valuesMatch files dataset
   ∧ LoadsDataset.folderUnchanged record files ∧ LoadsDataset.fieldsDeclared files function dataset
@@ -547,11 +597,7 @@ end GeneratesDataset
 abbrev C_GeneratesDataset (record : Record) (function : DeclaredGeneration) (dataset : List ObservedValue) : Prop :=
   CommitCondition record ∧ GeneratesDataset.observed record ∧ GeneratesDataset.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ GeneratesDataset.readByParser record ∧ GeneratesDataset.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ GeneratesDataset.callCountMatches record function ∧ GeneratesDataset.callCountWithinLimit record function ∧ GeneratesDataset.functionMatches record function
   ∧ GeneratesDataset.callMaps record function dataset ∧ GeneratesDataset.rowCountMatches function dataset ∧ GeneratesDataset.fieldsMatch function dataset
   ∧ GeneratesDataset.answerOnlyToDeclared record function dataset
@@ -605,11 +651,7 @@ end InteractsWithEnvironment
 abbrev C_InteractsWithEnvironment (record : Record) (environment : List ObservedValue) (inputs : List (List ObservedValue)) (function : DeclaredInteraction) (observations : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ InteractsWithEnvironment.observed record ∧ InteractsWithEnvironment.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ InteractsWithEnvironment.readByParser record ∧ InteractsWithEnvironment.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ InteractsWithEnvironment.functionMatches record function ∧ CallsInSeries record function.implementation.name
   ∧ InteractsWithEnvironment.callMaps record environment inputs function observations
   ∧ FromEarlierInSeries record function.implementation.name inputs.flatten
@@ -646,11 +688,7 @@ end ComputesStatistics
 abbrev C_ComputesStatistics (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredStatisticsComputation) (statistics : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ ComputesStatistics.observed record ∧ ComputesStatistics.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ ComputesStatistics.readByParser record ∧ ComputesStatistics.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ ComputesStatistics.functionMatches record function ∧ ComputesStatistics.callMaps record dataset function statistics
   ∧ ComputesStatistics.onlyInputData record dataset function
 
@@ -685,11 +723,7 @@ end Preprocesses
 abbrev C_Preprocesses (record : Record) (dataset statistics : List (List ObservedValue)) (function : DeclaredPreprocess) (preprocessed : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Preprocesses.observed record ∧ Preprocesses.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ Preprocesses.readByParser record ∧ Preprocesses.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ Preprocesses.callCountMatches record function ∧ Preprocesses.callCountWithinLimit record function ∧ Preprocesses.functionMatches record function
   ∧ Preprocesses.callMaps record dataset statistics function preprocessed
   ∧ SeedMatches record function.implementation.name function.seed ∧ GeneratorMatches record function.implementation.name function.generator
@@ -740,11 +774,7 @@ end Splits
 abbrev C_Splits (record : Record) (dataset : List (List ObservedValue)) (function : DeclaredSplit) (train test : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Splits.observed record ∧ Splits.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ Splits.readByParser record ∧ Splits.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ Splits.callCountMatches record function ∧ Splits.callCountWithinLimit record function ∧ Splits.functionMatches record function
   ∧ Splits.outputRowsFromInput record dataset train test ∧ Splits.countsMatch record function train test
   ∧ Splits.callMaps record dataset function train test ∧ Splits.noOverlap record train test
@@ -810,11 +840,7 @@ end InitializesModel
 abbrev C_InitializesModel (record : Record) (function : DeclaredInitialize) (weightFiles : List (Option ObservedFile)) (model : List ObservedValue) : Prop :=
   CommitCondition record ∧ InitializesModel.observed record ∧ InitializesModel.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ InitializesModel.readByParser record ∧ InitializesModel.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ InitializesModel.functionMatches record function ∧ InitializesModel.callMaps record function weightFiles model ∧ InitializesModel.layersMatch record function model
   ∧ SeedMatches record function.implementation.name function.seed ∧ GeneratorMatches record function.implementation.name function.generator
 
@@ -864,11 +890,7 @@ end Trains
 abbrev C_Trains (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredTraining) (settings : DeclaredTrainingSettings) (trainedModel : List ObservedValue) : Prop :=
   CommitCondition record ∧ Trains.observed record ∧ Trains.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ Trains.readByParser record ∧ Trains.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ Trains.settingsMatch record function settings ∧ Trains.settingsInRanges record function settings
   ∧ Trains.callMaps record model data function trainedModel ∧ Trains.onlyInputData record model data function
   ∧ Trains.epochCountMatches record function settings ∧ Trains.epochCountWithinLimit record function settings
@@ -929,11 +951,7 @@ end SelectsModel
 abbrev C_SelectsModel (record : Record) (candidates : List (List ObservedValue)) (function : DeclaredSelection) (model : List ObservedValue) : Prop :=
   CommitCondition record ∧ SelectsModel.observed record ∧ SelectsModel.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ SelectsModel.readByParser record ∧ SelectsModel.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ SelectsModel.functionMatches record function
   ∧ SelectsModel.selectedFromTrials candidates model ∧ SelectsModel.trialsScored record candidates model
   ∧ SelectsModel.bestByMaximum record candidates function model ∧ SelectsModel.bestByMinimum record candidates function model
@@ -971,11 +989,7 @@ end CombinesModels
 abbrev C_CombinesModels (record : Record) (models : List (List ObservedValue)) (function : DeclaredCombination) (model : List ObservedValue) : Prop :=
   CommitCondition record ∧ CombinesModels.observed record ∧ CombinesModels.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ CombinesModels.readByParser record ∧ CombinesModels.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ CombinesModels.functionMatches record function ∧ CombinesModels.callMaps record models function model
   ∧ CombinesModels.onlyModels record models function ∧ CombinesModels.modelCountMatches function models
 
@@ -1016,11 +1030,7 @@ end SavesAndLoadsModel
 abbrev C_SavesAndLoadsModel (record : Record) (model : ObservedValue) (function : DeclaredSaveLoad) (loadedModel : ObservedValue) : Prop :=
   CommitCondition record ∧ SavesAndLoadsModel.observed record ∧ SavesAndLoadsModel.recorded record
   ∧ ArgumentsRead record function.save.name ∧ DigestMatches record ∧ SavesAndLoadsModel.readByParser record ∧ SavesAndLoadsModel.passedToLean record
-  ∧ Specification.complete record function.save ∧ Specification.codeAtLocation record function.save
-  ∧ Specification.typesCorrespond record function.save ∧ Specification.rangesMatch record function.save
-  ∧ Specification.configurationInCode record function.save ∧ Specification.callsInConfiguration record function.save
-  ∧ Specification.failuresReported record function.save ∧ Specification.sideEffectsDeclared record function.save
-  ∧ Specification.judgedPass record function.save
+  ∧ Specification.implemented record function.save
   ∧ SavesAndLoadsModel.functionMatches record function
   ∧ SavesAndLoadsModel.saveMaps record model function ∧ SavesAndLoadsModel.loadMaps record function loadedModel ∧ SavesAndLoadsModel.savedFileLoaded record function
   ∧ SavesAndLoadsModel.saveEpochCountMatches record function ∧ SavesAndLoadsModel.saveEpochMatches record function
@@ -1062,11 +1072,7 @@ end Infers
 abbrev C_Infers (record : Record) (model : List ObservedValue) (data : List (List ObservedValue)) (function : DeclaredInference) (predictions : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Infers.observed record ∧ Infers.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ Infers.readByParser record ∧ Infers.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ Infers.functionMatches record function ∧ Infers.callMaps record model data function predictions ∧ Infers.noTargetsInInput record function
   ∧ Infers.modelStateCountMatches record function ∧ Infers.modelUnchanged record function ∧ Infers.modeMatches record function
   ∧ SeedMatches record function.implementation.name function.seed ∧ GeneratorMatches record function.implementation.name function.generator
@@ -1211,11 +1217,7 @@ end CreatesPrompts
 abbrev C_CreatesPrompts (record : Record) (data : List (List ObservedValue)) (requiredData : List (List ObservedValue)) (function : DeclaredPromptCreation) (prompts : List ObservedValue) : Prop :=
   CommitCondition record ∧ CreatesPrompts.observed record ∧ CreatesPrompts.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ CreatesPrompts.readByParser record ∧ CreatesPrompts.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ CreatesPrompts.promptWritersMatch record function ∧ CreatesPrompts.promptWriteCountsMatch record function
   ∧ CreatesPrompts.promptWriteCountsWithinLimit record function
   ∧ CallsInSeries record function.implementation.name ∧ CallsWithinSeriesLimit record function.implementation.name function.perSeriesLimit
@@ -1316,11 +1318,7 @@ end CallsLlm
 abbrev C_CallsLlm (record : Record) (prompts : List ObservedValue) (function : DeclaredLlmCall) (modelName : String) (settings : DeclaredLlmSettings) (responses : List ObservedValue) : Prop :=
   CommitCondition record ∧ CallsLlm.observed record ∧ CallsLlm.recorded record ∧ CallsLlm.exchangesObserved record ∧ CallsLlm.exchangesRecorded record ∧ CallsLlm.connectionsOnlyRelay record function
   ∧ ArgumentsRead record function.implementation.name ∧ CallsLlm.modelsMatchReturned record function ∧ DigestMatches record ∧ CallsLlm.readByParser record ∧ CallsLlm.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ CallsLlm.responseWritersMatch record function ∧ CallsLlm.responseWriteCountsMatch record function ∧ CallsLlm.responseWriteCountsWithinLimit record function
   ∧ CallsLlm.requestsMatch record function settings
   ∧ CallsLlm.promptReadersMatch record function ∧ CallsLlm.promptReadCountsMatch record function ∧ CallsLlm.promptReadCountsWithinLimit record function
@@ -1379,11 +1377,7 @@ end ExtractsOutputs
 abbrev C_ExtractsOutputs (record : Record) (responses : List ObservedValue) (function : DeclaredExtract) (outputs : List ObservedValue) : Prop :=
   CommitCondition record ∧ ExtractsOutputs.observed record ∧ ExtractsOutputs.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ ExtractsOutputs.readByParser record ∧ ExtractsOutputs.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ ExtractsOutputs.outputWritersMatch record function ∧ ExtractsOutputs.outputWriteCountsMatch record function
   ∧ ExtractsOutputs.outputWriteCountsWithinLimit record function
   ∧ ExtractsOutputs.responseReadersMatch record function ∧ ExtractsOutputs.responseReadCountsMatch record function
@@ -1427,11 +1421,7 @@ end Postprocesses
 abbrev C_Postprocesses (record : Record) (predictions data : List (List ObservedValue)) (function : DeclaredPostprocess) (outputs : List (List ObservedValue)) : Prop :=
   CommitCondition record ∧ Postprocesses.observed record ∧ Postprocesses.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ Postprocesses.readByParser record ∧ Postprocesses.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ Postprocesses.callCountMatches record function ∧ Postprocesses.callCountWithinLimit record function
   ∧ CallsInSeries record function.implementation.name ∧ CallsWithinSeriesLimit record function.implementation.name function.perSeriesLimit
   ∧ Postprocesses.functionMatches record function
@@ -1491,11 +1481,7 @@ end ComputesMetric
 abbrev C_ComputesMetric (record : Record) (predictions labels : List ObservedValue) (function : DeclaredEvaluate) (metricValues : List ObservedValue) : Prop :=
   CommitCondition record ∧ ComputesMetric.observed record ∧ ComputesMetric.recorded record ∧ ComputesMetric.valuesOutput record function metricValues
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ ComputesMetric.readByParser record ∧ ComputesMetric.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ ComputesMetric.functionMatches record function ∧ ComputesMetric.callCountMatches record function ∧ ComputesMetric.callCountWithinLimit record function
   ∧ ComputesMetric.callsMap record predictions labels function metricValues ∧ ComputesMetric.rowsAligned record predictions labels function
   ∧ ComputesMetric.flagCountMatches record function metricValues ∧ ComputesMetric.failedValueMatches record function metricValues
@@ -1546,11 +1532,7 @@ end Aggregates
 abbrev C_Aggregates (record : Record) (metricValues : List (List ObservedValue)) (function : DeclaredAggregate) (aggregated : List ObservedValue) : Prop :=
   CommitCondition record ∧ Aggregates.observed record ∧ Aggregates.recorded record ∧ Aggregates.valueOutput record function aggregated
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ Aggregates.readByParser record ∧ Aggregates.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ Aggregates.functionMatches record function ∧ Aggregates.valuesAreNumbers metricValues aggregated ∧ Aggregates.computedAsDeclared metricValues function aggregated
   ∧ Aggregates.callMaps record metricValues function aggregated
   ∧ Aggregates.callCountMatches record function ∧ Aggregates.callCountWithinLimit record function ∧ Aggregates.runCountMatches record function ∧ Aggregates.outputWritersMatch record function
@@ -1589,11 +1571,7 @@ end EvaluatesStatistically
 abbrev C_EvaluatesStatistically (record : Record) (metricValues : List (List ObservedValue)) (function : DeclaredStatisticalEvaluation) (result : List ObservedValue) : Prop :=
   CommitCondition record ∧ EvaluatesStatistically.observed record ∧ EvaluatesStatistically.recorded record
   ∧ ArgumentsRead record function.implementation.name ∧ DigestMatches record ∧ EvaluatesStatistically.readByParser record ∧ EvaluatesStatistically.passedToLean record
-  ∧ Specification.complete record function.implementation ∧ Specification.codeAtLocation record function.implementation
-  ∧ Specification.typesCorrespond record function.implementation ∧ Specification.rangesMatch record function.implementation
-  ∧ Specification.configurationInCode record function.implementation ∧ Specification.callsInConfiguration record function.implementation
-  ∧ Specification.failuresReported record function.implementation ∧ Specification.sideEffectsDeclared record function.implementation
-  ∧ Specification.judgedPass record function.implementation
+  ∧ Specification.implemented record function.implementation
   ∧ EvaluatesStatistically.functionMatches record function ∧ EvaluatesStatistically.callMaps record metricValues function result
   ∧ EvaluatesStatistically.callCountMatches record function ∧ EvaluatesStatistically.callCountWithinLimit record function ∧ EvaluatesStatistically.selectionCorrected record function
 
