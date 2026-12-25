@@ -1,12 +1,16 @@
 """Rust の道具（cargo、Charon、Aeneas）を動かす。"""
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
 
 # 端末の制御の文字と、進み具合の行
 DECORATION = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|^.*\[[#-]+\] *\d+/\d+.*$", re.M)
+
+# 外部のクレートのビルドのコード（build.rs など）が動くので、鍵の入った環境変数は渡さない
+PASSED_VARIABLES = ("PATH", "HOME", "CARGO_HOME", "RUSTUP_HOME")
 
 
 def readable(output: str) -> str:
@@ -20,7 +24,10 @@ def readable(output: str) -> str:
 
 
 def _run(command: list[str], crate: Path) -> str:
-    done = subprocess.run(command, cwd=crate, capture_output=True, text=True)
+    passed = {n: os.environ[n] for n in PASSED_VARIABLES if n in os.environ}
+    done = subprocess.run(
+        command, cwd=crate, env=passed, capture_output=True, text=True
+    )
     if done.returncode != 0:
         raise RuntimeError(
             f"{command[0]} が失敗した: {readable(done.stdout + done.stderr)}"
