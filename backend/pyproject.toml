@@ -44,6 +44,7 @@ dependencies = [
     "pillow>=12.3.0",
     "py-spy>=0.4.4",
     "pyarrow>=25.0.1",
+    "pyelftools>=0.33",
 ]
 
 [project.urls]
