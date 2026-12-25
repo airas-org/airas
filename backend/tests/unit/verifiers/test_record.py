@@ -193,6 +193,54 @@ def test_unreadable_values_are_told_apart_by_address():
     assert assemble_record.observed_value(_array("a", ["r"]))["checksum"] == "a"
 
 
+def _read(path: str, writer: str | None, thread: int, bytes_read: int, size: int):
+    return {
+        "operation": "read",
+        "path": path,
+        "writer": writer,
+        "thread": thread,
+        "process": 1,
+        "bytesRead": bytes_read,
+        "size": size,
+    }
+
+
+def test_reads_go_to_the_innermost_call_and_need_not_cover_the_file(monkeypatch):
+    builder = object.__new__(assemble_record.Builder)
+    monkeypatch.setattr(builder, "file_value", lambda path: path, raising=False)
+    events = [
+        _read("data/table.parquet", None, 9, 10, 100),
+        _read("results/empty.txt", "steps.extract", 1, 0, 0),
+        _read("data/only_opened", "steps.extract", 1, 0, 50),
+    ]
+    calls = [
+        {
+            "file": file,
+            "function": function,
+            "thread": 1,
+            "process": 1,
+            "eventsBefore": before,
+            "eventsAfter": after,
+            "parent": parent,
+        }
+        for file, function, before, after, parent in (
+            ("src/run_experiment.py", "main", 0, 3, None),
+            ("src/steps.py", "load", 0, 1, 0),
+            ("src/steps.py", "extract", 1, 3, 0),
+        )
+    ]
+    result = builder.calls({"events": events, "calls": calls})
+    assert {call["function"]: call["reads"] for call in result} == {
+        "run_experiment.main": [],
+        "steps.load": ["data/table.parquet"],
+        "steps.extract": ["results/empty.txt"],
+    }
+    assert {
+        (item["folder"], item["function"], item["fileCount"])
+        for item in builder.folder_operations(events)
+    } == {("data", "(不明)", 1), ("results", "steps.extract", 1)}
+
+
 def test_generators_carry_the_seed_they_were_made_with():
     generator = {"type": "numpy.random._generator.Generator", "address": 40}
     raw = [

@@ -142,7 +142,7 @@ structure Call where
   /-- 戻り値（並びは要素に分ける。例外で抜けたら空） -/
   returned : List ObservedValue
   raised : Bool
-  /-- その呼び出しの中で、中身をすべて読んだファイル -/
+  /-- その呼び出しの中で読んだファイル（一部だけ読んだものも含む） -/
   reads : List ObservedValue
   /-- その呼び出しの中で書いたファイル -/
   writes : List ObservedValue
@@ -444,7 +444,7 @@ structure LiteratureEntry where
   headers : List String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
-/-- 文献についての判定。aspect は、"meaning"（引用した文が、宣言した意味を支える）、"definition"（実験コードが、文献の定義のとおりに書かれている）、
+/-- 文献についての判定。aspect は、"meaning"（引用した文が、宣言した意味を支える）、
 "claim"（引用した文が、論文の主張を支える）のどれか。 -/
 structure LiteratureJudgement where
   /-- 記載の場所 -/
@@ -866,6 +866,8 @@ structure DeclaredInteraction where
 structure DeclaredEvaluate where
   /-- 評価指標の関数 -/
   function : DeclaredFunction
+  /-- 呼び出しの数 -/
+  callCount : DeclaredCount
   /-- 評価指標を計算できなかった出力に与える値 -/
   failedValue : ℚ
   /-- artifact の出力のうち、評価指標の値の名前 -/
@@ -882,6 +884,8 @@ structure DeclaredEvaluate where
 structure DeclaredAggregate where
   /-- 集計の関数 -/
   function : DeclaredFunction
+  /-- 呼び出しの数 -/
+  callCount : DeclaredCount
   /-- 集計の方法（入力の値から、集計値を計算する式） -/
   compute : List ℚ → ℚ
   /-- 浮動小数点の丸めの差として許す幅 -/
@@ -900,6 +904,8 @@ structure DeclaredAggregate where
 structure DeclaredStatisticalEvaluation where
   /-- 統計的評価の関数 -/
   function : DeclaredFunction
+  /-- 呼び出しの数 -/
+  callCount : DeclaredCount
   /-- 検定の前に選んだ候補の数（選んでいなければ none） -/
   candidateCount : Option ℕ
   deriving DecidableEq, Inhabited
@@ -1084,8 +1090,6 @@ structure Record where
   outputFlags : List (String × List Bool)
   /-- 本番の run の数（失敗した run も含む） -/
   experimentRunCount : ℕ
-  /-- 関数ごとの、本番の run の評価指標の値が、失敗したものも含めて、そのまま渡された run の数（GitHub と、agent のログの照合） -/
-  runValueChecks : List (String × ℕ)
   /-- agent のログの照合の結果 -/
   agentLog : AgentLogCheck
   /-- 値の鍵ごとの、行（行に分けられる値だけ） -/

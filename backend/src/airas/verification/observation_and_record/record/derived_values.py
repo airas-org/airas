@@ -199,24 +199,3 @@ def extraction_checks(
             ):
                 check["fromInputs"].append(output)
     return list(checks.values())
-
-
-def run_value_checks(
-    calls: list[dict], metrics: dict, mode: str
-) -> list[tuple[str, int]]:
-    """集計の関数ごとに、本番の run の評価指標の値が、そのまま渡された run の数。値の並びが、出力の、ある評価指標の並びと同じなら、その run を数える。"""
-    lists = [
-        value
-        for value in metrics.values()
-        if isinstance(value, list) and value and not isinstance(value[0], bool)
-    ]
-    result: list[tuple[str, int]] = []
-    for call in calls:
-        numbers = [value["number"] for value in call["arguments"]]
-        if (
-            numbers
-            and all(number is not None for number in numbers)
-            and any(numbers == list(values) for values in lists)
-        ):
-            result.append((call["function"], 1 if mode == "full" else 0))
-    return result

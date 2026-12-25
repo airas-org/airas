@@ -47,7 +47,6 @@ CHECK_FIELDS = (
     "codeChecks",
     "promptTemplateChecks",
     "extractionChecks",
-    "runValueChecks",
     "agentLog",
     "trainingChecks",
     "interactionChecks",

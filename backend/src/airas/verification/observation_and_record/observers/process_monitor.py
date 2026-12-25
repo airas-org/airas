@@ -105,11 +105,12 @@ def run_and_monitor(
     watched_reads: list[Path],
     code_paths: list[str],
     server_process_id: int | None,
-) -> tuple[dict, dict]:
+) -> tuple[dict, dict, int]:
     """実験のプロセスを、見張り役（OS の観測）の下で起動し、終わるまで、プロセスの数、スレッドの数、メモリ使用量、GPU を使うプロセスの数と GPU のメモリ使用量を測る。
 
     watched のファイル（フォルダ）への書き込みと、watched_reads のファイル（フォルダ）を読むために開くこと、外への接続は、
-    見張り役が、observed_operations.json に記録する。推論サーバーのプロセスがあれば、同じ間隔で、別に測る。"""
+    見張り役が、observed_operations.json に記録する。推論サーバーのプロセスがあれば、同じ間隔で、別に測る。
+    返すのは、実験のプロセスの使用量、推論サーバーの実行中の最大、実行中に読んだ推論サーバーの VmHWM の最大（KiB）。"""
     writes, process_id_file, environment_file = (
         RUN_OUTPUT / name
         for name in (OBSERVED_OPERATIONS_FILE, "process_id", "environment.tmp.json")
@@ -142,12 +143,18 @@ def run_and_monitor(
             sys.exit("見張り役（OS の観測）が、起動できなかった")
         time.sleep(0.001)
     experiment = int(process_id_file.read_text())
-    peak, server_peak, high_water = _new_peak(), _new_peak(), 0
+    peak, server_peak = _new_peak(), _new_peak()
+    max_memory_kibibytes, server_max_memory_kibibytes = 0, 0
     while observer.poll() is None:
         gpu_processes = _gpu_processes()
-        high_water = max(high_water, _sample(peak, experiment, gpu_processes))
+        max_memory_kibibytes = max(
+            max_memory_kibibytes, _sample(peak, experiment, gpu_processes)
+        )
         if server_process_id is not None:
-            _sample(server_peak, server_process_id, gpu_processes)
+            server_max_memory_kibibytes = max(
+                server_max_memory_kibibytes,
+                _sample(server_peak, server_process_id, gpu_processes),
+            )
         time.sleep(0.01)
     process_id_file.unlink()
     environment_file.unlink()
@@ -155,8 +162,14 @@ def run_and_monitor(
         sys.exit(f"実験のコマンドが失敗した: {command}")
     # OS が持っている、実験のプロセスの木の最大のメモリ使用量（KiB）。見張り役が、プロセスごとに終わる直前に読んだものと、実行中に読んだものの大きいほう。
     # VmHWM は、メモリを madvise で手放すと、それまでの最大を残さないことがあるので、終わる直前の値だけでは、実行中に読んだ使用量より小さくなりうる
-    final = max(json.loads(writes.read_text())["maxMemoryKibibytes"], high_water)
-    return {
-        "final": {"maxMemoryMebibytes": math.ceil(final / 1024)},
-        "sampled": peak,
-    }, server_peak
+    final = max(
+        json.loads(writes.read_text())["maxMemoryKibibytes"], max_memory_kibibytes
+    )
+    return (
+        {
+            "final": {"maxMemoryMebibytes": math.ceil(final / 1024)},
+            "sampled": peak,
+        },
+        server_peak,
+        server_max_memory_kibibytes,
+    )
