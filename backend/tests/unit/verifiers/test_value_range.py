@@ -1,21 +1,24 @@
-"""値の範囲の検証の確かめ。Lean は呼ばない。範囲の行は、論文 4 の metricSpec と、試しの仕様から、Lean（#print_ranges）が出したもの。"""
+"""値の範囲の検証の確かめ。Lean は呼ばない。範囲の行は、論文 4 の metricSpec と、試しの仕様から、Lean（#print_implementations）が出したもの。"""
 
 from airas.verification._shared.declared_specification import (
+    read_implementations,
     read_interfaces,
-    read_ranges,
 )
 from airas.verification.verifiers.formalization_faithfulness.types import check_function
 from airas.verification.verifiers.formalization_faithfulness.value_range import (
     compare_ranges,
 )
 
-LEAN_OUTPUT = """Specifications.lean:1:0: info: SPECIFICATION_RANGES pw Specifications.metricSpec {"input":[{"arguments":["predicted","actual"],"text":"predicted.length = actual.length"},{"arguments":["predicted"],"bounds":[{"bound":"1","kind":"min_length"}],"text":"predicted ≠ []"}],"output":[{"arguments":["result"],"bounds":[{"bound":"0","kind":"ge"},{"bound":"1","kind":"le"}],"text":"result ∈ Set.Icc 0 1"}]}
-info: SPECIFICATION_RANGES pw Specifications.preprocessSpec {"input":[{"arguments":["images"],"text":"∃ count, images.shape = [count, 28, 28]"}],"output":[{"arguments":["result"],"text":"∃ count, result.shape = [count, 784]"},{"arguments":["result"],"text":"∀ value ∈ result.values, 0 ≤ value ∧ value ≤ 1"}]}
-info: SPECIFICATION_RANGES pw Specifications.comparisons {"input":[{"arguments":["count"],"bounds":[{"bound":"1","kind":"ge"}],"text":"1 ≤ count"},{"arguments":["rate"],"bounds":[{"bound":"1 / 2","kind":"lt"}],"text":"rate < 1 / 2"},{"arguments":["scale"],"bounds":[{"bound":"0.5","kind":"ge"}],"text":"scale ≥ 0.5"},{"arguments":["scale"],"bounds":[{"bound":"-1","kind":"gt"}],"text":"-1 < scale"}],"output":[]}
-info: SPECIFICATION_RANGES pw Specifications.configured {"input":[{"arguments":["x"],"bounds":[{"bound":"Specifications.configured.configuration.maximum","kind":"le"}],"text":"x ≤ Specifications.configured.configuration.maximum"}],"output":[]}
-info: SPECIFICATION_RANGES pw Specifications.reversed error 仕様の入力を、3 個の引数に分けられない
-info: SPECIFICATION_RANGES other Specifications.fakeSpec {"input":[],"output":[]}"""
-RANGES = read_ranges(LEAN_OUTPUT, "pw")
+LEAN_OUTPUT = """DECLARED_IMPLEMENTATION pw {"file":"src/steps.py","inputs":[],"name":"metricSpec","ranges":{"input":[{"arguments":["predicted","actual"],"text":"predicted.length = actual.length"},{"arguments":["predicted"],"bounds":[{"bound":"1","kind":"min_length"}],"text":"predicted ≠ []"}],"output":[{"arguments":["result"],"bounds":[{"bound":"0","kind":"ge"},{"bound":"1","kind":"le"}],"text":"result ∈ Set.Icc 0 1"}]},"specification":"metricSpec"}
+DECLARED_IMPLEMENTATION pw {"file":"src/steps.py","inputs":[],"name":"preprocessSpec","ranges":{"input":[{"arguments":["images"],"text":"∃ count, images.shape = [count, 28, 28]"}],"output":[{"arguments":["result"],"text":"∃ count, result.shape = [count, 784]"},{"arguments":["result"],"text":"∀ value ∈ result.values, 0 ≤ value ∧ value ≤ 1"}]},"specification":"preprocessSpec"}
+DECLARED_IMPLEMENTATION pw {"file":"src/steps.py","inputs":[],"name":"comparisons","ranges":{"input":[{"arguments":["count"],"bounds":[{"bound":"1","kind":"ge"}],"text":"1 ≤ count"},{"arguments":["rate"],"bounds":[{"bound":"1 / 2","kind":"lt"}],"text":"rate < 1 / 2"},{"arguments":["scale"],"bounds":[{"bound":"0.5","kind":"ge"}],"text":"scale ≥ 0.5"},{"arguments":["scale"],"bounds":[{"bound":"-1","kind":"gt"}],"text":"-1 < scale"}],"output":[]},"specification":"comparisons"}
+DECLARED_IMPLEMENTATION pw {"file":"src/steps.py","inputs":[],"name":"configured","ranges":{"input":[{"arguments":["x"],"bounds":[{"bound":"Specifications.configured.configuration.maximum","kind":"le"}],"text":"x ≤ Specifications.configured.configuration.maximum"}],"output":[]},"specification":"configured"}
+DECLARED_IMPLEMENTATION pw {"file":"src/steps.py","inputs":[],"name":"reversed","ranges":{"error":"仕様の入力を、3 個の引数に分けられない"},"specification":"reversed"}
+DECLARED_IMPLEMENTATION other {"file":"src/steps.py","inputs":[],"name":"fakeSpec","ranges":{"input":[],"output":[]},"specification":"fakeSpec"}"""
+RANGES = {
+    name: implementation["ranges"]
+    for name, implementation in read_implementations(LEAN_OUTPUT, "pw").items()
+}
 
 METRIC = """from typing import Annotated
 

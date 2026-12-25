@@ -224,9 +224,9 @@ def test_reads_go_to_the_innermost_call_and_need_not_cover_the_file(monkeypatch)
             "parent": parent,
         }
         for file, function, before, after, parent in (
-            ("src/run_experiment.py", "main", 0, 3, None),
-            ("src/steps.py", "load", 0, 1, 0),
-            ("src/steps.py", "extract", 1, 3, 0),
+            ("src/run_experiment.py", "run_experiment.main", 0, 3, None),
+            ("src/steps.py", "steps.load", 0, 1, 0),
+            ("src/steps.py", "steps.extract", 1, 3, 0),
         )
     ]
     result = builder.calls({"events": events, "calls": calls})
@@ -246,25 +246,30 @@ def test_generators_carry_the_seed_they_were_made_with():
     raw = [
         {
             "file": "src/steps.py",
-            "function": "make_generator",
+            "function": "steps.make_generator",
             "process": 1,
             "arguments": {"seed": {"type": "int", "value": 0}},
             "returned": generator,
         },
         {
             "file": "src/steps.py",
-            "function": "resample",
+            "function": "steps.resample",
             "process": 1,
             "arguments": {"generator": generator},
             "returned": {"type": "NoneType", "value": None},
         },
         {
             "file": "src/steps.py",
-            "function": "other",
+            "function": "steps.other",
             "process": 1,
             "arguments": {"generator": {"type": "dict", "address": 40}},
         },
-        {"file": "src/steps.py", "function": "unread", "process": 1, "arguments": None},
+        {
+            "file": "src/steps.py",
+            "function": "steps.unread",
+            "process": 1,
+            "arguments": None,
+        },
     ]
     calls = assemble_record.Builder.__new__(assemble_record.Builder).calls(
         {"events": [], "calls": raw}

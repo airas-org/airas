@@ -10,7 +10,7 @@ SOURCE = "import json\n\n\nclass Reader:\n    def ask_model(self):\n        retu
 
 @pytest.fixture
 def declared(monkeypatch, tmp_path):
-    """宣言と、Lean が出した振る舞い。記録の組み立てが読んだファイルは、テストごとに決める。"""
+    """宣言と、Lean が出した実装。記録の組み立てが読んだファイルは、テストごとに決める。"""
     declarations = tmp_path / "Declarations.lean"
     declarations.write_text(
         f'def declaredCommit : String := "{"a" * 40}"\n', encoding="utf-8"
@@ -20,17 +20,14 @@ def declared(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         declared_specification,
-        "behaviors",
+        "implementations",
         lambda: {
-            "createPromptSpec": {
-                "file": "src/steps.py",
-                "function": "create_prompt",
-                "inputs": ["instance"],
-            },
-            "askSpec": {"file": "src/steps.py", "function": "ask_model", "inputs": []},
-            "notLiteralSpec": {
-                "error": "Specifications.CodeLocation.file が、文字の字面でない"
-            },
+            name: {"file": "src/steps.py", "inputs": []}
+            for name in (
+                "steps.create_prompt",
+                "steps.ask_model",
+                "steps.Reader.ask_model",
+            )
         },
     )
 
@@ -43,31 +40,26 @@ def declared(monkeypatch, tmp_path):
 
 def test_the_function_in_the_file_at_the_declared_commit_is_found(declared):
     sources = declared(SOURCE)
-    assert code_location.code_location_check(sources, "createPromptSpec") is True
+    assert code_location.code_location_check(sources, "steps.create_prompt") is True
 
 
-def test_a_function_that_is_not_at_the_top_of_the_file_is_not_found(declared):
-    # ask_model は、クラスの中にしか無い
+def test_a_method_is_found_only_by_the_name_with_its_class(declared):
     sources = declared(SOURCE)
-    assert code_location.code_location_check(sources, "askSpec") is False
+    assert code_location.code_location_check(sources, "steps.Reader.ask_model") is True
+    assert code_location.code_location_check(sources, "steps.ask_model") is False
 
 
 def test_a_missing_file_is_not_found(declared):
     sources = declared(None)
-    assert code_location.code_location_check(sources, "createPromptSpec") is False
+    assert code_location.code_location_check(sources, "steps.create_prompt") is False
 
 
 def test_a_file_that_is_not_python_is_not_found(declared):
     sources = declared("def create_prompt(:\n")
-    assert code_location.code_location_check(sources, "createPromptSpec") is False
-
-
-def test_a_behavior_that_lean_cannot_read_is_not_found(declared):
-    sources = declared(SOURCE)
-    assert code_location.code_location_check(sources, "notLiteralSpec") is False
+    assert code_location.code_location_check(sources, "steps.create_prompt") is False
 
 
 def test_when_the_file_could_not_be_read_no_value_is_given(declared):
     sources = declared("unreachable")
     with pytest.raises(KeyError):
-        code_location.code_location_check(sources, "createPromptSpec")
+        code_location.code_location_check(sources, "steps.create_prompt")

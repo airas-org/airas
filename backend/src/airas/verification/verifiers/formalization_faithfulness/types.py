@@ -12,6 +12,7 @@ import json
 from typing import Any
 
 from airas.verification._shared import declared_specification
+from airas.verification.verifiers import _code_reading as code_reading
 
 PASS, FAIL = "pass", "fail"
 PREFIX = "Specifications."
@@ -346,15 +347,7 @@ def check_function(
     inputs は、仕様の入力（の組）に当たる引数の名前を、順に並べたもの。設定値の引数は、入れない。"""
     tree = ast.parse(source)
     names = type_names(tree)
-    found = next(
-        (
-            node
-            for node in tree.body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name == function
-        ),
-        None,
-    )
+    found = code_reading.find_function(tree, function)
     if found is None:
         return {"verdict": FAIL, "reason": f"関数 {function} が無い"}
     parameters = {
@@ -397,13 +390,17 @@ def check_function(
     return {"verdict": verdict, "reason": reason}
 
 
-def type_check(sources: dict[str, str | None], specification_name: str) -> dict:
+def type_check(sources: dict[str, str | None], implementation_name: str) -> dict:
     """型の検証の結果。verdict は、pass か fail。reason は、fail のときの理由。
 
-    実験コードは、宣言した commit のものを読む。仕様の入力に当たる引数の名前は、仕様の振る舞いの inputs から読む。"""
-    code, source = declared_specification.declared_code(sources, specification_name)
+    実験コードは、宣言した commit のものを読む。仕様の入力に当たる引数の名前は、実装の宣言の inputs から読む。"""
+    code, source = declared_specification.declared_code(sources, implementation_name)
     return check_function(
-        declared_specification.interfaces()[specification_name],
+        declared_specification.interfaces()[
+            declared_specification.implementations()[implementation_name][
+                "specification"
+            ]
+        ],
         source,
         code["name"],
         code["inputs"],

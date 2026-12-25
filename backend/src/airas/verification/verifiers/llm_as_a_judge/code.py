@@ -30,7 +30,8 @@ VIEWPOINTS = (
 )
 INSTRUCTION = """You are reviewing experiment code against its formal specification. Mechanical checks have already run. You judge only what they cannot decide.
 
-The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, and a behavior.
+The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, a behavior (the logic that gives the output
+from the configuration and the input, written in Lean), and the location of the experiment code that implements it.
 Declarations under `Library.` are parts of third-party libraries, named by their name in the library. Trust them; do not check their internals.
 The declared call is also written in Lean 4. It gives the function the experiment calls and the arguments it passes (setting values).
 Do not question whether the experiment really passes those arguments: that is verified separately.
@@ -166,7 +167,7 @@ def ask(
 
 def code_llm_judgement(
     sources: dict[str, str | None],
-    specification_name: str,
+    implementation_name: str,
     connecting_path: str,
     model: str,
     forwarded: list[str],
@@ -174,8 +175,8 @@ def code_llm_judgement(
     """LLM の判定。verdict は全体の判定、reason は pass でない観点の理由、viewpoints は観点ごとの判定と理由。
 
     実験コードは、宣言した commit のもの（sources。記録の組み立てが読んだもの）。connecting_path は、工程をつなぐ部分のファイル。forwarded は、構成の検査が LLM に回した項目。
-    宣言した呼び出しは、その仕様を指す、宣言した関数の定義。回した項目、LLM の名前、指示の文のハッシュ値、返答そのものも残す。"""
-    code, source = declared_specification.declared_code(sources, specification_name)
+    宣言した呼び出しは、その実装の宣言を含む定義。回した項目、LLM の名前、指示の文のハッシュ値、返答そのものも残す。"""
+    code, source = declared_specification.declared_code(sources, implementation_name)
     connecting = sources[connecting_path]
     if connecting is None:
         raise ValueError(f"宣言した commit に {connecting_path} が無い")
@@ -185,9 +186,16 @@ def code_llm_judgement(
     return ask(
         model,
         "\n\n".join(
-            [template.strip(), declarations.specification_text(specification_name)]
+            [
+                template.strip(),
+                declarations.specification_text(
+                    declared_specification.implementations()[implementation_name][
+                        "specification"
+                    ]
+                ),
+            ]
         ),
-        declarations.declared_call(specification_name),
+        declarations.declared_call(implementation_name),
         step_source(source, code["path"], code["name"]),
         connecting,
         forwarded,
