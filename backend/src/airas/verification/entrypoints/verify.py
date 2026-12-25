@@ -13,6 +13,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from airas.verification import declarations
+from airas.verification._shared import declared_specification
 from airas.verification._shared.step_time import report_time
 from airas.verification.constants import (
     CHECK_FIELDS,
@@ -127,7 +128,7 @@ def verify_without_lean(builder: Builder, record: dict, judge_model: str) -> dic
     どの検証も、記録と artifact と宣言だけを読み、ほかの検証の結果を使わないので、CHECK_WORKERS 個ずつ同時に回す。秒数は、検証ごとにログに出す。"""
     started = time.monotonic()
     calls, raw = record["calls"], builder.raw_calls
-    names = declarations.specification_names()
+    names = list(declared_specification.implementations())
     tasks: dict[str, Callable[[], object]] = {
         "mismatchedPromptCount": lambda: chat_template_mismatches(
             builder.inference_server, record["exchanges"]
@@ -199,8 +200,9 @@ def merged(record: dict, checks: dict) -> dict:
 
 
 def code_check(builder: Builder, name: str, judge_model: str) -> dict:
-    """仕様 name の検査。検査ごとの秒数をログに出す。"""
+    """実装 name の検査。検査ごとの秒数をログに出す。"""
     sources = builder.code_sources
+    specification = declared_specification.implementations()[name]["specification"]
 
     def timed(key: str, compute, fallback):
         started = time.monotonic()
@@ -209,11 +211,12 @@ def code_check(builder: Builder, name: str, judge_model: str) -> dict:
         return value
 
     return {
-        "specification": name,
+        "implementation": name,
+        "specification": specification,
         "specificationCheck": timed(
             "specificationCheck",
             lambda: code_specification.specification_check(
-                builder.json(LIBRARY_NAMES_FILE), name
+                builder.json(LIBRARY_NAMES_FILE), specification
             ),
             {
                 "built": False,

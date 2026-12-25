@@ -8,6 +8,7 @@ import ast
 from fractions import Fraction
 
 from airas.verification._shared import declared_specification
+from airas.verification.verifiers import _code_reading as code_reading
 from airas.verification.verifiers.formalization_faithfulness.types import (
     FAIL,
     PASS,
@@ -114,15 +115,7 @@ def compare_ranges(
     inputs は、仕様の入力（の組）に当たる引数の名前を、順に並べたもの。"""
     tree = ast.parse(source)
     names = type_names(tree)
-    function = next(
-        (
-            node
-            for node in tree.body
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-            and node.name == function_name
-        ),
-        None,
-    )
+    function = code_reading.find_function(tree, function_name)
     if function is None:
         return {
             "verdict": FAIL,
@@ -189,13 +182,13 @@ def compare_ranges(
     }
 
 
-def range_check(sources: dict[str, str | None], specification_name: str) -> dict:
+def range_check(sources: dict[str, str | None], implementation_name: str) -> dict:
     """値の範囲の検証の結果。verdict は、pass か fail。reason は、fail のときの理由。notChecked は、見なかった仕様の条件と、その訳。
 
-    実験コードは、宣言した commit のものを読む。仕様の入力に当たる引数の名前は、仕様の location の inputs から読む。"""
-    code, source = declared_specification.declared_code(sources, specification_name)
+    実験コードは、宣言した commit のものを読む。仕様の入力に当たる引数の名前は、実装の宣言の inputs から読む。"""
+    code, source = declared_specification.declared_code(sources, implementation_name)
     return compare_ranges(
-        declared_specification.ranges()[specification_name],
+        declared_specification.implementations()[implementation_name]["ranges"],
         source,
         code["name"],
         code["inputs"],

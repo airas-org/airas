@@ -12,7 +12,12 @@ import threading
 from pathlib import Path
 
 from airas.infra import lake
-from airas.verification.constants import DECLARATIONS, LEAN, RELIABILITY_CONDITIONS
+from airas.verification.constants import (
+    DECLARATIONS,
+    LEAN,
+    RELIABILITY_CONDITIONS,
+    TARGET_CLAIMS,
+)
 
 # 検証機構が持ち、実験リポジトリの verification/lean に写す Lean のファイル（写し先のパス → 元のファイル）
 MECHANISM_FILES = {
@@ -28,26 +33,24 @@ SPECIFICATION = re.compile(
     r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*:\s*Specification\s*:=", re.M
 )
 ENTRY = re.compile(r"^def (\w+) : DeclaredEntry\b", re.M)
-# 宣言への問い合わせのコマンド（仕様 S の 5 つと、宣言の値の #declared）
+# 宣言への問い合わせのコマンド（仕様 S の 3 つ、実装の #print_implementations、宣言の値の #declared）
 SPECIFICATION_COMMANDS = (
     Path(__file__).parent / "_shared" / "declared_specification.lean"
 )
 SPECIFICATION_QUERIES = (
     "check_specification",
     "print_interface",
-    "print_ranges",
     "print_configuration",
-    "print_location",
 )
 # 宣言の値を問い合わせる型と、出す欄（JSON の名前 → 宣言の欄）
 DECLARED_VALUE_FIELDS = {
     "DeclaredInteraction": {
-        "function": "function.name",
+        "function": "implementation.name",
         "environment": "environmentArgument",
         "inputs": "inputsArgument",
     },
-    "DeclaredInference": {"function": "function.name"},
-    "DeclaredTraining": {"function": "function.name", "epoch": "epochFunction"},
+    "DeclaredInference": {"function": "implementation.name"},
+    "DeclaredTraining": {"function": "implementation.name", "epoch": "epochFunction"},
 }
 ENTRY_JSON = """def entryJson (e : DeclaredEntry) : Lean.Json :=
   Lean.Json.mkObj [("location", e.location), ("content", e.content), ("meaning", Lean.toJson e.meaning)]"""
@@ -59,6 +62,24 @@ def write_mechanism_files() -> None:
     for destination, source in MECHANISM_FILES.items():
         (LEAN / destination).parent.mkdir(exist_ok=True)
         shutil.copyfile(source, LEAN / destination)
+
+
+def declaration_files() -> list[Path]:
+    """宣言と主張と、そこから import する、研究が書いた Lean のファイル（仕様の正本など）。検証機構が写すファイルは除く。"""
+    files = [DECLARATIONS, TARGET_CLAIMS]
+    for path in files:
+        for module in re.findall(
+            r"^import ([\w.]+)", path.read_text(encoding="utf-8"), re.M
+        ):
+            relative = Path(*module.split(".")).with_suffix(".lean")
+            imported = LEAN / relative
+            if (
+                relative not in MECHANISM_FILES
+                and imported not in files
+                and imported.is_file()
+            ):
+                files.append(imported)
+    return files
 
 
 def _text() -> str:
@@ -96,17 +117,13 @@ def specification_text(name: str) -> str:
 
 
 def declared_call(name: str) -> str:
-    """その仕様を指す、宣言した関数（`specification := "<name>"`）を含む定義。"""
+    """実装 name の宣言（`name := "<name>"`）を含む定義。同じ実装を 2 か所で宣言していれば、どちらも。"""
     found = [
-        block.strip()
-        for block in _text().split("\n\n")
-        if f'specification := "{name}"' in block
+        block.strip() for block in _text().split("\n\n") if f'name := "{name}"' in block
     ]
-    if len(found) != 1:
-        raise ValueError(
-            f"仕様 {name} を指す、宣言した関数の定義が {len(found)} 個ある"
-        )
-    return found[0]
+    if not found:
+        raise ValueError(f"実装 {name} の宣言の定義を読めない")
+    return "\n\n".join(found)
 
 
 def _names(type_name: str) -> list[str]:
@@ -119,7 +136,7 @@ def _json_line(tag: str, password: str, values: str) -> str:
 
 def answers() -> tuple[str, str]:
     """宣言への問い合わせを、1 本の Lean でまとめて動かした出力と、その合言葉。最初の 1 回だけ Lean を動かし、ほかはそれを使う。
-    問い合わせは、仕様 S の検査・型・範囲・構成・location（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared。
+    問い合わせは、仕様 S の検査・型・構成と、実装（_shared/declared_specification.lean）、宣言の値（DECLARED_VALUE_FIELDS）、文献の記載、#declared。
     どの行にも、その場で作る合言葉を付け、読む側は合言葉の付いた行だけを読む（宣言のファイルが出す行は読まない）。"""
     with _ASKING:
         return _answers()
@@ -156,7 +173,10 @@ def _answers() -> tuple[str, str]:
         lines.append(
             _json_line("DECLARED_ENTRIES", password, f"Lean.Json.arr #[{shown}]")
         )
-    lines.append(f'#declared "{password}" Declarations')
+    lines += [
+        f'#print_implementations "{password}" Declarations',
+        f'#declared "{password}" Declarations',
+    ]
     path = LEAN / "DeclaredValues.lean"
     path.write_text(
         "import Lean\nimport CodeSpecificationTemplate\nimport Declarations\n\n"

@@ -40,7 +40,6 @@ from airas.verification._shared.row_hash import row_sha256
 from airas.verification.constants import (
     AGENT_LOG_BRANCH,
     CODE_FILE,
-    DECLARATIONS,
     ENVIRONMENT_FILE,
     EXECUTION_CONFIG,
     INFERENCE_SERVER_FILE,
@@ -53,7 +52,6 @@ from airas.verification.constants import (
     RELIABILITY_CONDITIONS,
     REMOTE_RUN_FILE,
     REPOSITORY_COMMIT_FILE,
-    TARGET_CLAIMS,
     USAGE_FILE,
     VALUES,
     VALUES_ERRORS,
@@ -466,8 +464,8 @@ class Builder:
         return record
 
     def declaration_checksum(self, at_experiment_run_commit: bool) -> str:
-        """宣言のチェックサム（Declarations.lean と TargetClaims.lean）。実験の run が起動された commit（GitHub が run に記録したもの）のファイルか、検証するファイルのもの。"""
-        paths = [DECLARATIONS, TARGET_CLAIMS]
+        """宣言のチェックサム（Declarations.lean と TargetClaims.lean と、そこから import する、研究が書いた Lean のファイル）。実験の run が起動された commit（GitHub が run に記録したもの）のファイルか、検証するファイルのもの。"""
+        paths = declarations.declaration_files()
         if not at_experiment_run_commit:
             return _declaration_checksum(
                 [path.read_text(encoding="utf-8") for path in paths]
@@ -484,13 +482,12 @@ class Builder:
         )
 
     def read_code_sources(self) -> dict[str, str | None]:
-        """宣言した commit の、仕様の location が指すファイルと、工程をつなぐファイルの中身（GitHub の記録）。忠実性の検証器と LLM as a judge が読む。
+        """宣言した commit の、宣言した実装のファイルと、工程をつなぐファイルの中身（GitHub の記録）。忠実性の検証器と LLM as a judge が読む。
         commit に無いファイルは None。ほかの理由で取れなかったファイルは入れず、理由を errors に残す（読む検証器の値が取れないままになる）。"""
         commit = declarations.declared_commit()
         paths = {
-            location["file"]
-            for location in declared_specification.locations().values()
-            if "error" not in location
+            implementation["file"]
+            for implementation in declared_specification.implementations().values()
         } | {self.connecting_path}
         owner, name = self.repository.split("/")
         sources: dict[str, str | None] = {}
@@ -555,7 +552,7 @@ class Builder:
             nested.setdefault(call.get("parent"), []).append(_event_range(call))
         result: list[dict] = []
         for index, call in enumerate(observed):
-            name = f"{Path(call['file']).stem}.{call['function'].split('.')[-1]}"
+            name = call["function"]
             arguments = call.get("arguments") or {}
             # プロンプトのひな形の文は長く、Lean の中核での比較が重くなるので、SHA-256 にする
             prompt_template = {"template", "placeholder"} <= arguments.keys()

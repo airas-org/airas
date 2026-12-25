@@ -1,9 +1,10 @@
-"""宣言した仕様 S を読む。入力と出力の型、範囲、構成、location は、宣言への問い合わせ（declarations.answers）の Lean の出力から読む。
-仕様が指す実験コードは、宣言した commit のものを GitHub から読む（declared_code）。読んで渡すだけで、判定はしない。
+"""宣言した仕様 S（入力と出力の型、構成）と、実装を読む。宣言への問い合わせ（declarations.answers）の Lean の出力から読む。
+実装の実験コードは、宣言した commit のものを GitHub から読む（declared_code）。読んで渡すだけで、判定はしない。
 """
 
 import json
 import re
+from pathlib import Path
 
 from airas.verification import declarations
 
@@ -35,31 +36,6 @@ def interfaces() -> dict[str, dict]:
     return found
 
 
-def read_ranges(lean_output: str, password: str) -> dict[str, dict]:
-    """Lean の出力から、仕様ごとの範囲の条件（JSON）を読む。Lean が読めなかった仕様は、{"error": 理由}。合言葉の付いた行だけを読む。"""
-    return {
-        name.removeprefix(NAMESPACE): json.loads(rest)
-        if rest.startswith("{")
-        else {"error": rest.removeprefix("error").strip()}
-        for name, rest in re.findall(
-            rf"SPECIFICATION_RANGES {password} ([\w.]+) (.*)$", lean_output, re.M
-        )
-    }
-
-
-def ranges() -> dict[str, dict]:
-    """宣言の中の仕様 S の、入力と出力の範囲を、∧ で分けた条件。Lean が出す。
-
-    入力の変数の名前は、location の inputs の名前（Lean が location から読む）。location を読めない仕様は、{"error": 理由}。"""
-    output, password = declarations.answers()
-    names = declarations.specification_names()
-    found = read_ranges(output, password)
-    missing = [name for name in names if name not in found]
-    if missing:
-        raise ValueError(f"範囲が出ていない仕様がある: {missing}\n{output[-2000:]}")
-    return found
-
-
 def read_configurations(lean_output: str, password: str) -> dict[str, dict]:
     """Lean の出力から、仕様ごとの構成（JSON）を読む。Lean が読めなかった仕様は、{"error": 理由}。合言葉の付いた行だけを読む。"""
     return {
@@ -83,46 +59,41 @@ def configurations() -> dict[str, dict]:
     return found
 
 
-def read_locations(lean_output: str, password: str) -> dict[str, dict]:
-    """Lean の出力から、仕様ごとの location（実験コードの file と function）を読む。Lean が読めなかった仕様は、{"error": 理由}。合言葉の付いた行だけを読む。"""
-    return {
-        name.removeprefix(NAMESPACE): json.loads(rest)
-        if rest.startswith("{")
-        else {"error": rest.removeprefix("error").strip()}
-        for name, rest in re.findall(
-            rf"SPECIFICATION_LOCATION {password} ([\w.]+) (.*)$", lean_output, re.M
-        )
-    }
-
-
-def locations() -> dict[str, dict]:
-    """宣言の中の仕様 S の、location（実験コードの場所）。Lean が出す。"""
-    output, password = declarations.answers()
-    names = declarations.specification_names()
-    found = read_locations(output, password)
-    missing = [name for name in names if name not in found]
-    if missing:
-        raise ValueError(
-            f"location が出ていない仕様がある: {missing}\n{output[-2000:]}"
-        )
+def read_implementations(lean_output: str, password: str) -> dict[str, dict]:
+    """Lean の出力から、実装の名前ごとの、ファイル（file）、入力の引数（inputs）、仕様の名前（specification）、仕様の範囲の条件（ranges）を読む。合言葉の付いた行だけを読む。"""
+    found: dict[str, dict] = {}
+    for line in re.findall(
+        rf"^DECLARED_IMPLEMENTATION {password} (.*)$", lean_output, re.M
+    ):
+        if not line.startswith("{"):
+            raise ValueError(f"実装の宣言を読めない（{line}）")
+        implementation = json.loads(line)
+        name = implementation.pop("name")
+        if found.setdefault(name, implementation) != implementation:
+            raise ValueError(f"実装 {name} の宣言が 2 つあり、中身が違う")
     return found
 
 
+def implementations() -> dict[str, dict]:
+    """宣言の中の実装（DeclaredImplementation）。Lean が出す。"""
+    return read_implementations(*declarations.answers())
+
+
 def declared_code(
-    sources: dict[str, str | None], specification_name: str
+    sources: dict[str, str | None], implementation_name: str
 ) -> tuple[dict, str]:
-    """仕様の location が指す実験コード（path、name）、仕様の入力に当たる引数の名前（inputs）と、宣言した commit の、そのファイルの中身。
+    """宣言した実装の実験コード（path、ファイルの中の名前 name）、仕様の入力に当たる引数の名前（inputs）と、宣言した commit の、そのファイルの中身。
     sources は、記録の組み立てが読んだ、宣言した commit のファイル（assemble_record.Builder.read_code_sources）。"""
-    location = locations()[specification_name]
-    if "error" in location:
-        raise ValueError(
-            f"Lean で、仕様 {specification_name} の location を読めない（{location['error']}）"
-        )
-    source = sources[location["file"]]
+    implementation = implementations()[implementation_name]
+    path = implementation["file"]
+    prefix = f"{Path(path).stem}."
+    if not implementation_name.startswith(prefix):
+        raise ValueError(f"実装 {implementation_name} の名前が、{prefix} で始まらない")
+    source = sources[path]
     if source is None:
-        raise ValueError(f"宣言した commit に {location['file']} が無い")
+        raise ValueError(f"宣言した commit に {path} が無い")
     return {
-        "path": location["file"],
-        "name": location["function"],
-        "inputs": location["inputs"],
+        "path": path,
+        "name": implementation_name.removeprefix(prefix),
+        "inputs": implementation["inputs"],
     }, source

@@ -1,6 +1,6 @@
 """実験コードを、実行せずに読む部分。忠実性の検証器（構成、振る舞い、コードの場所）と、LLM as a judge のコードの判定が使う。
 
-見るのは、仕様 S の location が指す関数（工程の関数）と、そこから呼ぶ自前の関数（同じファイルの一番上の段の関数と、作ったクラスのメソッド）。
+見るのは、実装の宣言が指す関数かメソッド（工程の関数）と、そこから呼ぶ自前の関数（同じファイルの一番上の段の関数と、作ったクラスのメソッド）。
 名前解決は、import の別名をほどき（np.clip → numpy.clip）、関数の中の名前、同じファイルの関数とクラス、組み込みの名前を見分ける。型解析はしない。
 """
 
@@ -14,8 +14,34 @@ DYNAMIC_CALLS = {"eval", "exec", "__import__"}
 DYNAMIC_MODULES = {"importlib", "pickle", "ctypes"}
 
 
+def find_function(
+    tree: ast.Module, name: str
+) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    """ファイルの一番上の段の関数か、クラスのメソッド（クラス.メソッド）。無ければ None。"""
+    *classes, function_name = name.split(".")
+    body = tree.body
+    for class_name in classes:
+        body = next(
+            (
+                node.body
+                for node in body
+                if isinstance(node, ast.ClassDef) and node.name == class_name
+            ),
+            [],
+        )
+    return next(
+        (
+            node
+            for node in body
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.name == function_name
+        ),
+        None,
+    )
+
+
 def read_code(source: str, path: str, function_name: str) -> dict | None:
-    """実験コードの読み方。工程の関数が、ファイルの一番上の段に無ければ None。
+    """実験コードの読み方。工程の関数が無ければ None。
 
     module は、ファイルの名前（自前の関数とクラスは「module.名前」で指す）。
     scopes は、見る関数（工程の関数が先頭）ごとの、関数の節、関数の中で決まる名前、関数の中の import、節の親。鍵は、関数の名前（メソッドは「クラス.メソッド」）。"""
@@ -25,8 +51,8 @@ def read_code(source: str, path: str, function_name: str) -> dict | None:
         for node in tree.body
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
     }
-    step = definitions.get(function_name)
-    if not isinstance(step, ast.FunctionDef | ast.AsyncFunctionDef):
+    step = find_function(tree, function_name)
+    if step is None:
         return None
     code: dict[str, Any] = {
         "tree": tree,
@@ -36,7 +62,7 @@ def read_code(source: str, path: str, function_name: str) -> dict | None:
         "step": step,
         "scopes": {},
     }
-    pending = [(step.name, step)]
+    pending = [(function_name, step)]
     while pending:
         owner, function = pending.pop(0)
         if owner in code["scopes"]:

@@ -275,30 +275,26 @@ def test_reasons_show_the_types_readably():
     }
 
 
-def test_the_code_location_is_read_from_the_location_of_the_specification(
+def test_the_code_is_read_from_the_declared_implementation(
     monkeypatch,
 ):
     monkeypatch.setattr(
         declared_specification,
-        "locations",
+        "implementations",
         lambda: {
-            "askSpec": {
-                "file": "src/steps.py",
-                "function": "ask_model",
-                "inputs": ["instance"],
-            },
-            "brokenSpec": {"error": "文字の字面でない"},
+            "steps.ask_model": {"file": "src/steps.py", "inputs": ["instance"]},
+            "other.ask_model": {"file": "src/steps.py", "inputs": ["instance"]},
         },
     )
 
     sources = {"src/steps.py": "def ask_model(instance): ..."}
-    code, source = declared_specification.declared_code(sources, "askSpec")
+    code, source = declared_specification.declared_code(sources, "steps.ask_model")
     assert code == {
         "path": "src/steps.py",
         "name": "ask_model",
         "inputs": ["instance"],
     } and source.startswith("def ask_model")
-    with pytest.raises(ValueError, match="brokenSpec の location を読めない"):
-        declared_specification.declared_code(sources, "brokenSpec")
+    with pytest.raises(ValueError, match="steps. で始まらない"):
+        declared_specification.declared_code(sources, "other.ask_model")
     with pytest.raises(ValueError, match="宣言した commit に src/steps.py が無い"):
-        declared_specification.declared_code({"src/steps.py": None}, "askSpec")
+        declared_specification.declared_code({"src/steps.py": None}, "steps.ask_model")

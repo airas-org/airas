@@ -132,7 +132,7 @@ structure ObservedValue where
 arguments は、渡された値のうち、settings に入らないもの（並びは要素に分ける）。raised は、例外で抜けたか。
 乱数生成器は、実験コードの関数が、引数 seed から作って返したもの。process は、呼び出しが起きたプロセスの番号。 -/
 structure Call where
-  /-- 関数の名前（ファイルの名前.関数の名前） -/
+  /-- 関数の名前（ファイルの名前.関数の名前。メソッドは、ファイルの名前.クラスの名前.メソッドの名前） -/
   function : String
   /-- 引数のうち、値が数、文字列、真偽、None のものの、名前と値（JSON の表記） -/
   settings : List (String × String)
@@ -184,10 +184,14 @@ structure FolderUse where
   functions : List (String × DeclaredCount)
   deriving DecidableEq, Inhabited
 
-/-- 宣言する関数。specification は、その仕様 S の名前。 -/
-structure DeclaredFunction where
-  /-- 実験コードの関数の名前（ファイルの名前.関数の名前） -/
+/-- 宣言する実装（実験コードの関数か、クラスのメソッド）。どの仕様 S を実装したかを、名前で指す。 -/
+structure DeclaredImplementation where
+  /-- 実験コードの中の名前（ファイルの名前.関数の名前。メソッドは、ファイルの名前.クラスの名前.メソッドの名前） -/
   name : String
+  /-- 実験コードのファイル -/
+  file : String
+  /-- 仕様 S の入力に当たる引数の名前（仕様 S の入力の順） -/
+  inputs : List String
   /-- 仕様 S の名前 -/
   specification : String
   /-- 引数（設定値）の名前と値（JSON の表記） -/
@@ -247,10 +251,13 @@ structure CodeJudgement where
 
 /-- 仕様 S 1 つと、その実験コードについての、検証器の結果。 -/
 structure CodeCheck where
+  /-- 実装の名前 -/
+  implementation : String
+  /-- 実装が指す、仕様 S の名前 -/
   specification : String
   /-- 仕様 S の検査の結果 -/
   specificationCheck : SpecificationCheck
-  /-- 仕様 S の location で指定した場所（ファイル、関数）に、この工程の実験コードがあるか -/
+  /-- 実装の宣言が指定した場所（ファイル、関数）に、この工程の実験コードがあるか -/
   codeLocationFound : Bool
   /-- 型の検証の結果 -/
   typeCheck : TypeCheck
@@ -589,7 +596,7 @@ structure Blacklist where
 /-- 読み込みについて宣言する値。 -/
 structure DeclaredLoad where
   /-- 読み込みの関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 説明変数の項目 -/
@@ -607,7 +614,7 @@ structure DeclaredLoad where
 /-- データセットの取り出し・生成について宣言する値。 -/
 structure DeclaredGeneration where
   /-- データセットの取り出し・生成の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 生成するデータの件数と項目 -/
@@ -627,13 +634,13 @@ structure DeclaredGeneration where
 /-- データセットの統計量の計算について宣言する値。 -/
 structure DeclaredStatisticsComputation where
   /-- データセットの統計量の計算の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   deriving DecidableEq, Inhabited
 
 /-- 前処理について宣言する値。 -/
 structure DeclaredPreprocess where
   /-- 前処理の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- シード（乱数を使わなければ none） -/
@@ -645,7 +652,7 @@ structure DeclaredPreprocess where
 /-- 分割について宣言する値。 -/
 structure DeclaredSplit where
   /-- 分割の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 宣言した割合から決まる、訓練データの件数 -/
@@ -663,7 +670,7 @@ structure DeclaredSplit where
 /-- 初期化について宣言する値。 -/
 structure DeclaredInitialize where
   /-- 初期化の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- モデルの構造（層の種類と大きさ） -/
   layers : List Layer
   /-- シード（乱数を使わなければ none） -/
@@ -676,7 +683,7 @@ structure DeclaredInitialize where
 最適化手法と損失関数は、仕様 S の構成に書く。 -/
 structure DeclaredTraining where
   /-- 学習の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   epochFunction : String
   /-- シード（乱数を使わなければ none） -/
   seed : Option ℕ
@@ -697,7 +704,7 @@ structure DeclaredTrainingSettings where
 /-- モデル選択について宣言する値。 -/
 structure DeclaredSelection where
   /-- モデル選択の関数（設定値に、選択の基準の指標の名前を置く） -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 試行の関数 -/
   trialFunction : String
   /-- 試行の回数 -/
@@ -709,7 +716,7 @@ structure DeclaredSelection where
 /-- モデルの統合について宣言する値。 -/
 structure DeclaredCombination where
   /-- モデルの統合の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 1 回の統合に渡すモデルの数 -/
   modelCount : ℕ
   deriving DecidableEq, Inhabited
@@ -717,7 +724,7 @@ structure DeclaredCombination where
 /-- 保存と読み込みについて宣言する値。 -/
 structure DeclaredSaveLoad where
   /-- 保存の関数（引数に保存先のパス、仕様 S） -/
-  save : DeclaredFunction
+  save : DeclaredImplementation
   /-- 読み込みの関数の名前 -/
   load : String
   /-- 保存先のパス -/
@@ -729,7 +736,7 @@ structure DeclaredSaveLoad where
 /-- 推論について宣言する値。 -/
 structure DeclaredInference where
   /-- 推論の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 推論のモード（"train" か "eval"） -/
   mode : String
   /-- 目的変数の項目（読み込みの宣言と同じ値。目的変数の無いデータセットでは空） -/
@@ -771,7 +778,7 @@ structure PromptTemplate where
 /-- プロンプトの作成について宣言する値。 -/
 structure DeclaredPromptCreation where
   /-- プロンプトの作成の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- プロンプトのフォルダに書く関数と、ファイルの数 -/
   promptWrites : FolderUse
   /-- ひな形（使わなければ none） -/
@@ -789,7 +796,7 @@ inductive DeclaredLlmEndpoint where
 /-- LLM の呼び出しについて宣言する値（関数の側）。 -/
 structure DeclaredLlmCall where
   /-- LLM を呼び出す関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- プロンプトのフォルダから読む関数と、ファイルの数 -/
   promptReads : FolderUse
   /-- レスポンスのフォルダに書く関数と、ファイルの数 -/
@@ -819,7 +826,7 @@ structure DeclaredLlmSettings where
 /-- 取り出しについて宣言する値。 -/
 structure DeclaredExtract where
   /-- 取り出しの関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- レスポンスのフォルダから読む関数と、ファイルの数 -/
   responseReads : FolderUse
   /-- 出力のフォルダに書く関数と、ファイルの数 -/
@@ -833,7 +840,7 @@ structure DeclaredExtract where
 /-- 出力の後処理について宣言する値。 -/
 structure DeclaredPostprocess where
   /-- 出力の後処理の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 系列（1 問）ごとの呼び出しの上限（宣言しなければ none） -/
@@ -847,7 +854,7 @@ structure DeclaredPostprocess where
 /-- 環境との相互作用について宣言する値。environmentArgument と inputsArgument は、環境と入力を渡す引数の名前。 -/
 structure DeclaredInteraction where
   /-- 環境との相互作用の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   environmentArgument : String
   inputsArgument : String
   /-- 環境ごとの呼び出しの上限 -/
@@ -865,7 +872,7 @@ structure DeclaredInteraction where
 /-- 評価指標の計算について宣言する値。 -/
 structure DeclaredEvaluate where
   /-- 評価指標の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 評価指標を計算できなかった出力に与える値 -/
@@ -883,7 +890,7 @@ structure DeclaredEvaluate where
 /-- 集計について宣言する値。 -/
 structure DeclaredAggregate where
   /-- 集計の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 集計の方法（入力の値から、集計値を計算する式） -/
@@ -903,7 +910,7 @@ structure DeclaredAggregate where
 /-- 統計的評価について宣言する値。 -/
 structure DeclaredStatisticalEvaluation where
   /-- 統計的評価の関数 -/
-  function : DeclaredFunction
+  implementation : DeclaredImplementation
   /-- 呼び出しの数 -/
   callCount : DeclaredCount
   /-- 検定の前に選んだ候補の数（選んでいなければ none） -/

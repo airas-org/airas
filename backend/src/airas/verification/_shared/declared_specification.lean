@@ -128,30 +128,21 @@ partial def stringLiterals (e : Expr) : MetaM (List String) := do
     return head :: (← stringLiterals e.appArg!)
   throwError "文字の字面の並びでない"
 
-open Lean Elab Command Meta in
-/-- 仕様の入力と出力の範囲を、∧ で分けた条件ごとに、1 行で出す。値の範囲の検証が、実験コードの Annotated と突き合わせるのに使う。
-入力の変数の名前は、仕様の location の inputs（実験コードの、仕様の入力に当たる引数の名前）。返り値の変数は result。 -/
-elab "#print_ranges " password:str id:ident : command => do
-  let line ← try
-      let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-      liftTermElabM do
-        let specification := mkConst name
-        let location ← mkAppM ``Specifications.Specification.location #[specification]
-        let arguments := (← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[location])).toArray.map Name.mkSimple
-        let configuration ← mkAppM ``Specifications.Specification.configuration #[specification]
-        -- 入力の引数が無いときも、入力の値は要る。その変数は、条件の引数として数えない
-        let names := if arguments.isEmpty then #[`input] else arguments
-        let some types ← splitProduct (← mkAppM ``Specifications.Specification.Input #[specification]) names.size
-          | throwError "仕様の入力を、{names.size} 個の引数に分けられない"
-        withLocalDeclsDND (names.zip types.toArray) fun inputs => do
-          let value ← inputs.pop.foldrM (fun first rest => mkAppM ``Prod.mk #[first, rest]) inputs.back!
-          let input ← rangeConditions (← mkAppM ``Specifications.Specification.inputRange #[specification]) configuration value
-            (if arguments.isEmpty then #[] else inputs)
-          withLocalDeclD `result (← mkAppM ``Specifications.Specification.Output #[specification]) fun result => do
-            let output ← rangeConditions (← mkAppM ``Specifications.Specification.outputRange #[specification]) configuration result #[result]
-            pure s!"{id.getId} {(Json.mkObj [("input", input), ("output", output)]).compress}"
-    catch error => pure s!"{id.getId} error {(← error.toMessageData.toString).replace "\n" " "}"
-  logInfo s!"SPECIFICATION_RANGES {password.getString} {line}"
+open Lean Meta in
+/-- 仕様の入力と出力の範囲を、∧ で分けた条件の JSON。arguments は、入力の変数の名前（実装の宣言の inputs）。返り値の変数は result。 -/
+def rangesJson (specification : Expr) (arguments : Array Name) : MetaM Json := do
+  let configuration ← mkAppM ``Specifications.Specification.configuration #[specification]
+  -- 入力の引数が無いときも、入力の値は要る。その変数は、条件の引数として数えない
+  let names := if arguments.isEmpty then #[`input] else arguments
+  let some types ← splitProduct (← mkAppM ``Specifications.Specification.Input #[specification]) names.size
+    | throwError "仕様の入力を、{names.size} 個の引数に分けられない"
+  withLocalDeclsDND (names.zip types.toArray) fun inputs => do
+    let value ← inputs.pop.foldrM (fun first rest => mkAppM ``Prod.mk #[first, rest]) inputs.back!
+    let input ← rangeConditions (← mkAppM ``Specifications.Specification.inputRange #[specification]) configuration value
+      (if arguments.isEmpty then #[] else inputs)
+    withLocalDeclD `result (← mkAppM ``Specifications.Specification.Output #[specification]) fun result => do
+      let output ← rangeConditions (← mkAppM ``Specifications.Specification.outputRange #[specification]) configuration result #[result]
+      return Json.mkObj [("input", input), ("output", output)]
 
 open Lean Meta in
 /-- 構成の値を、JSON にする。ライブラリの部品（Library の下の定数）と、その適用は、library（ライブラリでの名前）と a（引数の表示の文字）。
@@ -187,22 +178,31 @@ elab "#print_configuration " password:str id:ident : command => do
   logInfo s!"SPECIFICATION_CONFIGURATION {password.getString} {line}"
 
 open Lean Elab Command Meta in
-/-- 仕様の location（実験コードの場所）を、1 行で出す。実験コードを読む検証器が、どのファイルの、どの関数を読むか、仕様の入力に当たる引数はどれかを決めるのに使う。 -/
-elab "#print_location " password:str id:ident : command => do
-  let line ← try
-      let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-      liftTermElabM do
-        let location ← mkAppM ``Specifications.Specification.location #[mkConst name]
-        let text := fun (field : Name) => do
-          let .lit (.strVal value) ← whnf (← mkAppM field #[location]) | throwError "{field} が、文字の字面でない"
+/-- `#print_implementations "<合言葉>" Declarations` は、モジュール Declarations の中の、実装の宣言（DeclaredImplementation）を、1 つずつ 1 行で出す。
+実験コードを読む検証器が、どのファイルの、どの関数を、どの仕様と比べるかを決めるのに使う。仕様の範囲は、変数の名前が実装の引数の名前なので、ここで一緒に出す。 -/
+elab "#print_implementations " password:str module:ident : command => liftTermElabM do
+  let env ← getEnv
+  let some index := env.getModuleIdx? module.getId | throwError "モジュール {module.getId} が import されていない"
+  let found ← IO.mkRef (#[] : Array Expr)
+  for (name, info) in env.constants.map₁.toList do
+    unless env.getModuleIdxFor? name == some index do continue
+    let .defnInfo definition := info | continue
+    definition.value.forEach fun e => do
+      if e.isAppOfArity ``MlReliabilityConditions.DeclaredImplementation.mk 5 then found.modify (·.push e)
+  for e in ← found.get do
+    let line ← try
+        let #[name, file, inputs, specification, _] := e.getAppArgs | throwError "欄の数が違う"
+        let text := fun (e : Expr) => do
+          let .lit (.strVal value) ← whnf e | throwError "{e} が、文字の字面でない"
           pure value
-        let file ← text ``Specifications.CodeLocation.file
-        let function ← text ``Specifications.CodeLocation.function
-        let inputs ← stringLiterals (← mkAppM ``Specifications.CodeLocation.inputs #[location])
-        pure s!"{id.getId} {(Json.mkObj [("file", Json.str file), ("function", Json.str function),
-          ("inputs", Json.arr (inputs.map Json.str).toArray)]).compress}"
-    catch error => pure s!"{id.getId} error {(← error.toMessageData.toString).replace "\n" " "}"
-  logInfo s!"SPECIFICATION_LOCATION {password.getString} {line}"
+        let inputs ← stringLiterals inputs
+        let specification ← text specification
+        let ranges ← try rangesJson (mkConst (`Specifications ++ specification.toName)) (inputs.toArray.map Name.mkSimple)
+          catch error => pure (Json.mkObj [("error", Json.str ((← error.toMessageData.toString).replace "\n" " "))])
+        pure (Json.mkObj [("name", Json.str (← text name)), ("file", Json.str (← text file)),
+          ("inputs", Json.arr (inputs.map Json.str).toArray), ("specification", Json.str specification), ("ranges", ranges)]).compress
+      catch error => pure s!"error {(← error.toMessageData.toString).replace "\n" " "}"
+    IO.println s!"DECLARED_IMPLEMENTATION {password.getString} {line}"
 
 open Lean Meta in
 /-- 宣言の値の JSON。構造体は欄の名前の object、並びは array、組は 2 つの要素の array、Option は null か中身。
