@@ -15,12 +15,11 @@ import zipfile
 from pathlib import Path
 
 from airas.core.credentials import refresh_environment
-from airas.core.research_paths import JUDGEMENT_ARTIFACT, MAIN_BRANCH
+from airas.core.research_paths import JUDGEMENT_ARTIFACT, MAIN_BRANCH, VERIFY_WORKFLOW
 from airas.verification.constants import JUDGEMENT
 from airas.verification.entrypoints._github_client import github_client
 from airas.verification.observation_and_record.observers.agent_log_hook import origin
 
-VERIFY_WORKFLOW = "verify.yml"
 # 案内を済ませた検証の run の番号（リポジトリごと）
 ANNOUNCED = (
     Path.home() / ".cache" / "formal-first-verification" / "announced-verify-run"

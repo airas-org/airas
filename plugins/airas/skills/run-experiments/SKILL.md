@@ -8,6 +8,9 @@ description: Run an AIRAS research's experiment in its repository workflows (san
 The owner and the repository come from the clone's `origin`. A run
 executes the commit named by `declaredCommit`, so push first. When an
 experiment run succeeds, the `verify` workflow starts by itself on it.
+When a verification ends without its output (it failed or was stopped),
+re-run it with `rerun_verification`: it verifies the same run again and
+is not another full run.
 
 ## Sanity runs
 

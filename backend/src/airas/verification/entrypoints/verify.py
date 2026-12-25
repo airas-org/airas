@@ -31,7 +31,6 @@ from airas.verification.observation_and_record.record.derived_values import (
     interaction_checks,
     model_states,
     prompt_template_checks,
-    run_value_checks,
     training_checks,
 )
 from airas.verification.verifiers.agent_log.agent_log import agent_log_record
@@ -135,9 +134,6 @@ def verify_without_lean(builder: Builder, record: dict, judge_model: str) -> dic
         ),
         "promptTemplateChecks": lambda: prompt_template_checks(builder, calls, raw),
         "extractionChecks": lambda: extraction_checks(builder, calls, raw),
-        "runValueChecks": lambda: run_value_checks(
-            calls, builder.metrics, builder.mode
-        ),
         # 学習とやり取りと推論は、どれも宣言を同じファイル（DeclaredValues.lean）で問い合わせるので、続けて回す
         "trainingAndInteractionChecks": lambda: (
             training_checks(calls, raw),

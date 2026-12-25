@@ -273,6 +273,18 @@ def _text_values(value: dict | None) -> list[str]:
     return [text for item in value.get("items", []) for text in _text_values(item)]
 
 
+def _event_range(call: dict) -> range:
+    """呼び出しの間に記録した操作の、番号の範囲。"""
+    return range(call.get("eventsBefore", 0), call.get("eventsAfter", 0))
+
+
+def _is_read(event: dict) -> bool:
+    """ファイルの中身を読んだか。一部だけでもよい。空のファイルは、開いて読めば 0 バイト。"""
+    return event["operation"] == "read" and (
+        event["bytesRead"] > 0 or event["size"] == 0
+    )
+
+
 class Builder:
     def __init__(
         self,
@@ -343,9 +355,7 @@ class Builder:
         )
         calls = self.calls(trace)
         exchanges = self.exchanges(calls, prepared, server)
-        self.metrics = metrics = json.loads(
-            self.read(METRICS_FILE), parse_float=Fraction
-        )
+        metrics = json.loads(self.read(METRICS_FILE), parse_float=Fraction)
         run_id = self.experiment_run["id"]
         written = self.json(REPOSITORY_COMMIT_FILE)
         record = {
@@ -539,9 +549,12 @@ class Builder:
         return entries
 
     def calls(self, trace: dict) -> list[dict]:
-        events = trace["events"]
+        events, observed = trace["events"], trace["calls"] or []
+        nested: dict[int | None, list[range]] = {}
+        for call in observed:
+            nested.setdefault(call.get("parent"), []).append(_event_range(call))
         result: list[dict] = []
-        for call in trace["calls"] or []:
+        for index, call in enumerate(observed):
             name = f"{Path(call['file']).stem}.{call['function'].split('.')[-1]}"
             arguments = call.get("arguments") or {}
             # プロンプトのひな形の文は長く、Lean の中核での比較が重くなるので、SHA-256 にする
@@ -572,25 +585,32 @@ class Builder:
                 if not (value and value.get("type") in SCALARS and "value" in value)
                 for item in _elements(value)
             ]
-            inside = [
-                event
-                for event in events[
-                    call.get("eventsBefore", 0) : call.get("eventsAfter", 0)
-                ]
-                if event["writer"] == name and event["thread"] == call["thread"]
+            own_events = [
+                events[number]
+                for number in _event_range(call)
+                if (events[number]["writer"], events[number]["thread"])
+                == (name, call["thread"])
+            ]
+            # Parquet などのライブラリは、自前のスレッド（実験コードの関数が動いていないスレッド）で読むことがある。
+            # その読み込みは、外側の関数ではなく、そのとき実行中の一番内側の呼び出しのものとする
+            library_events = [
+                events[number]
+                for number in _event_range(call)
+                if (events[number]["writer"], events[number]["process"])
+                == (None, call["process"])
+                and not any(number in inner for inner in nested.get(index, []))
             ]
             reads = sorted(
                 {
                     event["path"]
-                    for event in inside
-                    if event["operation"] == "read"
-                    and event["bytesRead"] >= event["size"]
+                    for event in own_events + library_events
+                    if _is_read(event)
                 }
             )
             writes = sorted(
                 {
                     event["path"]
-                    for event in inside
+                    for event in own_events
                     if event["operation"] in WRITE_OPERATIONS and event["path"]
                 }
             )
@@ -652,7 +672,7 @@ class Builder:
                 continue
             if event["operation"] in WRITE_OPERATIONS:
                 operation = "write"
-            elif event["operation"] == "read" and event["bytesRead"] >= event["size"]:
+            elif _is_read(event):
                 operation = "read"
             else:
                 continue

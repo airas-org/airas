@@ -81,7 +81,10 @@ def test_the_server_is_prepared_started_measured_and_recorded(tmp_path, monkeypa
     try:
         sampled = process_monitor._new_peak()
         process_monitor._sample(sampled, started.pid, {})
-        inference_server.stop_inference_server(started, server, record, sampled)
+        # 止めるときの VmHWM が、実行中に読んだ値より小さい場合
+        inference_server.stop_inference_server(
+            started, server, record, sampled, 5_000_000 * 1024
+        )
     finally:
         started.kill()
     written = json.loads(
@@ -108,6 +111,7 @@ def test_the_server_is_prepared_started_measured_and_recorded(tmp_path, monkeypa
     assert written["command"] == server["command"]
     assert ["OMP_NUM_THREADS", "1"] in written["environmentVariables"]
     usage = written["usage"]
+    assert usage["final"]["maxMemoryMebibytes"] == 5_000_000
     assert usage["configured"] == server["parallelism"]
     assert (
         usage["sampled"]["peakProcessCount"] == 1
