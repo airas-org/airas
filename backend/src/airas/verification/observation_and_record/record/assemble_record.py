@@ -36,12 +36,12 @@ from airas.infra import local_git
 from airas.infra.github_client import GithubClient, GithubClientFatalError
 from airas.verification import declarations
 from airas.verification._shared import declared_specification
+from airas.verification._shared.execution_config import execution_config
 from airas.verification._shared.row_hash import row_sha256
 from airas.verification.constants import (
     AGENT_LOG_BRANCH,
     CODE_FILE,
     ENVIRONMENT_FILE,
-    EXECUTION_CONFIG,
     INFERENCE_SERVER_FILE,
     INFERENCE_SERVER_LOG_FILE,
     LITERATURE_FILE,
@@ -922,10 +922,7 @@ VLLM_SAMPLING_FIELDS = (
 
 
 def _server_config() -> dict:
-    return (
-        json.loads(EXECUTION_CONFIG.read_text(encoding="utf-8")).get("inference_server")
-        or {}
-    )
+    return execution_config().get("inference_server") or {}
 
 
 def _context_length(server: dict, config: dict) -> int:

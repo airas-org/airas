@@ -25,6 +25,8 @@ def traced(tmp_path, *steps, watch=("results/metrics.json",), watch_read=()):
             str(tmp_path / "process_id"),
             *[a for path in watch for a in ("--watch", str(tmp_path / path))],
             *[a for path in watch_read for a in ("--watch-read", str(tmp_path / path))],
+            "--language",
+            "python",
             "--code",
             str(TARGET),
             "--",

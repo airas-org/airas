@@ -36,6 +36,10 @@ def built(tmp_path_factory):
 
 @pytest.fixture
 def traced(built, tmp_path):
+    (tmp_path / "target").symlink_to(
+        built
+    )  # LLVM IR は、起動した場所の target から読む
+
     def run(*arguments):
         (tmp_path / "results").mkdir(exist_ok=True)
         (tmp_path / "reference").mkdir(exist_ok=True)
@@ -54,10 +58,10 @@ def traced(built, tmp_path):
                 str(tmp_path / "results"),
                 "--watch-read",
                 str(tmp_path / "reference"),
+                "--language",
+                "rust",
                 "--code",
                 str(TARGET / "src"),
-                "--llvm-ir",
-                str(built),
                 "--",
                 str(built / "experiment"),
                 *map(str, arguments),

@@ -105,11 +105,13 @@ def run_and_monitor(
     watched_reads: list[Path],
     code_paths: list[str],
     server_process_id: int | None,
+    language: str,
 ) -> tuple[dict, dict, int]:
     """実験のプロセスを、見張り役（OS の観測）の下で起動し、終わるまで、プロセスの数、スレッドの数、メモリ使用量、GPU を使うプロセスの数と GPU のメモリ使用量を測る。
 
     watched のファイル（フォルダ）への書き込みと、watched_reads のファイル（フォルダ）を読むために開くこと、外への接続は、
     見張り役が、observed_operations.json に記録する。推論サーバーのプロセスがあれば、同じ間隔で、別に測る。
+    language は、実験コードの言語（languages.py の LANGUAGES の名前）。
     返すのは、実験のプロセスの使用量、推論サーバーの実行中の最大、実行中に読んだ推論サーバーの VmHWM の最大（KiB）。"""
     writes, process_id_file, environment_file = (
         RUN_OUTPUT / name
@@ -134,6 +136,8 @@ def run_and_monitor(
                 for argument in ("--watch-read", str(path))
             ],
             *[argument for path in code_paths for argument in ("--code", path)],
+            "--language",
+            language,
             "--",
             *command,
         ]
@@ -160,11 +164,13 @@ def run_and_monitor(
     environment_file.unlink()
     if observer.returncode != 0:
         sys.exit(f"実験のコマンドが失敗した: {command}")
+    observed = json.loads(writes.read_text())
+    # 記録が無いまま進めると、呼び出しが 1 つも無かったものとして読まれる
+    if observed["calls"] is None:
+        sys.exit(f"実験コードの関数の呼び出しを、観測できなかった: {command}")
     # OS が持っている、実験のプロセスの木の最大のメモリ使用量（KiB）。見張り役が、プロセスごとに終わる直前に読んだものと、実行中に読んだものの大きいほう。
     # VmHWM は、メモリを madvise で手放すと、それまでの最大を残さないことがあるので、終わる直前の値だけでは、実行中に読んだ使用量より小さくなりうる
-    final = max(
-        json.loads(writes.read_text())["maxMemoryKibibytes"], max_memory_kibibytes
-    )
+    final = max(observed["maxMemoryKibibytes"], max_memory_kibibytes)
     return (
         {
             "final": {"maxMemoryMebibytes": math.ceil(final / 1024)},

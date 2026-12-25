@@ -42,6 +42,8 @@ from airas.verification.observation_and_record.observers.ptrace import (
     write_bytes,
 )
 
+# cargo がビルドしたものを置くフォルダ（実験を起動した場所から）。LLVM IR もこの下に出る
+BUILD_FOLDER = "target"
 VALUE_LIMIT = 100_000  # 1 つの値の中で読む、並びの要素の数の上限
 Read = Callable[[int, int], bytes]  # 相手のメモリを読む（場所、大きさ）
 
@@ -88,17 +90,19 @@ class Placed:
 class RustCalls:
     """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。"""
 
+    # 実験を起動するときに足す環境変数
+    ENVIRONMENT: dict[str, str] = {}
+
     def __init__(
         self,
         code_paths: list[str],
         start: str,
         events: list[dict],
         stops: Stops,
-        llvm_ir: Path,
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
         self.stops = stops
-        self.signatures = read_signatures(llvm_ir)
+        self.signatures = read_signatures(Path(start, BUILD_FOLDER))
         self.calls: list[dict] = []
         self.programs: dict[str, Program | None] = {}
         self.placed: dict[int, Placed | None] = {}

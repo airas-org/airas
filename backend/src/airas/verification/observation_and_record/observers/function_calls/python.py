@@ -26,6 +26,7 @@ from airas.verification.observation_and_record.observers.ptrace import (
     MACHINE,
     PTRACE_SINGLESTEP,
     WAIT_ALL,
+    Stops,
     breakpoint_place,
     get_registers,
     libc,
@@ -621,12 +622,14 @@ def python_stack(thread: int) -> list[dict]:
 
 
 class PythonCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。stops は使わない。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT = {"PYTHONPERFSUPPORT": "1"}
 
-    def __init__(self, code_paths: list[str], start: str, events: list[dict]):
+    def __init__(
+        self, code_paths: list[str], start: str, events: list[dict], stops: Stops
+    ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
         self.calls: list[dict] = []
         # プロセス → 印の場所 → 関数（入口と、戻る所）。プロセス → 書きかけの行。プロセス → いまの枠を指す欄。スレッド → 呼び出し中の記録の番号

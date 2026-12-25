@@ -10,7 +10,7 @@
 
 使い方: python -m airas.verification.observation_and_record.observers.os_trace --output <記録> --process-id-file <ファイル>
           [--environment-file <実験に渡す環境変数>] --watch <見るファイル> ... [--watch-read <見るファイル> ...]
-          --code <実験コードの置き場> ... -- <実験のコマンド>
+          --language <実験コードの言語> --code <実験コードの置き場> ... -- <実験のコマンド>
 """
 
 import argparse
@@ -24,11 +24,8 @@ import struct
 import sys
 from pathlib import Path
 
-from airas.verification.observation_and_record.observers.function_calls.python import (
-    PythonCalls,
-)
-from airas.verification.observation_and_record.observers.function_calls.rust import (
-    RustCalls,
+from airas.verification.observation_and_record.observers.function_calls import (
+    FUNCTION_CALLS,
 )
 from airas.verification.observation_and_record.observers.ptrace import (
     ANY_PROCESS,
@@ -150,10 +147,9 @@ def trace(
     watched: set[str],
     code_paths: list[str],
     process_id_file: Path,
+    language: str,
     watched_reads: set[str] = frozenset(),
-    llvm_ir: Path | None = None,
 ) -> dict:
-    """llvm_ir は、Rust の実験のとき、コンパイラが実行ファイルと一緒に出した LLVM IR（*.ll）のあるフォルダ。無ければ、Python の実験として見る。"""
     root = os.fork()
     if root == 0:
         libc.prctl(
@@ -163,7 +159,7 @@ def trace(
         os.execvpe(
             command[0],
             command,
-            environment | ({} if llvm_ir else PythonCalls.ENVIRONMENT),
+            environment | FUNCTION_CALLS[language].ENVIRONMENT,
         )
     process_id_file.write_text(str(root))
     os.waitpid(root, 0)
@@ -176,11 +172,7 @@ def trace(
     reading: dict = {}
     in_read = {}
     stops = Stops()
-    function_calls = (
-        RustCalls(code_paths, start, events, stops, llvm_ir)
-        if llvm_ir
-        else PythonCalls(code_paths, start, events)
-    )
+    function_calls = FUNCTION_CALLS[language](code_paths, start, events, stops)
     function_calls.on_exec(root)
     stops.resume(root)
     # プロセス → 親、起動と終了の時点（それまでに始まった呼び出しの数）。スレッドは入れない
@@ -425,11 +417,7 @@ if __name__ == "__main__":
     parser.add_argument("--watch", action="append", required=True)
     parser.add_argument("--watch-read", action="append", default=[])
     parser.add_argument("--code", action="append", required=True)
-    parser.add_argument(
-        "--llvm-ir",
-        type=Path,
-        help="Rust の実験のとき、コンパイラが実行ファイルと一緒に出した LLVM IR のあるフォルダ",
-    )
+    parser.add_argument("--language", choices=sorted(FUNCTION_CALLS), required=True)
     parser.add_argument("command", nargs="+")
     arguments = parser.parse_args()
     environment = (
@@ -443,8 +431,8 @@ if __name__ == "__main__":
         {os.path.realpath(path) for path in arguments.watch},
         [os.path.realpath(path) + os.sep for path in arguments.code],
         arguments.process_id_file,
+        arguments.language,
         {os.path.realpath(path) for path in arguments.watch_read},
-        arguments.llvm_ir,
     )
     arguments.output.write_text(
         json.dumps(traced, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"

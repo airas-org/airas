@@ -7,11 +7,11 @@
 
 import ast
 import builtins
-import json
 import re
 
 from airas.verification._shared import declared_specification
-from airas.verification.constants import EXECUTION_CONFIG, THREAD_COUNT_VARIABLES
+from airas.verification._shared.execution_config import execution_config
+from airas.verification.constants import THREAD_COUNT_VARIABLES
 from airas.verification.verifiers._code_reading import (
     DYNAMIC_CALLS,
     DYNAMIC_MODULES,
@@ -348,7 +348,7 @@ def check_configuration(
 
 def passed_environment_variables() -> set[str]:
     """実験の実行が、実験のプロセスに渡す環境変数の名前（entrypoints/observe_experiment.py の _execute と同じ）。"""
-    execution = json.loads(EXECUTION_CONFIG.read_text(encoding="utf-8"))
+    execution = execution_config()
     names = set(THREAD_COUNT_VARIABLES) | {"CUDA_VISIBLE_DEVICES"}
     if execution.get("llm_proxy"):
         names.add(execution["llm_proxy"]["base_url_variable"])

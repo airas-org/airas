@@ -1,6 +1,5 @@
 """実験の環境（計算機、GPU、並列の環境変数）を記録する。"""
 
-import json
 import math
 import os
 import platform
@@ -9,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from airas.verification.constants import THREAD_COUNT_VARIABLES
+from airas.verification.observation_and_record.languages import LANGUAGES
 
 
 def _gpu_names() -> list[str]:
@@ -68,46 +68,14 @@ def parallelism_variables(parallelism: dict) -> dict[str, str]:
 
 
 def code_record(config: dict, variables: dict[str, str]) -> dict:
-    """実験の Python の版と、入っているライブラリ（git から入れたものは取得元と commit）と、実験の命令。"""
-    python = config["command"][0]
-    language = subprocess.run(
-        [
-            python,
-            "-c",
-            "import platform; print(platform.python_implementation(), platform.python_version())",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    installed = subprocess.run(
-        [
-            python,
-            "-c",
-            "import importlib.metadata, json; print(json.dumps(sorted([d.metadata['Name'].lower(), d.version] "
-            "for d in importlib.metadata.distributions())))",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    # git から入れたライブラリの、取得元と commit（pip と uv が、入れたときに direct_url.json に書く）
-    from_git = subprocess.run(
-        [
-            python,
-            "-c",
-            "import importlib.metadata, json; print(json.dumps(sorted([d.metadata['Name'].lower(), u['url'], "
-            "u['vcs_info']['commit_id']] for d in importlib.metadata.distributions() "
-            "for u in [json.loads(d.read_text('direct_url.json') or '{}')] if 'vcs_info' in u)))",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    """実験の言語の版と、依存するライブラリ（git から入れたものは取得元と commit）と、実験の命令。"""
+    language, dependencies, from_git = LANGUAGES[config["language"]].libraries(
+        config["command"]
+    )
     return {
         "language": language,
-        "dependencies": json.loads(installed),
-        "gitDependencies": json.loads(from_git),
+        "dependencies": dependencies,
+        "gitDependencies": from_git,
         "setupCommand": config["setup_command"],
         "command": config["command"],
         "environmentVariables": sorted(map(list, variables.items())),
