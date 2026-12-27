@@ -11,7 +11,7 @@
 
 使い方: python -m airas.verification.observation_and_record.observers.os_trace --output <記録> --process-id-file <ファイル>
           [--environment-file <実験に渡す環境変数>] --watch <見るファイル> ... [--watch-read <見るファイル> ...]
-          --language <実験コードの言語> --code <実験コードの置き場> ... [--function <必ず見る関数> ...] -- <実験のコマンド>
+          --language <実験コードの言語> ... --code <実験コードの置き場> ... [--function <必ず見る関数> ...] -- <実験のコマンド>
 """
 
 import argparse
@@ -27,6 +27,8 @@ from pathlib import Path
 
 from airas.verification.observation_and_record.observers.function_calls import (
     FUNCTION_CALLS,
+    FunctionCalls,
+    observer_environment,
 )
 from airas.verification.observation_and_record.observers.ptrace import (
     ANY_PROCESS,
@@ -156,7 +158,7 @@ def trace(
     watched: set[str],
     code_paths: list[str],
     process_id_file: Path,
-    language: str,
+    languages: list[str],
     named: set[str],
     watched_reads: set[str] = frozenset(),
 ) -> dict:
@@ -169,7 +171,7 @@ def trace(
         os.execvpe(
             command[0],
             command,
-            environment | FUNCTION_CALLS[language].ENVIRONMENT,
+            environment | observer_environment(languages),
         )
     process_id_file.write_text(str(root))
     os.waitpid(root, 0)
@@ -185,8 +187,10 @@ def trace(
     opening: dict = {}
     libraries: set[str] = set()
     package_folders: set[str] = set()
+    # 起動したプログラム（リンクをたどった場所）
+    programs = {link(f"/proc/{root}/exe")}
     stops = Stops()
-    function_calls = FUNCTION_CALLS[language](code_paths, named, start, events, stops)
+    function_calls = FunctionCalls(languages, code_paths, named, start, events, stops)
     function_calls.on_exec(root)
     stops.resume(root)
     # プロセス → 親、起動と終了の時点（それまでに始まった呼び出しの数）。スレッドは入れない
@@ -377,6 +381,7 @@ def trace(
         elif stop == signal.SIGTRAP and status >> 16:
             # スレッドや子プロセスを作った、プログラムを入れ替えた、終わろうとしている、という知らせ
             if status >> 16 == PTRACE_EVENT_EXEC:
+                programs.add(link(f"/proc/{thread}/exe"))
                 function_calls.on_exec(thread)
             elif status >> 16 in (
                 PTRACE_EVENT_FORK,
@@ -432,6 +437,7 @@ def trace(
             "processes": processes_seen,
             "libraries": sorted(libraries),
             "packageFolders": sorted(package_folders),
+            "programs": sorted(programs),
         }
         | function_calls.finish()
     )
@@ -450,7 +456,9 @@ if __name__ == "__main__":
     parser.add_argument("--watch-read", action="append", default=[])
     parser.add_argument("--code", action="append", required=True)
     parser.add_argument("--function", action="append", default=[])
-    parser.add_argument("--language", choices=sorted(FUNCTION_CALLS), required=True)
+    parser.add_argument(
+        "--language", action="append", choices=sorted(FUNCTION_CALLS), required=True
+    )
     parser.add_argument("command", nargs="+")
     arguments = parser.parse_args()
     environment = (

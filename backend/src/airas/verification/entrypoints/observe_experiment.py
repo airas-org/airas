@@ -37,6 +37,7 @@ from airas.verification.observation_and_record.targets.datasets import prepare_d
 from airas.verification.observation_and_record.targets.environment import (
     code_record,
     environment_record,
+    library_names,
     parallelism_variables,
 )
 from airas.verification.observation_and_record.targets.inference_server import (
@@ -102,13 +103,12 @@ def run(mode: str) -> None:
     ).stdout.strip()
     write_run_output(REPOSITORY_COMMIT_FILE, {"commit": head, "run": github_run})
     # 仕様 S が名前で指すライブラリの部品が、実験の環境にあるか
-    config = execution_config(EXECUTION)
-    find_library_names = LANGUAGES[config["language"]].find_library_names
-    if find_library_names:
-        write_run_output(
-            LIBRARY_NAMES_FILE,
-            find_library_names(config["command"], declarations.library_names()),
-        )
+    observed = json.loads((RUN_OUTPUT / OBSERVED_OPERATIONS_FILE).read_text())
+    found = library_names(
+        execution_config(EXECUTION), observed, declarations.library_names()
+    )
+    if found is not None:
+        write_run_output(LIBRARY_NAMES_FILE, found)
 
 
 def _execute(mode: str, named_functions: list[str]) -> None:
@@ -128,7 +128,12 @@ def _execute(mode: str, named_functions: list[str]) -> None:
     subprocess.run(
         config["setup_command"],
         check=True,
-        env=environment | LANGUAGES[config["language"]].build_environment,
+        env=environment
+        | {
+            name: value
+            for language in config["languages"]
+            for name, value in LANGUAGES[language].build_environment.items()
+        },
     )
 
     # 並列数は、スレッドの数を決める環境変数と、使える GPU の指定で渡す。mode（本番か試運転か）は RUN_MODE で渡す
@@ -162,7 +167,7 @@ def _execute(mode: str, named_functions: list[str]) -> None:
             code_paths,
             named_functions,
             server_process.pid if server else None,
-            config["language"],
+            config["languages"],
         )
         if server:
             stop_inference_server(
@@ -179,12 +184,7 @@ def _execute(mode: str, named_functions: list[str]) -> None:
     write_run_output(ENVIRONMENT_FILE, environment_record())
 
     observed = json.loads((RUN_OUTPUT / OBSERVED_OPERATIONS_FILE).read_text())
-    write_run_output(
-        CODE_FILE,
-        code_record(
-            config, variables, observed["libraries"], observed["packageFolders"]
-        ),
-    )
+    write_run_output(CODE_FILE, code_record(config, variables, observed))
     for path in config["outputs"]:
         target = RUN_OUTPUT / "outputs" / path
         target.parent.mkdir(parents=True, exist_ok=True)

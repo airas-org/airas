@@ -450,10 +450,10 @@ abbrev C_UsesEnvironment (record : Record) (hardwareAndOs : DeclaredHardwareAndO
 namespace UsesCode
 /-- artifact への記録条件（公理、A1）：実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、プロセスの外で観測される。 -/
 abbrev languageObserved (record : Record) : Prop :=
-  A_Observed .outsideProcess (record.code.language, record.code.dependencies, record.code.gitDependencies)
+  A_Observed .outsideProcess (record.code.languages, record.code.dependencies, record.code.gitDependencies)
 /-- artifact への記録条件（公理、A2）：実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、artifact に記録される。 -/
 abbrev languageRecorded (record : Record) : Prop :=
-  A_RecordedIn record.artifact (record.code.language, record.code.dependencies, record.code.gitDependencies)
+  A_RecordedIn record.artifact (record.code.languages, record.code.dependencies, record.code.gitDependencies)
 /-- artifact への記録条件（公理、A1）：実行の値（実行コマンド、引数、設定）は、実験のプロセスの起動時の受け渡しで観測される。 -/
 abbrev executionObserved (record : Record) : Prop :=
   A_Observed .processStart (record.code.setupCommand, record.code.command, record.code.environmentVariables)
@@ -466,7 +466,8 @@ abbrev readByParser (record : Record) : Prop := A_Observed .parser record.code
 abbrev passedToLean (record : Record) : Prop := A_PassedToLogicVerifier .lean record.code
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された言語と依存ライブラリの値は、宣言した言語と依存ライブラリの値と一致する。 -/
 abbrev languageMatches (record : Record) (code : DeclaredCode) : Prop :=
-  A_AtMost record.code.language code.language ∧ A_AtMost code.language record.code.language ∧ List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.dependencies code.dependencies
+  List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.languages code.languages
+    ∧ List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.dependencies code.dependencies
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された git から入れたライブラリの取得元と commit は、宣言した取得元と commit と一致する。 -/
 abbrev gitDependenciesMatch (record : Record) (code : DeclaredCode) : Prop := A_AtMost record.code.gitDependencies code.gitDependencies ∧ A_AtMost code.gitDependencies record.code.gitDependencies
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行の値は、宣言した実行の値と一致する。 -/

@@ -1,6 +1,6 @@
-"""実験コードの言語ごとに変わるもの。どの言語かは、実行の設定（verification/execution.json）の language が決める。
+"""実験コードの言語ごとに変わるもの。どの言語かは、実行の設定（verification/execution.json）の languages が決める。
 
-language は、研究が自分で書く実験コードと、その起動のコード（code_paths）の言語。使うライブラリの言語は問わない。
+languages は、研究が自分で書く実験コードと、その起動のコード（code_paths）の言語の並び。先頭は、実験の命令で起動する言語。使うライブラリの言語は問わない。
 言語を足すときは、ここの LANGUAGES に 1 つ足し、関数の呼び出しの観測を observers/function_calls/<言語>.py に作る。
 """
 
@@ -24,17 +24,26 @@ class Language:
     build_environment: dict[str, str]
     # 実験の命令 → 言語の版、依存するライブラリの名前と版、git から入れたものの名前と取得元と commit
     libraries: Callable[[list[str]], tuple[str, list, list]]
-    # 実験の命令と、仕様 S が名前で指すライブラリの部品 → 実験の環境にあるか。検証の側で調べる言語なら None
-    find_library_names: Callable[[list[str], list[str]], list[dict]] | None
-    # libraries が、Python の版とパッケージを返すか。返さない言語では、実験が読み込んだ Python の版とパッケージを、依存ライブラリに足す
+    # 実験の処理系の実行ファイルと、パッケージの置き場（処理系が自分で見つけるなら空）と、仕様 S が名前で指すライブラリの部品 → 実験の環境にあるか。検証の側で調べる言語なら None
+    find_library_names: Callable[[str, list[str], list[str]], list[dict]] | None
+    # libraries が、実験の命令の Python に、版とパッケージを聞くか
     lists_python: bool
     # 実験の命令と、実験のプロセスが読み込んだ共有ライブラリの場所 → 言語の処理系か、libraries が返した依存ライブラリのものか
     owns_library: Callable[[list[str], str], bool]
 
 
-def _output(command: list[str], folder: Path = Path(".")) -> str:
+def _output(
+    command: list[str],
+    folder: Path = Path("."),
+    variables: dict[str, str] | None = None,
+) -> str:
     return subprocess.run(
-        command, cwd=folder, check=True, capture_output=True, text=True
+        command,
+        cwd=folder,
+        check=True,
+        capture_output=True,
+        text=True,
+        env=os.environ | (variables or {}),
     ).stdout
 
 
@@ -83,10 +92,14 @@ def _python_owns(command: list[str], library: str) -> bool:
     return in_folder(library, [_python_standard_library(command[0])])
 
 
-def _find_python_names(command: list[str], names: list[str]) -> list[dict]:
+def _find_python_names(python: str, folders: list[str], names: list[str]) -> list[dict]:
     script = Path(__file__).parent / "targets" / "library.py"
     return json.loads(
-        _output([command[0], str(script), json.dumps(names)], folder=EXECUTION)
+        _output(
+            [python, str(script), json.dumps(names)],
+            EXECUTION,
+            {"PYTHONPATH": os.pathsep.join(folders)} if folders else None,
+        )
     )
 
 
@@ -159,3 +172,12 @@ LANGUAGES = {
         owns_library=_rust_owns,
     ),
 }
+
+
+def asked_by_command(languages: list[str]) -> list[str]:
+    """languages のうち、版と依存ライブラリを、実験の命令から調べるもの。先頭でない Python は、命令からはどれか分からないので、観測した処理系から調べる。"""
+    return [
+        name
+        for place, name in enumerate(languages)
+        if place == 0 or not LANGUAGES[name].lists_python
+    ]

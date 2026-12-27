@@ -106,14 +106,14 @@ def run_and_monitor(
     code_paths: list[str],
     named_functions: list[str],
     server_process_id: int | None,
-    language: str,
+    languages: list[str],
 ) -> tuple[dict, dict, int]:
     """実験のプロセスを、見張り役（OS の観測）の下で起動し、終わるまで、プロセスの数、スレッドの数、メモリ使用量、GPU を使うプロセスの数と GPU のメモリ使用量を測る。
 
     watched のファイル（フォルダ）への書き込みと、watched_reads のファイル（フォルダ）を読むために開くこと、外への接続は、
     見張り役が、observed_operations.json に記録する。推論サーバーのプロセスがあれば、同じ間隔で、別に測る。
     named_functions は、宣言と主張に名前が書いてある関数。ほかの関数の中から呼ばれても、記録する。
-    language は、実験コードの言語（languages.py の LANGUAGES の名前）。
+    languages は、実験コードの言語（languages.py の LANGUAGES の名前）。
     返すのは、実験のプロセスの使用量、推論サーバーの実行中の最大、実行中に読んだ推論サーバーの VmHWM の最大（KiB）。"""
     writes, process_id_file, environment_file = (
         RUN_OUTPUT / name
@@ -143,8 +143,11 @@ def run_and_monitor(
                 for name in named_functions
                 for argument in ("--function", name)
             ],
-            "--language",
-            language,
+            *[
+                argument
+                for language in languages
+                for argument in ("--language", language)
+            ],
             "--",
             *command,
         ]
@@ -174,7 +177,9 @@ def run_and_monitor(
     observed = json.loads(writes.read_text())
     # 記録が無いまま進めると、呼び出しが 1 つも無かったものとして読まれる
     if observed["calls"] is None:
-        sys.exit(f"実験コードの関数の呼び出しを、観測できなかった: {command}")
+        sys.exit(
+            f"実験コードの関数の呼び出しを、観測できなかった言語がある（{'、'.join(observed['unobservedLanguages'])}）: {command}"
+        )
     # OS が持っている、実験のプロセスの木の最大のメモリ使用量（KiB）。見張り役が、プロセスごとに終わる直前に読んだものと、実行中に読んだものの大きいほう。
     # VmHWM は、メモリを madvise で手放すと、それまでの最大を残さないことがあるので、終わる直前の値だけでは、実行中に読んだ使用量より小さくなりうる
     final = max(observed["maxMemoryKibibytes"], max_memory_kibibytes)

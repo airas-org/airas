@@ -1,6 +1,7 @@
 """OS の観測の確かめ。見られる側のプログラムを、見張り役の下で動かし、誰が書いたかが取れるかを見る。Linux で、ptrace が使えることが要る。"""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +11,13 @@ import pytest
 TARGET = Path(__file__).parent / "os_trace_target"
 
 
-def traced(tmp_path, *steps, watch=("results/metrics.json",), watch_read=()):
+def traced(
+    tmp_path,
+    *steps,
+    watch=("results/metrics.json",),
+    watch_read=(),
+    languages=("python",),
+):
     output = tmp_path / "observed_writes.json"
     (tmp_path / "reference").mkdir(exist_ok=True)
     (tmp_path / "reference/answer.txt").write_text("answer")
@@ -25,8 +32,7 @@ def traced(tmp_path, *steps, watch=("results/metrics.json",), watch_read=()):
             str(tmp_path / "process_id"),
             *[a for path in watch for a in ("--watch", str(tmp_path / path))],
             *[a for path in watch_read for a in ("--watch-read", str(tmp_path / path))],
-            "--language",
-            "python",
+            *[a for language in languages for a in ("--language", language)],
             "--code",
             str(TARGET),
             "--",
@@ -219,6 +225,7 @@ def test_the_shared_libraries_and_the_package_folders_that_were_opened_are_recor
     tmp_path,
 ):
     record = traced(tmp_path)
+    assert os.path.realpath(sys.executable) in record["programs"]
     # Python の処理系が、起動のときに読み込むもの
     assert any(
         Path(library).name.startswith("libc.so") for library in record["libraries"]
@@ -228,3 +235,11 @@ def test_the_shared_libraries_and_the_package_folders_that_were_opened_are_recor
         Path(folder).name in ("site-packages", "dist-packages")
         for folder in record["packageFolders"]
     )
+
+
+def test_a_language_without_calls_is_named(tmp_path):
+    record = traced(tmp_path, languages=("python", "rust"))
+    assert record["calls"] is None
+    assert record["unobservedLanguages"] == ["rust"]
+    # 書いた関数は、観測できた言語のものが付く
+    assert writers(record) == ["experiment.write_metrics"]

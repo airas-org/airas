@@ -88,7 +88,7 @@ class Placed:
 
 
 class RustCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、named は名指しされた関数（ファイル.関数）、start は実験を起動した場所、events は OS の観測が記録した操作。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、named は名指しされた関数（ファイル.関数）、start は実験を起動した場所、events は OS の観測が記録した操作、calls は呼び出しを足す並び（ほかの言語の観測と共有する）。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT: dict[str, str] = {}
@@ -100,11 +100,12 @@ class RustCalls:
         start: str,
         events: list[dict],
         stops: Stops,
+        calls: list[dict],
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
         self.named, self.stops = named, stops
         self.signatures = read_signatures(Path(start, BUILD_FOLDER))
-        self.calls: list[dict] = []
+        self.calls = calls
         self.programs: dict[str, Program | None] = {}
         self.placed: dict[int, Placed | None] = {}
         self.entering: dict[int, OpenCall] = {}
@@ -173,13 +174,21 @@ class RustCalls:
                         function, registers, self._reader(thread)
                     ),
                     "eventsBefore": len(self.events),
-                    "parent": outer.call["number"] if outer else None,
+                    "parent": self.innermost(thread),
                     "number": len(self.calls),
                 }
                 self.calls.append(entered.call)
                 stack.append(entered)
                 self._place(thread, placed, entered.back)
         return self.stops.step_over(thread, registers, place, placed.originals[place])
+
+    def observes(self, process: int) -> bool:
+        return self._placed_of(process) is not None
+
+    def innermost(self, thread: int) -> int | None:
+        """スレッドで実行中の、一番内側の呼び出し（calls の番号）。"""
+        entered = self._innermost(thread)
+        return entered.call["number"] if entered else None
 
     def current_function(self, thread: int) -> str | None:
         """スレッドが今、実行している関数。実験コードの中の、一番内側の呼び出し。"""
@@ -193,7 +202,7 @@ class RustCalls:
             for entered in stack:  # 戻る前に、プロセスが終わった
                 entered.call["eventsAfter"] = len(self.events)
         for call in self.calls:
-            del call["number"]
+            call.pop("number", None)
         found = [program for program in self.programs.values() if program]
         # 実験のプログラムが無かった（デバッグ情報を付けずにビルドしたなど）なら、呼び出しは見ていないので、None
         return {

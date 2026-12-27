@@ -30,8 +30,8 @@ language, which says how each step is done in it:
    an input.
 2. **Pin the environment**, so that `setup_command` installs it from the
    lock file.
-3. **Write `verification/execution.json`**: `language` (the language of
-   the code you write and of the code that launches it), the commands,
+3. **Write `verification/execution.json`**: `languages` (the languages
+   of the code you write, the one `command` launches first), the commands,
    `code_paths`, the datasets and their synthetic sanity data, the
    outputs, and the inference server or LLM proxy when the experiment
    calls an LLM. The examples and the meaning of every field are in

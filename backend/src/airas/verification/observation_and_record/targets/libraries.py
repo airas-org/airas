@@ -1,6 +1,6 @@
 """実験のプロセスが読み込んだ共有ライブラリ（OS の観測が記録したもの）を、どこのものかで分ける。
 
-Python のパッケージのファイル、埋め込んだ Python の処理系、実験コードの言語の処理系と依存ライブラリ、OS のパッケージのどれでもないものが、不明なライブラリ。
+Python のパッケージのファイル、実験が使った Python の処理系、実験コードの言語の処理系と依存ライブラリ、OS のパッケージのどれでもないものが、不明なライブラリ。
 """
 
 import importlib.metadata
@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 PYTHON_LIBRARY = re.compile(r"^libpython(\d+\.\d+)[a-z]*\.so")
+PYTHON_PROGRAM = re.compile(r"^python(\d+\.\d+)[a-z]*$")
 PACKAGE_FOLDERS = ("site-packages", "dist-packages")
 
 
@@ -36,38 +37,47 @@ def python_packages(folders: list[str]) -> tuple[list, list, set[str]]:
     return sorted(map(list, packages)), sorted(map(list, from_git)), files
 
 
-def embedded_pythons(libraries: list[str]) -> tuple[list[str], list[str]]:
-    """読み込んだ Python の処理系の、版（CPython 3.12.3 など）と、処理系のものの場所（本体のファイルと、標準ライブラリの置き場）。"""
-    versions, folders = set(), set()
+def used_pythons(
+    libraries: list[str], programs: list[str]
+) -> tuple[list[str], list[str], list[str]]:
+    """実験が使った Python の処理系（読み込んだ libpython と、起動したプログラム）の、版（CPython 3.12.3 など）、実行ファイル、処理系のものの場所（本体のファイルと、標準ライブラリの置き場）。"""
+    folders: set[str] = set()
+    # 処理系の置き場（lib か lib64 と、bin の 1 つ上）と、短い版
+    places: set[tuple[Path, str]] = set()
     for library in libraries:
         found = PYTHON_LIBRARY.match(os.path.basename(library))
-        # 処理系の置き場は、lib（か lib64）の 1 つ上
         above = [p for p in Path(library).parents if p.name in ("lib", "lib64")]
-        if not found or not above:
-            continue
-        # 処理系の本体（libpython）も、処理系のもの
-        folders.add(library)
-        prefix, short = above[0].parent, found.group(1)
+        if found and above:
+            # 処理系の本体（libpython）も、処理系のもの
+            folders.add(library)
+            places.add((above[0].parent, found.group(1)))
+    for program in programs:
+        if found := PYTHON_PROGRAM.match(os.path.basename(program)):
+            places.add((Path(program).parents[1], found.group(1)))
+    versions, interpreters = set(), []
+    for prefix, short in sorted(places):
         interpreter = prefix / "bin" / f"python{short}"
-        versions.add(
-            subprocess.run(
-                [
-                    str(interpreter),
-                    "-c",
-                    "import platform; print(platform.python_implementation(), platform.python_version())",
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.strip()
-            if interpreter.is_file()
-            else f"Python {short}"
-        )
+        if interpreter.is_file():
+            interpreters.append(str(interpreter))
+            versions.add(
+                subprocess.run(
+                    [
+                        str(interpreter),
+                        "-c",
+                        "import platform; print(platform.python_implementation(), platform.python_version())",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+            )
+        else:
+            versions.add(f"Python {short}")
         folders.update(
             os.path.realpath(prefix / name / f"python{short}")
             for name in ("lib", "lib64")
         )
-    return sorted(versions), sorted(folders)
+    return sorted(versions), interpreters, sorted(folders)
 
 
 def in_folder(path: str, folders: list[str]) -> bool:

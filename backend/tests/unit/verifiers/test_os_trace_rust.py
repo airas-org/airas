@@ -40,7 +40,7 @@ def traced(built, tmp_path):
         built
     )  # LLVM IR は、起動した場所の target から読む
 
-    def run(*arguments, named=()):
+    def run(*arguments, named=(), languages=("rust",), command=(built / "experiment",)):
         (tmp_path / "results").mkdir(exist_ok=True)
         (tmp_path / "reference").mkdir(exist_ok=True)
         (tmp_path / "reference/answer.txt").write_text("answer")
@@ -58,14 +58,12 @@ def traced(built, tmp_path):
                 str(tmp_path / "results"),
                 "--watch-read",
                 str(tmp_path / "reference"),
-                "--language",
-                "rust",
+                *[a for language in languages for a in ("--language", language)],
                 "--code",
                 str(TARGET / "src"),
                 *[argument for name in named for argument in ("--function", name)],
                 "--",
-                str(built / "experiment"),
-                *map(str, arguments),
+                *map(str, [*command, *arguments]),
             ],
             cwd=tmp_path,
             check=True,
@@ -290,6 +288,18 @@ def test_child_processes_are_followed(traced):
     work = [call for call in record["calls"] if call["function"] == "main.work"]
     assert sorted(plain(call["returned"]) for call in work) == [5, 1000005, 2000005]
     assert len({call["process"] for call in work}) == 3
+
+
+def test_functions_of_two_languages_are_recorded_together(built, traced):
+    record = traced(
+        built / "experiment",
+        languages=("python", "rust"),
+        command=(sys.executable, TARGET / "src/start.py"),
+    )
+    calls = [(call["function"], call["file"][-3:]) for call in record["calls"]]
+    assert calls[0] == ("start.start_rust", ".py")
+    assert ("main.work", ".rs") in calls
+    assert len({call["process"] for call in record["calls"]}) == 2
 
 
 def test_methods_and_functions_that_cannot_be_seen(traced):

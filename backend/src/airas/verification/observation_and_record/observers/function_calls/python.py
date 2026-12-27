@@ -622,7 +622,7 @@ def python_stack(thread: int) -> list[dict]:
 
 
 class PythonCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作。関数はすべて見るので、named は使わない。stops も使わない。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作、calls は呼び出しを足す並び（ほかの言語の観測と共有する）。関数はすべて見るので、named は使わない。stops も使わない。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT = {"PYTHONPERFSUPPORT": "1"}
@@ -634,9 +634,10 @@ class PythonCalls:
         start: str,
         events: list[dict],
         stops: Stops,
+        calls: list[dict],
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
-        self.calls: list[dict] = []
+        self.calls = calls
         # プロセス → 印の場所 → 関数（入口と、戻る所）。プロセス → 書きかけの行。プロセス → いまの枠を指す欄。スレッド → 呼び出し中の記録の番号
         self.entries: dict = {}
         self.returns: dict = {}
@@ -679,7 +680,7 @@ class PythonCalls:
                 "thread": thread,
                 "arguments": None,
                 "eventsBefore": len(self.events),
-                "parent": (self.open_calls.get(thread) or [None])[-1],
+                "parent": self.innermost(thread),
             }
             if process not in self.minors:
                 self.minors[process] = python_minor(thread)
@@ -745,6 +746,13 @@ class PythonCalls:
                 }
             return self.postponed.pop(thread, 0)
         return None
+
+    def observes(self, process: int) -> bool:
+        return process in self.maps_seen
+
+    def innermost(self, thread: int) -> int | None:
+        """スレッドで実行中の、一番内側の呼び出し（calls の番号）。"""
+        return (self.open_calls.get(thread) or [None])[-1]
 
     def current_function(self, thread: int) -> str | None:
         """スレッドが今、実行している関数。実験コードの中の、一番内側の呼び出し。"""

@@ -102,8 +102,8 @@ structure DeclaredModel where
 
 /-- 観測した、言語、依存ライブラリ、実行の値。項目は、DeclaredCode と同じ。 -/
 structure ObservedCode where
-  /-- 言語 -/
-  language : String
+  /-- 自分で書く実験コードの言語の、処理系の名前と版（実験のコマンドで起動するものが先頭） -/
+  languages : List String
   /-- 依存ライブラリの名前と版 -/
   dependencies : List (String × String)
   /-- git から入れたライブラリの、名前、取得元、commit -/
@@ -633,8 +633,8 @@ structure DeclaredHardwareAndOs where
 
 /-- 言語、依存ライブラリ、実行の値。 -/
 structure DeclaredCode where
-  /-- 言語 -/
-  language : String
+  /-- 自分で書く実験コードの言語の、処理系の名前と版（実験のコマンドで起動するものが先頭） -/
+  languages : List String
   /-- 依存ライブラリの名前と版 -/
   dependencies : List (String × String)
   /-- git から入れたライブラリの、名前、取得元、commit -/
