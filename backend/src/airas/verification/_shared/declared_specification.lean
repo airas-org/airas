@@ -1,10 +1,21 @@
+open Lean Meta in
+/-- 仕様 name の値。引数のある仕様（つなぎの正本は、部品と、外部にしてもらうことを、引数で受け取る）は、引数に変数を置く。仕様でなければ、失敗する。 -/
+def withSpecification {α : Type} (name : Name) (k : Expr → MetaM α) : MetaM α := do
+  let info ← getConstInfo name
+  unless info.levelParams.isEmpty do throwError "{name} に、宇宙の変数がある"
+  forallTelescope info.type fun arguments result => do
+    unless result.isConstOf ``Specifications.Specification do throwError "{name} が、仕様（Specification）でない"
+    k (mkAppN (mkConst name) arguments)
+
 open Lean Elab Command in
 /-- 仕様 S の検査。名前が、テンプレートの型の定義として通っているか（検査 1）と、
 頼っている、中身の無い宣言（検査 2）を、1 行で出す。合言葉は、検証器が、実行のたびに決める。 -/
 elab "#check_specification " password:str id:ident : command => do
   let line ← try
       let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-      let isSpecification := (← getConstInfo name).type.isConstOf ``Specifications.Specification
+      let isSpecification ← liftTermElabM do
+        try withSpecification name fun _ => pure true
+        catch _ => pure false
       if !isSpecification then pure s!"{id.getId} built=false"
       else
         let axioms ← collectAxioms name
@@ -41,8 +52,7 @@ open Lean Elab Command Meta in
 elab "#print_interface " password:str id:ident : command => do
   let line ← try
       let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-      liftTermElabM do
-        let specification := mkConst name
+      liftTermElabM do withSpecification name fun specification => do
         let input ← interfaceTerm (← mkAppM ``Specifications.Specification.Input #[specification])
         let output ← interfaceTerm (← mkAppM ``Specifications.Specification.Output #[specification])
         pure s!"{id.getId} {(Json.mkObj [("input", input), ("output", output)]).compress}"
@@ -171,15 +181,15 @@ open Lean Elab Command Meta in
 elab "#print_configuration " password:str id:ident : command => do
   let line ← try
       let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-      liftTermElabM do
-        let configuration ← whnf (← mkAppM ``Specifications.Specification.configuration #[mkConst name])
+      liftTermElabM do withSpecification name fun specification => do
+        let configuration ← whnf (← mkAppM ``Specifications.Specification.configuration #[specification])
         pure s!"{id.getId} {(← configurationTerm configuration).compress}"
     catch error => pure s!"{id.getId} error {(← error.toMessageData.toString).replace "\n" " "}"
   logInfo s!"SPECIFICATION_CONFIGURATION {password.getString} {line}"
 
 open Lean Elab Command Meta in
 /-- `#print_implementations "<合言葉>" Declarations` は、モジュール Declarations の中の、実装の宣言（DeclaredImplementation）を、1 つずつ 1 行で出す。
-実験コードを読む検証器が、どのファイルの、どの関数を、どの仕様と比べるかを決めるのに使う。仕様の範囲は、変数の名前が実装の引数の名前なので、ここで一緒に出す。 -/
+実験コードを読む検証器が、どのファイルの、どの関数を、どの仕様と比べるかと、証明が頼ってよいクレートを決めるのに使う。仕様の範囲は、変数の名前が実装の引数の名前なので、ここで一緒に出す。 -/
 elab "#print_implementations " password:str module:ident : command => liftTermElabM do
   let env ← getEnv
   let some index := env.getModuleIdx? module.getId | throwError "モジュール {module.getId} が import されていない"
@@ -188,19 +198,23 @@ elab "#print_implementations " password:str module:ident : command => liftTermEl
     unless env.getModuleIdxFor? name == some index do continue
     let .defnInfo definition := info | continue
     definition.value.forEach fun e => do
-      if e.isAppOfArity ``MlReliabilityConditions.DeclaredImplementation.mk 5 then found.modify (·.push e)
+      if e.isAppOfArity ``MlReliabilityConditions.DeclaredImplementation.mk 6 then found.modify (·.push e)
   for e in ← found.get do
     let line ← try
-        let #[name, file, inputs, specification, _] := e.getAppArgs | throwError "欄の数が違う"
+        let #[name, file, inputs, specification, _, crates] := e.getAppArgs | throwError "欄の数が違う"
         let text := fun (e : Expr) => do
           let .lit (.strVal value) ← whnf e | throwError "{e} が、文字の字面でない"
           pure value
         let inputs ← stringLiterals inputs
         let specification ← text specification
-        let ranges ← try rangesJson (mkConst (`Specifications ++ specification.toName)) (inputs.toArray.map Name.mkSimple)
+        let crates ← stringLiterals crates
+        let ranges ← try
+            withSpecification (`Specifications ++ specification.toName) fun specified =>
+              rangesJson specified (inputs.toArray.map Name.mkSimple)
           catch error => pure (Json.mkObj [("error", Json.str ((← error.toMessageData.toString).replace "\n" " "))])
         pure (Json.mkObj [("name", Json.str (← text name)), ("file", Json.str (← text file)),
-          ("inputs", Json.arr (inputs.map Json.str).toArray), ("specification", Json.str specification), ("ranges", ranges)]).compress
+          ("inputs", Json.arr (inputs.map Json.str).toArray), ("specification", Json.str specification),
+          ("crates", Json.arr (crates.map Json.str).toArray), ("ranges", ranges)]).compress
       catch error => pure s!"error {(← error.toMessageData.toString).replace "\n" " "}"
     IO.println s!"DECLARED_IMPLEMENTATION {password.getString} {line}"
 

@@ -114,6 +114,8 @@ structure ObservedCode where
   command : List String
   /-- 環境変数の名前と値 -/
   environmentVariables : List (String × String)
+  /-- 実験のプロセスが読み込んだ共有ライブラリのうち、依存ライブラリにも、言語の処理系にも、OS にも入っていないもの（ファイルの場所） -/
+  unknownLibraries : List String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 記録した値。 -/
@@ -196,6 +198,8 @@ structure DeclaredImplementation where
   specification : String
   /-- 引数（設定値）の名前と値（JSON の表記） -/
   settings : List (String × String)
+  /-- 証明が頼ってよい外部のクレートの名前（Rust の実装でなければ空）。中で使われるクレートは、書かなくてよい -/
+  crates : List String
   deriving DecidableEq, Inhabited
 
 /-! ## 検証器が出す値の型 -/
@@ -271,6 +275,32 @@ structure CodeCheck where
   judgement : CodeJudgement
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
+/-- 定理が頼る、外部の関数か型（Lean では、名前と型だけがあり、中身は無い）。 -/
+structure External where
+  /-- Lean での名前 -/
+  name : String
+  /-- Rust での名前 -/
+  rustName : String
+  /-- 直接の依存のクレートの名前（中で使われるクレートのものは、それを使う直接の依存のクレート。Rust の標準ライブラリは core、alloc、std） -/
+  crate : String
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
+/-- 定理が頼る、証明せずに受け入れた自作の関数（Lean に変換できない外部の関数の呼び出しを、切り出したもの）。 -/
+structure AcceptedFunction where
+  /-- Lean での名前 -/
+  name : String
+  /-- Rust での名前 -/
+  rustName : String
+  /-- 呼ぶ外部の関数と、渡す値（Rust のコードから機械的に読んだもの） -/
+  call : String
+  /-- 受け取った引数の名前（受け取った順） -/
+  received : List String
+  /-- 外部の関数に渡す値の、元の引数の名前（渡す順） -/
+  passed : List String
+  /-- 外部の関数の呼び出しのほかの文 -/
+  otherStatements : List String
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
 /-- Rust の実装 1 つについての、証明の検査の結果。 -/
 structure ImplementationProof where
   /-- 実装の名前 -/
@@ -281,20 +311,28 @@ structure ImplementationProof where
   specificationCheck : SpecificationCheck
   /-- 定理の名前 -/
   theoremName : String
+  /-- 定理の形。部品の形（Implements）、つなぎの形（Follows）、どちらでもなければ空 -/
+  form : String
   /-- 定理の式 -/
   statement : String
   /-- 定理の式が使う、証明のファイルの定義（Rust の値と仕様 S の値の対応など） -/
   definitions : List String
   /-- 定理が頼る公理 -/
   axioms : List String
+  /-- 定理が頼る公理のうち、外部の関数と型 -/
+  externals : List External
+  /-- 定理が頼る公理のうち、証明せずに受け入れた自作の関数 -/
+  accepted : List AcceptedFunction
   /-- Rust から変換し直した Lean が、commit したものと同じか -/
   convertedAgain : Bool
   /-- 証明できていない理由。証明できていれば空 -/
   unprovedReasons : List String
-  /-- 定理の式が、実装は仕様 S のとおりだと言っているかの、LLM as a judge の判定 -/
+  /-- 定理の式が使う、Rust の値と仕様 S の値の対応が正しいかの、LLM as a judge の判定 -/
   judgement : CodeJudgement
-  /-- 実装が使う外部のクレート（名前と版） -/
+  /-- 定理が頼る外部のクレート（名前と版）。直接の依存のクレートと、その中で使われるクレート -/
   crates : List String
+  /-- 定理が頼る、Rust の標準ライブラリのクレート -/
+  standardLibrary : List String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- agent のログの照合の結果。 -/

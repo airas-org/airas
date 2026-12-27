@@ -29,8 +29,10 @@ MECHANISM_FILES = {
     / "lean"
     / "ProveTree.lean"
 }
+# 仕様の定義。つなぎの正本は、部品と、外部にしてもらうことを、引数（括弧の並び）で受け取る
 SPECIFICATION = re.compile(
-    r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*:\s*Specification\s*:=", re.M
+    r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*(?:[({\[][^)}\]]*[)}\]]\s*)*:\s*Specification\s*:=",
+    re.M,
 )
 ENTRY = re.compile(r"^def (\w+) : DeclaredEntry\b", re.M)
 # 宣言への問い合わせのコマンド（仕様 S の 3 つ、実装の #print_implementations、宣言の値の #declared）
@@ -206,6 +208,11 @@ def _answers() -> tuple[str, str]:
         output = lake.run_lean_file(LEAN, path.name).stdout
     finally:
         path.unlink()
+    # 問い合わせのコマンドが動かなかったときは、行が出ないだけで、読む側からは「宣言が無い」に見える
+    if errors := re.findall(
+        rf"^{re.escape(path.name)}:\d+:\d+: error: .*$", output, re.M
+    ):
+        raise ValueError("宣言への問い合わせが失敗した\n" + "\n".join(errors))
     return output, password
 
 

@@ -33,11 +33,18 @@ def askSpec : Specification :=
     inputRange := fun _ _ => True, outputRange := fun _ _ => True,
     behavior := fun _ prompt => prompt }}
 
+-- つなぎの正本は、部品と、外部にしてもらうことを、引数で受け取る
+def connectSpec {{m : Type → Type}} [Monad m] (send : String → m String) : Specification :=
+  {{ Configuration := Unit, configuration := (), Input := String, Output := m String,
+    inputRange := fun _ _ => True, outputRange := fun _ _ => True,
+    behavior := fun _ prompt => send prompt }}
+
 end Specifications
 
 -- 提案の枝で、LLM を呼ぶ関数
 def llmP : DeclaredImplementation :=
-  {{ name := "steps.ask_model", file := "src/steps.py", inputs := ["prompt"], specification := "askSpec", settings := [] }}
+  {{ name := "steps.ask_model", file := "src/steps.py", inputs := ["prompt"], specification := "askSpec", settings := [],
+    crates := [] }}
 '''
 
 
@@ -54,7 +61,7 @@ def test_the_commit_library_names_and_specifications_are_read_from_the_declarati
 ):
     assert declarations.declared_commit() == "a" * 40
     assert declarations.library_names() == ["pathlib.Path.read_text"]
-    assert declarations.specification_names() == ["readSpec", "askSpec"]
+    assert declarations.specification_names() == ["readSpec", "askSpec", "connectSpec"]
 
 
 def test_every_query_to_the_declarations_runs_in_one_lean_and_only_password_lines_are_read(

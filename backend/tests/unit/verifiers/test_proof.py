@@ -8,7 +8,11 @@ import tarfile
 import pytest
 
 from airas.verification.entrypoints import verify
-from airas.verification.verifiers.formalization_faithfulness import proof
+from airas.verification.verifiers.formalization_faithfulness import (
+    conversion,
+    pass_through,
+    proof,
+)
 from airas.verification.verifiers.llm_as_a_judge import code as code_judge
 
 METADATA = {
@@ -35,18 +39,73 @@ SOURCES = {
     "src/http.rs": "pub fn send(x: u64) -> u64 { ureq::get(x) }\n",
 }
 ANSWER = {
-    "statement": "∀ x r, sci_gym.ste.ste x = .ok r → …",
+    "statement": "Implements steSpec (fun x => sci_gym.ste.ste x) …",
     "definitions": [{"module": "Proofs.ste", "start": 2, "end": 3}],
     "axioms": ["propext", "Quot.sound"],
     "functionModule": "Generated.SciGym",
-    "mentionsFunction": True,
-    "mentionsSpecification": True,
+    "form": "Implements",
+    "binders": [],
+    "rustMentionsFunction": True,
+    "specificationIsDeclared": True,
+    "agreement": "Specifications.Exactly",
+}
+FOLLOWS = {
+    "statement": "Follows (fun x => sci_gym.ask.ask x) …",
+    "definitions": [],
+    "axioms": ["sci_gym.ureq.get", "sci_gym.rustls.Error", "sci_gym.Session.pass"],
+    "functionModule": "Generated.SciGym",
+    "form": "Follows",
+    "binders": ["Sort", "Generated.SciGym"],
+    "rustMentionsFunction": True,
+    "specifiedMentionsSpecification": True,
+}
+
+
+# 定理ごとの、Lean の答え（テストが書き換える）
+ANSWERS: dict[str, dict | None] = {}
+
+
+def _entry(rust_name: str, lines: tuple[int, int] | None = None) -> dict:
+    """Aeneas の名前の表の 1 行。lines があれば、自作のもの（src/ask.rs のその行）。"""
+    return {
+        "rust_name": rust_name,
+        "is_local": lines is not None,
+        "is_opaque": True,
+        "source": {
+            "file": "src/ask.rs" if lines else "/cargo/registry/x.rs",
+            "begin_line": (lines or (1, 1))[0],
+            "end_line": (lines or (1, 1))[1],
+        },
+    }
+
+
+# 変換の結果: 受け入れた自作の関数 Session.pass と、自作の宣言で呼ぶ C の関数 c_abs がある
+ACCEPTED = {
+    "rustName": "sci_gym::{impl}::pass",
+    "call": "pyo3::types::dict::{impl}::set_item(self.names, name, value)",
+    "received": ["self", "name", "value"],
+    "passed": ["self", "name", "value"],
+    "otherStatements": [],
+}
+CONVERTED = {
+    "name": "sci_gym",
+    "judged": [],
+    "accepted": [{"file": "src/ask.rs", "lines": (4, 6)} | ACCEPTED],
+    "externC": [("src/ask.rs", (8, 8))],
+    "table": {
+        "sci_gym.ureq.get": ("functions", _entry("ureq::get")),
+        "sci_gym.rustls.Error": ("types", _entry("rustls::error::Error")),
+        "sci_gym.alloc.vec.Vec.leak": ("functions", _entry("alloc::vec::{impl}::leak")),
+        "sci_gym.Session.pass": ("functions", _entry("sci_gym::{impl}::pass", (4, 6))),
+        "sci_gym.c_abs": ("functions", _entry("sci_gym::c_abs", (8, 8))),
+        "sci_gym.hidden": ("functions", _entry("sci_gym::hidden", (10, 12))),
+    },
 }
 
 
 @pytest.fixture
 def lean(monkeypatch, tmp_path):
-    """研究の verification/lean。Aeneas は「-- <クレート>」と書いた SciGym.lean を出し、Lean は answers の答えを出す。"""
+    """研究の verification/lean。変換は「-- sci_gym」と書いた SciGym.lean を出し、Lean は answers の答えを出す。"""
     folder = tmp_path / "lean"
     for path, text in {
         "Generated/SciGym.lean": "-- sci_gym",
@@ -55,10 +114,13 @@ def lean(monkeypatch, tmp_path):
     }.items():
         (folder / path).parent.mkdir(parents=True, exist_ok=True)
         (folder / path).write_text(text, encoding="utf-8")
-    answers = {"Proofs.ste.ste_eq_spec": ANSWER, "Proofs.ask.ask_eq_spec": None}
+    answers = ANSWERS
+    answers.clear()
+    answers.update({"Proofs.ste.ste_eq_spec": ANSWER, "Proofs.ask.ask_eq_spec": None})
 
-    def convert(crate, name, destination):
-        (destination / "SciGym.lean").write_text(f"-- {name}", encoding="utf-8")
+    def convert(crate, metadata, destination):
+        (destination / "SciGym.lean").write_text("-- sci_gym", encoding="utf-8")
+        return CONVERTED
 
     def run_lean_file(project, name):
         text = (project / name).read_text(encoding="utf-8")
@@ -74,7 +136,7 @@ def lean(monkeypatch, tmp_path):
 
     monkeypatch.setattr(proof, "LEAN", folder)
     monkeypatch.setattr(proof.rust_tools, "metadata", lambda crate: METADATA)
-    monkeypatch.setattr(proof.rust_tools, "convert_to_lean", convert)
+    monkeypatch.setattr(proof.conversion, "convert", convert)
     monkeypatch.setattr(proof.lake, "try_build", lambda project, module: (True, ""))
     monkeypatch.setattr(proof.lake, "run_lean_file", run_lean_file)
     return folder
@@ -102,6 +164,7 @@ def declared(monkeypatch):
                 "file": f"src/{name}.rs",
                 "inputs": ["x"],
                 "specification": f"{name}Spec",
+                "crates": ["ureq"] if name == "ask" else [],
             }
             for name in ("ste", "ask")
         },
@@ -122,11 +185,12 @@ def test_a_proved_implementation_has_no_reason_and_the_other_says_what_is_missin
 ):
     (ste, ask), locked = proof.proof_checks(SOURCES, declared)
     assert ste["unprovedReasons"] == [] and ste["convertedAgain"]
+    assert ste["form"] == "部品の形（Implements）"
     assert ste["axioms"] == ["propext", "Quot.sound"]
     assert ste["definitions"] == ["def value (x : ℕ) :=\n  x"]
-    assert ste["crates"] == []
+    assert ste["crates"] == [] and ste["externals"] == [] and ste["accepted"] == []
     assert ask["unprovedReasons"] == ["定理 Proofs.ask.ask_eq_spec が無い"]
-    # http.rs を通して使うクレートも、実装 ask が使うものに入る
+    # 仕様 S が名前で指すクレートは、定理が無くても、実装 ask が使うものに入る
     assert ask["crates"] == ["ureq 3.6.0"]
     assert ask["specificationCheck"]["namesMissingFromLibrary"] == []
     assert locked == ["md-5 0.10.6", "rustls 0.23.1", "ureq 3.6.0"]
@@ -156,7 +220,7 @@ def test_every_failure_of_the_tools_becomes_a_reason(lean, declared, monkeypatch
     def fail(*args):
         raise RuntimeError("charon が失敗した: unsupported")
 
-    monkeypatch.setattr(proof.rust_tools, "convert_to_lean", fail)
+    monkeypatch.setattr(proof.conversion, "convert", fail)
     (ste, _), _ = proof.proof_checks(SOURCES, declared)
     assert "charon が失敗した: unsupported" in ste["unprovedReasons"][0]
     monkeypatch.setattr(proof.rust_tools, "metadata", fail)
@@ -165,21 +229,96 @@ def test_every_failure_of_the_tools_becomes_a_reason(lean, declared, monkeypatch
     assert ask["unprovedReasons"]
 
 
+NOTHING: dict[str, list] = {
+    key: []
+    for key in ("externals", "accepted", "externC", "others", "functions", "crates")
+}
+
+
 @pytest.mark.parametrize(
-    ("changed", "reason"),
+    ("changed", "others", "reason"),
     [
-        ({"mentionsFunction": False}, "関数 a.f が出てこない"),
-        ({"functionModule": "Proofs.ste"}, "Aeneas が出した Lean のものでない"),
-        ({"mentionsSpecification": False}, "Specifications.s が出てこない"),
-        ({"axioms": ["propext", "sorryAx"]}, "sorry が残っている"),
-        ({"axioms": ["Proofs.ste.trust"]}, "ほかの公理に頼る: Proofs.ste.trust"),
+        ({"form": ""}, [], "部品の形（Specifications.Implements）でも"),
+        ({"binders": ["Sort", "Init.Prelude"]}, [], "先頭の ∀ に"),
+        ({"rustMentionsFunction": False}, [], "関数 a.f が出てこない"),
+        ({"functionModule": "Proofs.ste"}, [], "Aeneas が出した Lean のものでない"),
+        ({"specificationIsDeclared": False}, [], "仕様 Specifications.s でない"),
+        ({"agreement": "Proofs.ste.close"}, [], "一致の意味が"),
+        ({}, ["sorryAx"], "sorry が残っている"),
+        ({}, ["Proofs.ste.trust"], "ほかの公理に頼る: Proofs.ste.trust"),
     ],
 )
-def test_a_theorem_that_does_not_prove_the_implementation_has_a_reason(changed, reason):
+def test_a_theorem_that_does_not_prove_the_implementation_has_a_reason(
+    changed, others, reason
+):
     modules = {"Generated.SciGym"}
-    assert proof.unproved_reasons(ANSWER, "a.f", "s", modules) == []
-    (found,) = proof.unproved_reasons(ANSWER | changed, "a.f", "s", modules)
+    assert proof.unproved_reasons(ANSWER, "a.f", "s", modules, NOTHING) == []
+    (found,) = proof.unproved_reasons(
+        ANSWER | changed, "a.f", "s", modules, NOTHING | {"others": others}
+    )
     assert reason in found
+
+
+def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
+    ANSWERS["Proofs.ask.ask_eq_spec"] = FOLLOWS
+    (_, ask), _ = proof.proof_checks(SOURCES, declared)
+    assert ask["unprovedReasons"] == [] and ask["form"] == "つなぎの形（Follows）"
+    # rustls は、宣言した ureq を通して入るクレートなので、ureq のものに数える
+    assert ask["externals"] == [
+        {"name": "sci_gym.ureq.get", "rustName": "ureq::get", "crate": "ureq"},
+        {
+            "name": "sci_gym.rustls.Error",
+            "rustName": "rustls::error::Error",
+            "crate": "ureq",
+        },
+    ]
+    assert ask["accepted"] == [{"name": "sci_gym.Session.pass"} | ACCEPTED]
+    assert ask["crates"] == ["rustls 0.23.1", "ureq 3.6.0"]
+    assert ask["standardLibrary"] == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "axiom", "reason"),
+    [
+        # 部品の形の定理は、外部の関数に頼れない（型だけなら、頼ってよい）
+        (ANSWER, "sci_gym.ureq.get", "つなぎの形（Specifications.Follows）でない"),
+        (ANSWER, "sci_gym.Session.pass", "つなぎの形（Specifications.Follows）でない"),
+        (ANSWER, "sci_gym.rustls.Error", None),
+        (FOLLOWS, "sci_gym.alloc.vec.Vec.leak", None),
+        (FOLLOWS, "sci_gym.c_abs", "外部の C の関数に頼る"),
+        # 受け入れた関数でない自作の関数と、名前の表に無い公理は、数えない
+        (FOLLOWS, "sci_gym.hidden", "ほかの公理に頼る: sci_gym.hidden"),
+        (FOLLOWS, "Proofs.ask.trust", "ほかの公理に頼る: Proofs.ask.trust"),
+    ],
+)
+def test_what_a_theorem_may_rely_on_depends_on_its_form(answer, axiom, reason):
+    crates = proof.direct_crates(METADATA)
+    classified = proof.classify_axioms([axiom], CONVERTED, crates, ["ureq"])
+    reasons = proof.unproved_reasons(
+        answer, "a.f", "s", {"Generated.SciGym"}, classified
+    )
+    assert reasons == [] if reason is None else reason in reasons[0]
+    if axiom == "sci_gym.alloc.vec.Vec.leak":
+        assert classified["standardLibrary"] == ["alloc"]
+        assert classified["externals"][0]["crate"] == "alloc"
+
+
+def test_a_float_type_added_by_the_conversion_belongs_to_the_standard_library():
+    classified = proof.classify_axioms(["sci_gym.F64"], CONVERTED, {}, [])
+    assert classified["externals"] == [
+        {"name": "sci_gym.F64", "rustName": "f64", "crate": "core"}
+    ]
+    assert classified["functions"] == [] and classified["standardLibrary"] == ["core"]
+
+
+def test_a_crate_reached_only_through_others_is_counted_for_the_declared_one():
+    crates = proof.direct_crates(METADATA)
+    assert crates["rustls"]["through"] == ["ureq"]
+    assert crates["ureq"]["through"] == ["ureq"] and "sci_gym" not in crates
+    # md-5 のコードでの名前は、ライブラリの名前から決まる
+    assert conversion.code_name({"name": "md-5", "targets": []}) == "md_5"
+    named = {"name": "md-5", "targets": [{"kind": ["lib"], "name": "md5"}]}
+    assert conversion.code_name(named) == "md5"
 
 
 def test_the_reason_of_a_failed_tool_is_readable():
@@ -195,20 +334,6 @@ def test_the_generated_name_follows_the_modules_of_the_crate(tmp_path):
     assert name("src/ste.rs", "ste") == "gym.ste.ste"
     assert name("src/data/mod.rs", "Reader.read") == "gym.data.Reader.read"
     assert name("src/lib.rs", "run") == "gym.run"
-
-
-def test_a_crate_that_belongs_to_no_implementation_counts_for_all(lean, declared):
-    crate = lean.parent / "crate"
-    files = SOURCES | {"src/main.rs": "mod ste;\nuse md5;\nfn main() { ureq::get(1) }"}
-    for path, text in files.items():
-        (crate / path).parent.mkdir(parents=True, exist_ok=True)
-        (crate / path).write_text(text, encoding="utf-8")
-    codes = {name: {"name": name.split(".")[1]} for name in declared}
-    paths = {name: crate / f"src/{name.split('.')[0]}.rs" for name in declared}
-    checks, _ = proof._crate_checks(crate, codes, paths)
-    # ureq は、実装 ask のもの。md-5 は、main.rs だけが使う
-    assert checks["ste.ste"]["crates"] == ["md-5 0.10.6"]
-    assert checks["ask.ask"]["crates"] == ["md-5 0.10.6", "ureq 3.6.0"]
 
 
 def test_only_the_theorem_of_a_proved_implementation_is_judged(monkeypatch):
@@ -252,8 +377,7 @@ def test_the_judge_reads_the_theorem_with_its_definitions_and_the_specification(
     def generate(model, instruction, question):
         asked["instruction"], asked["question"] = instruction, question
         return json.dumps(
-            {"conclusion": {"verdict": "pass"}, "conversions": {"verdict": "pass"}}
-            | {"premises": {"verdict": "fail", "reason": "x < 0"}}
+            {"conversions": {"verdict": "fail", "reason": "ignores the sign"}}
         )
 
     monkeypatch.setattr(code_judge, "_generate", generate)
@@ -268,7 +392,86 @@ def test_the_judge_reads_the_theorem_with_its_definitions_and_the_specification(
         },
         "model",
     )
-    assert judgement["verdict"] == "fail" and judgement["reason"] == "premises: x < 0"
+    assert judgement["verdict"] == "fail"
+    assert judgement["reason"] == "conversions: ignores the sign"
     assert asked["instruction"] == code_judge.THEOREM_INSTRUCTION
     for part in ("spec of ste.ste", "∀ x, …", "def value", "pub fn ste"):
         assert part in asked["question"]
+
+
+def test_the_conversion_hides_only_the_accepted_functions_and_converts_again(
+    monkeypatch, tmp_path
+):
+    judged: list[dict] = [
+        {
+            "verdict": pass_through.PROOF_NEEDED,
+            "name": "c::run",
+            "pattern": "crate::run",
+            "file": "src/lib.rs",
+            "lines": (1, 3),
+            "found": [],
+            "calls": [],
+        },
+        {
+            "verdict": pass_through.ACCEPTED,
+            "name": "c::pass",
+            "pattern": "crate::pass",
+            "file": "src/lib.rs",
+            "lines": (5, 7),
+            "found": [],
+            "received": ["a"],
+            "calls": [(6, "pyo3::set", ["a"])],
+            "cause": [6],
+        },
+    ]
+    runs = []
+
+    def charon(crate, compiled, opaque, included):
+        runs.append((opaque, included))
+        compiled.write_text("{}", encoding="utf-8")
+
+    def aeneas(crate, compiled, destination):
+        assert compiled.name == "sci_gym.llbc"
+        (destination / "SciGym.lean").write_text(
+            "namespace sci_gym\ndef f (x : F64) : F64 := x\n", encoding="utf-8"
+        )
+        table: dict[str, list] = {kind: [] for kind in conversion.TABLE_KINDS}
+        table["functions"] = [{"lean_name": "sci_gym.pass", "is_local": True}]
+        (destination / conversion.NAME_TABLE).write_text(json.dumps(table))
+        # 受け入れた関数を隠す前は、変換できない
+        return len(runs) > 1, "[Error] no"
+
+    monkeypatch.setattr(conversion.rust_tools, "charon", charon)
+    monkeypatch.setattr(conversion.rust_tools, "aeneas", aeneas)
+    monkeypatch.setattr(conversion.pass_through, "opened_types", lambda llbc: [])
+    monkeypatch.setattr(conversion.pass_through, "judge", lambda llbc, log: judged)
+    converted = conversion.convert(tmp_path, METADATA, tmp_path)
+    # 外部のクレートは、いつも隠す。2 回目は、受け入れた関数も隠す
+    hidden = ["md_5", "rustls", "ureq"]
+    assert runs == [(hidden, []), ([*hidden, "crate::pass"], [])]
+    assert converted["name"] == "sci_gym"
+    assert converted["accepted"] == [
+        {
+            "file": "src/lib.rs",
+            "lines": (5, 7),
+            "rustName": "c::pass",
+            "call": "pyo3::set(a)",
+            "received": ["a"],
+            "passed": ["a"],
+            "otherStatements": [],
+        }
+    ]
+    assert converted["table"]["sci_gym.pass"][0] == "functions"
+    # 小数の型は、名前だけの型として足す
+    assert "namespace sci_gym\n\naxiom F64 : Type\n" in (
+        tmp_path / "SciGym.lean"
+    ).read_text(encoding="utf-8")
+    # 受け入れられない関数が残れば、判定を付けて失敗する
+    judged[1] = judged[1] | {"verdict": pass_through.SPLIT, "found": [(6, "分岐")]}
+    runs.clear()
+    monkeypatch.setattr(
+        conversion.rust_tools, "aeneas", lambda *args: (False, "[Error] no")
+    )
+    with pytest.raises(RuntimeError, match="分けてください\tc::pass"):
+        conversion.convert(tmp_path, METADATA, tmp_path)
+    assert len(runs) == 1

@@ -60,7 +60,7 @@ def configurations() -> dict[str, dict]:
 
 
 def read_implementations(lean_output: str, password: str) -> dict[str, dict]:
-    """Lean の出力から、実装の名前ごとの、ファイル（file）、入力の引数（inputs）、仕様の名前（specification）、仕様の範囲の条件（ranges）を読む。合言葉の付いた行だけを読む。"""
+    """Lean の出力から、実装の名前ごとの、ファイル（file）、入力の引数（inputs）、仕様の名前（specification）、証明が頼ってよいクレート（crates）、仕様の範囲の条件（ranges）を読む。合言葉の付いた行だけを読む。"""
     found: dict[str, dict] = {}
     for line in re.findall(
         rf"^DECLARED_IMPLEMENTATION {password} (.*)$", lean_output, re.M

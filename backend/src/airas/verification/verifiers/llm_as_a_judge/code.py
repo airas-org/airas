@@ -7,8 +7,8 @@
 全体の判定は、1 つでも fail なら fail。そうでなく、1 つでも inconclusive なら inconclusive。それ以外は pass。
 LLM に見せるのは、仕様 S、宣言した呼び出し、工程の関数とそこから使う自前の関数、工程をつなぐ部分のファイル、構成の検証が回した項目。
 
-Rust の実装は、計算が仕様どおりであることを Lean の証明で確かめるので、定理の式だけを判定させる（theorem_judgement）。
-観点は 3 つ。結論が実装と仕様を比べているか、Rust の値と仕様の値の対応、前提。
+Rust の実装は、仕様どおりであることを Lean の証明で確かめる。定理の形（部品の形か、つなぎの形か）と、定理が頼る公理は、機械的に確かめるので、
+定理の式が使う、Rust の値と仕様の値の対応だけを判定させる（theorem_judgement）。観点は 1 つ。
 
 判定は、機械的検証とは別の枠で残す。宣言した引数が、実際に渡されたかは、ここでは見ない（宣言と、観測した呼び出しを比べる行が、別にある）。
 LLM は、airas の LiteLLMClient で呼ぶ。名前は、その書き方に従う（RIKYU は「rikyu/<名前>」、鍵は RIKYU_API_KEY）。
@@ -68,31 +68,34 @@ Each verdict is "pass", "fail", or "inconclusive".
 - pass: nothing on this viewpoint contradicts the specification. Leave the reason empty.
 - fail: something contradicts the specification. The reason states each point in one short sentence.
 - inconclusive: what is shown is not enough to decide, for example the code relies on a function that is not shown. The reason says what is missing."""
-THEOREM_VIEWPOINTS = ("conclusion", "conversions", "premises")
-THEOREM_INSTRUCTION = """You are reading one theorem written in Lean 4. Lean has already checked its proof. You judge only what the theorem says.
+THEOREM_VIEWPOINTS = ("conversions",)
+THEOREM_INSTRUCTION = """You are reading one theorem written in Lean 4. Lean has already checked its proof. You judge only the conversions between Rust values and
+specification values that the theorem uses.
 
 The theorem is about a step function of an experiment, written in Rust. Aeneas translated the function to Lean mechanically: `f x = .ok r` means that the
 function returned the value `r` for the input `x`. The specification has a configuration, an input, an output, ranges, and a behavior (the logic that gives the
-output from the configuration and the input). Declarations under `Library.` are parts of third-party libraries. Trust them.
-The theorem should say: for every input in the input range of the specification, if the function returns a value, that value is the output that the behavior
-gives for the same input. Rust values and specification values have different types, so the theorem may relate them with conversions, for example from a list of
-digits to the integer it stands for. When the output is a number with decimals, the function may return the integer `value × 10^digits`, with the digits
-that the configuration gives; the theorem then says that the returned value, divided by `10^digits`, is within one unit of the last digit (`1 / 10^digits`) of
-the output. It is fine that the theorem says nothing about an input for which the function does not return a value.
+output from the configuration and the input). The theorem has one of two forms, and this has already been checked mechanically.
+- `Implements S rust input agrees`: for every argument `x`, if `rust x` returns a value `y`, then `agrees y (S.behavior S.configuration (input x))`.
+  `input` converts the Rust arguments to the input of the specification. `agrees` is `Exactly read` (`read y` equals the output) or `Within digits read`
+  (`read y` is the integer `value × 10^digits`, and `read y / 10^digits` is within `1 / 10^digits` of the output). `rust` may wrap the translated function, for
+  example to pass a tuple of arguments or to convert the returned value.
+- `Follows rust specified output`: for every argument `x`, `rust x` equals `specified x` followed by the conversion `output`. `specified` gives the behavior of the
+  specification the Rust arguments, and the parts and the operations of external crates that the specification takes as arguments.
+Rust values and specification values have different types, so the theorem relates them with conversions: `input`, the `read` of `agrees`, `output`, the
+conversions inside `rust` and `specified`, and the definitions these use.
+Also already checked mechanically: which form the theorem has, that it is about the declared function and the declared specification, and which axioms and
+external functions the proof relies on. Do not judge these, and do not judge how an external crate is used to do an operation.
 
-Judge these three viewpoints separately.
-1. conclusion: does the conclusion compare the whole value that the function returned with the output of the behavior for the same input? It must not be weaker
-   than that (for the integer `value × 10^digits`: than a difference of at most `1 / 10^digits`), and it must not be true for reasons unrelated to the function.
-2. conversions: does every conversion give the value that the Rust value stands for, for the inputs and for the output? A conversion that ignores part of
-   its argument, gives the same value for Rust values that stand for different values, or does the computation of the behavior by itself is wrong.
-3. premises: is every premise one of these: the function returned a value; the input is in the input range of the specification; an external part that is
-   passed to the function as an argument behaves as the part of the configuration it stands for? Any other premise, or premises that cannot all hold, is wrong.
+Judge this one viewpoint.
+1. conversions: does every conversion give the value that the Rust value stands for, for the arguments and for the returned value? A conversion that ignores part
+   of its argument, gives the same value for Rust values that stand for different values, swaps values that stand for different things (for example a success and
+   an error), or does the computation of the behavior by itself is wrong.
 
-Answer with one JSON object and nothing else. It has one entry for each viewpoint:
-{"conclusion": {"verdict": "...", "reason": "..."}, "conversions": {...}, "premises": {...}}
-Each verdict is "pass", "fail", or "inconclusive".
-- pass: the theorem says what it should on this viewpoint. Leave the reason empty.
-- fail: it does not. The reason states each point in one short sentence.
+Answer with one JSON object and nothing else. It has one entry for the viewpoint:
+{"conversions": {"verdict": "...", "reason": "..."}}
+The verdict is "pass", "fail", or "inconclusive".
+- pass: every conversion is right. Leave the reason empty.
+- fail: a conversion is wrong. The reason states each point in one short sentence.
 - inconclusive: what is shown is not enough to decide. The reason says what is missing."""
 VERDICTS = ("pass", "fail", "inconclusive")
 UNREADABLE = "LLM の返答を、決まった形で読めなかった"
@@ -215,7 +218,7 @@ def _specification(implementation_name: str) -> str:
 
 
 def theorem_judgement(source: str, proof: dict, model: str) -> dict:
-    """定理の式が、実装は仕様 S のとおりだと言っているかの、LLM の判定。source は実装の Rust のファイルの中身、proof は証明の検査の結果（formalization_faithfulness/proof.py）。"""
+    """定理の式が使う、Rust の値と仕様 S の値の対応が正しいかの、LLM の判定。source は実装の Rust のファイルの中身、proof は証明の検査の結果（formalization_faithfulness/proof.py）。"""
     definitions = "\n\n".join(proof["definitions"]) or "(none)"
     question = (
         f"Specification (Lean 4):\n\n{_specification(proof['implementation'])}\n\nTheorem {proof['theoremName']} (Lean 4):\n\n{proof['statement']}\n\n"

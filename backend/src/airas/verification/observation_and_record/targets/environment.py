@@ -9,6 +9,12 @@ from pathlib import Path
 
 from airas.verification.constants import THREAD_COUNT_VARIABLES
 from airas.verification.observation_and_record.languages import LANGUAGES
+from airas.verification.observation_and_record.targets.libraries import (
+    embedded_pythons,
+    in_folder,
+    in_os_package,
+    python_packages,
+)
 
 
 def _gpu_names() -> list[str]:
@@ -67,16 +73,45 @@ def parallelism_variables(parallelism: dict) -> dict[str, str]:
     }
 
 
-def code_record(config: dict, variables: dict[str, str]) -> dict:
-    """実験の言語の版と、依存するライブラリ（git から入れたものは取得元と commit）と、実験の命令。"""
-    language, dependencies, from_git = LANGUAGES[config["language"]].libraries(
-        config["command"]
-    )
+def code_record(
+    config: dict,
+    variables: dict[str, str],
+    libraries: list[str],
+    package_folders: list[str],
+) -> dict:
+    """実験の言語の版と、依存するライブラリ（git から入れたものは取得元と commit）と、実験の命令。
+    libraries は実験のプロセスが読み込んだ共有ライブラリ、package_folders は開いたファイルがある Python のパッケージの置き場（どちらも OS の観測）。
+    読み込んだ共有ライブラリのうち、依存ライブラリにも、言語の処理系にも、OS にも入っていないものを、unknownLibraries に入れる。"""
+    used = LANGUAGES[config["language"]]
+    command = config["command"]
+    language, dependencies, from_git = used.libraries(command)
+    packages, packages_from_git, package_files = python_packages(package_folders)
+    pythons, python_folders = embedded_pythons(libraries)
+    if not used.lists_python:
+        # Python を埋め込む実験: 読み込んだ Python の版と、そのパッケージも、依存ライブラリ
+        dependencies = sorted(
+            dependencies
+            + [["python", version] for version in pythons]
+            + [[f"python:{name}", version] for name, version in packages]
+        )
+        from_git = sorted(
+            from_git + [[f"python:{name}", *rest] for name, *rest in packages_from_git]
+        )
     return {
         "language": language,
         "dependencies": dependencies,
         "gitDependencies": from_git,
         "setupCommand": config["setup_command"],
-        "command": config["command"],
+        "command": command,
         "environmentVariables": sorted(map(list, variables.items())),
+        "unknownLibraries": [
+            library
+            for library in libraries
+            if not (
+                library in package_files
+                or in_folder(library, python_folders)
+                or used.owns_library(command, library)
+                or in_os_package(library)
+            )
+        ],
     }

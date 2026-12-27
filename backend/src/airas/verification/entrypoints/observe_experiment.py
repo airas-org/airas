@@ -5,6 +5,7 @@
 """
 
 import atexit
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ from airas.verification.constants import (
     EXECUTION,
     LIBRARY_NAMES_FILE,
     LITERATURE_FILE,
+    OBSERVED_OPERATIONS_FILE,
     PREPARED_FILE,
     REPOSITORY_COMMIT_FILE,
     RUN_OUTPUT,
@@ -176,7 +178,13 @@ def _execute(mode: str, named_functions: list[str]) -> None:
     write_run_output(USAGE_FILE, usage | {"configured": parallelism})
     write_run_output(ENVIRONMENT_FILE, environment_record())
 
-    write_run_output(CODE_FILE, code_record(config, variables))
+    observed = json.loads((RUN_OUTPUT / OBSERVED_OPERATIONS_FILE).read_text())
+    write_run_output(
+        CODE_FILE,
+        code_record(
+            config, variables, observed["libraries"], observed["packageFolders"]
+        ),
+    )
     for path in config["outputs"]:
         target = RUN_OUTPUT / "outputs" / path
         target.parent.mkdir(parents=True, exist_ok=True)

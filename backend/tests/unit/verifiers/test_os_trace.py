@@ -213,3 +213,18 @@ def test_a_partial_read_is_recorded_with_its_byte_count(tmp_path):
 def test_the_peak_memory_is_read_before_the_process_ends(tmp_path):
     # 終わった後の ru_maxrss は、CPU の多い計算機で小さく出る（0 にもなる）ので、終わる直前に読んだ値を記録する
     assert traced(tmp_path, "hold_memory")["maxMemoryKibibytes"] >= 64 * 1024
+
+
+def test_the_shared_libraries_and_the_package_folders_that_were_opened_are_recorded(
+    tmp_path,
+):
+    record = traced(tmp_path)
+    # Python の処理系が、起動のときに読み込むもの
+    assert any(
+        Path(library).name.startswith("libc.so") for library in record["libraries"]
+    )
+    assert all(Path(library).is_absolute() for library in record["libraries"])
+    assert all(
+        Path(folder).name in ("site-packages", "dist-packages")
+        for folder in record["packageFolders"]
+    )

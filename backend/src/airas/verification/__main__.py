@@ -2,6 +2,7 @@
 
 python -m airas.verification observe_experiment full|sanity  宣言（Declarations.lean の declaredCommit）が指定する commit を取り出し、その中身だけで実験を実行し、観測したものを run-output/ に集める
 python -m airas.verification copy_lean_files                 辞書とコードの仕様のテンプレートと判定のコマンドを、verification/lean に写す（宣言のファイルが import する）
+python -m airas.verification convert_rust                    リポジトリの一番上の Rust のクレートを Lean に変換して verification/lean/Generated に書き、自作の関数ごとの判定（証明が必要、受け入れる、分けてください など）を出す
 python -m airas.verification build_declarations <根の T>  宣言とターゲット主張をビルドし、検証の前の木（記録に依る節は未検証）を verification/judgement.json に書く
 python -m airas.verification verify full|sanity <リポジトリ> <実験の run の番号> <根の T> <LLM as a judge の LLM> <工程をつなぐファイル>
     記録の組み立て（検証を起動した実験の run の artifact と artifact の外の事実を集める）→ Lean 以外の検証とビルドを同時に →
@@ -19,6 +20,10 @@ import sys
 COMMANDS = {
     "observe_experiment": ("entrypoints.observe_experiment", "run"),
     "copy_lean_files": ("declarations", "write_mechanism_files"),
+    "convert_rust": (
+        "verifiers.formalization_faithfulness.conversion",
+        "convert_rust",
+    ),
     "build_declarations": ("entrypoints.verify", "build_declarations"),
     "verify": ("entrypoints.verify", "verify"),
     "build_paper": ("entrypoints.build_paper", "build"),

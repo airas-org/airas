@@ -5,6 +5,7 @@
 見るファイルは、ファイルでも、フォルダ（その下のすべてのファイル）でもよい。--watch は書き込み、--watch-read は読み込みを見る。
 読み込みは、開いてから閉じるまでに読んだバイト数と、閉じる時点のファイルの大きさを、開いた関数と一緒に記録する（中身をすべて読んだかが分かる）。
 接続（connect と、相手を付けた sendto）は、IPv4 と IPv6 のものを、すべて記録する（中継を通さない通信を見つけるため）。
+読むために開けた共有ライブラリ（.so）と、開けたファイルがある Python のパッケージの置き場（site-packages）も、すべて記録する（宣言していないライブラリを見つけるため）。
 実験コードの関数の呼び出しは、関数ごとに、引数と、戻り値を記録する。言語の処理系に依る部分は、function_calls/ にある。
 スレッドと、子プロセスも追う。x86_64 と aarch64 で動く。
 
@@ -102,6 +103,9 @@ NUMBERS = {
     },
 }[MACHINE]
 NAMES = {number: name for name, number in NUMBERS.items()}
+# 共有ライブラリの名前（libfoo.so、libfoo.so.1.2）と、Python のパッケージの置き場
+LIBRARY = re.compile(r"\.so(\.[0-9]+)*$")
+PACKAGE_FOLDER = re.compile(r"^(.*/(?:site|dist)-packages)/")
 
 
 def socket_address(thread: int, address: int, length: int) -> tuple[str, int] | None:
@@ -125,7 +129,12 @@ def matches(path: str, watched: tuple[str, ...]) -> bool:
 
 
 def path_from(thread: int, directory: int | None, address: int) -> str:
-    """頼みごとに渡されたパスを、絶対パスにする。directory は、起点のファイル記述子（None は、今の場所）。"""
+    """頼みごとに渡されたパスを、リンクをたどった絶対パスにする。directory は、起点のファイル記述子（None は、今の場所）。"""
+    return os.path.realpath(absolute_path(thread, directory, address))
+
+
+def absolute_path(thread: int, directory: int | None, address: int) -> str:
+    """頼みごとに渡されたパスを、絶対パスにする（リンクは、たどらない）。"""
     path = read_string(thread, address)
     if not path.startswith("/"):
         # 今の場所を指す値は、-100
@@ -138,7 +147,7 @@ def path_from(thread: int, directory: int | None, address: int) -> str:
             else link(f"/proc/{thread}/fd/{directory}"),
             path,
         )
-    return os.path.realpath(path)
+    return os.path.normpath(path)
 
 
 def trace(
@@ -172,6 +181,10 @@ def trace(
     # 読むために開いたファイル: (プロセス, ファイル記述子) → 場所、開いたスレッド、呼び出しの並び、読んだバイト数。読み込みの途中のスレッド → (プロセス, 記述子)
     reading: dict = {}
     in_read = {}
+    # 開こうとしている共有ライブラリと、Python のパッケージの置き場: スレッド → (リンクをたどった場所, 置き場)。開けたものの集まり
+    opening: dict = {}
+    libraries: set[str] = set()
+    package_folders: set[str] = set()
     stops = Stops()
     function_calls = FUNCTION_CALLS[language](code_paths, named, start, events, stops)
     function_calls.on_exec(root)
@@ -232,17 +245,26 @@ def trace(
                     else (None, arguments[0], arguments[1])
                 )
                 writing = name == "creat" or flags & WRITE_FLAGS
-                if writing or watched_reads:
-                    path = path_from(thread, directory, address)
-                    # フォルダを開く（中のファイルの名前を読む）ことは、読み込みに数えない
-                    if matches(path, watched if writing else watched_reads) and (
-                        writing or not os.path.isdir(path)
-                    ):
-                        pending[thread] = (
-                            "open" if writing else "read",
-                            path,
-                            function_calls.current_function(thread),
+                given = absolute_path(thread, directory, address)
+                path = os.path.realpath(given)
+                if not writing:
+                    # Python のパッケージの置き場は、リンクをたどる前の場所で見分ける（中のファイルが、置き場の外へのリンクのことがある）
+                    folder = PACKAGE_FOLDER.match(given)
+                    library = LIBRARY.search(given) or LIBRARY.search(path)
+                    if folder or library:
+                        opening[thread] = (
+                            path if library else None,
+                            folder.group(1) if folder else None,
                         )
+                # フォルダを開く（中のファイルの名前を読む）ことは、読み込みに数えない
+                if matches(path, watched if writing else watched_reads) and (
+                    writing or not os.path.isdir(path)
+                ):
+                    pending[thread] = (
+                        "open" if writing else "read",
+                        path,
+                        function_calls.current_function(thread),
+                    )
             elif name in (
                 "write",
                 "pwrite64",
@@ -328,7 +350,14 @@ def trace(
                 key = in_read.pop(thread)
                 if value > 0 and key in reading:
                     reading[key]["bytes"] += value
-            elif kind == "exit" and thread in pending:
+            elif kind == "exit" and thread in opening:
+                library, folder = opening.pop(thread)
+                if value >= 0 and library and not os.path.isdir(library):
+                    libraries.add(library)
+                if value >= 0 and folder:
+                    package_folders.add(folder)
+            # 開けたファイルが、見るファイルでもあるときがあるので、上とは別に見る
+            if kind == "exit" and thread in pending:
                 operation, path, writer = pending.pop(thread)
                 if value >= 0 and operation == "read":
                     reading[(process_of(thread), value)] = {
@@ -401,6 +430,8 @@ def trace(
         | {
             "events": events,
             "processes": processes_seen,
+            "libraries": sorted(libraries),
+            "packageFolders": sorted(package_folders),
         }
         | function_calls.finish()
     )
