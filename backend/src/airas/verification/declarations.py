@@ -29,9 +29,9 @@ MECHANISM_FILES = {
     / "lean"
     / "ProveTree.lean"
 }
-# 仕様の定義。つなぎの正本は、部品と、外部にしてもらうことを、引数（括弧の並び）で受け取る
+# 仕様の定義。正本の書き方は決めないので、名前と「: Specification :=」の間の引数は、どんな形でもよい
 SPECIFICATION = re.compile(
-    r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*(?:[({\[][^)}\]]*[)}\]]\s*)*:\s*Specification\s*:=",
+    r"^\s*(?:noncomputable\s+)?def\s+(\w+)(?:(?!:=|=>|\n\s*\n)[\s\S])*?:\s*Specification\s*:=",
     re.M,
 )
 ENTRY = re.compile(r"^def (\w+) : DeclaredEntry\b", re.M)

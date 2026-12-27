@@ -93,10 +93,12 @@ output from the configuration and the input). The theorem has one of two forms, 
   (`read y` is the integer `value × 10^digits`, and `read y / 10^digits` is within `1 / 10^digits` of the output). `rust` may wrap the translated function, for
   example to pass a tuple of arguments or to convert the returned value.
 - `CallsAsSpecified rust specified`: for every argument `x` and whatever the called functions answer, if `rust x` runs to the end, then the functions it called and the
-  values it passed, in the order of the calls, are those of `specified x`. The theorem gives `rust` a recorder in place of the outside world: an implementation of the
-  Rust trait whose methods record a call `ask (Call.f values)` and return the answer. `specified` gives the behavior of the specification the Rust arguments.
+  values it passed, in the order of the calls, are those of `specified x`. Some functions have a body that Lean cannot see. The theorem stands
+  `callOpaqueFunction (Call.f values)` in for them, which adds the call to a history and returns the answer: in an implementation of the Rust trait given to `rust`, and
+  in the operations given to the specification. `specified` gives the behavior of the specification the Rust arguments.
 Rust values and specification values have different types, so the theorem relates them with conversions: `input`, the `read` of `agrees`, the
-conversions inside `rust`, `specified` and the recorder (each trait method must record the call that stands for it, with every value it received), and the definitions these use.
+conversions inside `rust` and `specified`, the stand-ins (each trait method, and each operation given to the specification, must add the call that stands for it, with
+every value it received), and the definitions these use.
 Also already checked mechanically: which form the theorem has, that it is about the declared function and the declared specification, and which axioms and
 external functions the proof relies on. Do not judge these, and do not judge how an external crate is used to do an operation.
 
