@@ -60,6 +60,7 @@ def convert(crate: Path, metadata: dict, destination: Path) -> dict:
     """クレート（cargo metadata が metadata）を Lean に変換して、フォルダ destination に書き、次を返す。変換できない関数が残れば、失敗する。
     name: クレートのコードでの名前、judged: 自作の関数ごとの判定、
     accepted: 証明せずに受け入れた関数（file、lines と、LLM の判定に渡す source（ファイルの中身）と code（関数の部分）と、証明の記録に入れる値）、externC: 自作の宣言で呼ぶ外部の C の関数の場所（file、lines）、
+    methods: 自作の trait の実装のメソッド（accepted と同じ形に、trait（trait の名前）を足したもの）、
     table: Lean での名前 → （種類、名前の表の行）。"""
     name = code_name(root_package(metadata))
     hidden = sorted(
@@ -101,6 +102,13 @@ def convert(crate: Path, metadata: dict, destination: Path) -> dict:
             | _source(crate / r["file"], r["lines"])
             | pass_through.accepted_function(r)
             for r in accepted
+        ],
+        "methods": [
+            {"file": r["file"], "lines": r["lines"], "trait": r["trait"]}
+            | _source(crate / r["file"], r["lines"])
+            | r["passes"]
+            for r in judged
+            if "trait" in r
         ],
         "externC": [
             (r["file"], r["lines"])

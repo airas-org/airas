@@ -55,12 +55,13 @@ ANSWER = {
     "specificationIsDeclared": True,
     "agreement": "Specifications.Exactly",
 }
-FOLLOWS = {
-    "statement": "Follows (fun x => sci_gym.ask.ask x) …",
+CONNECTION = {
+    "statement": "CallsAsSpecified (fun x => sci_gym.ask.ask x) …",
     "definitions": [],
-    "axioms": ["sci_gym.ureq.get", "sci_gym.rustls.Error", "sci_gym.Session.pass"],
+    "axioms": ["sci_gym.rustls.Error"],
+    "takenTypes": ["sci_gym.ask.Outside", "sci_gym.ask.Answer"],
     "functionModule": "Generated.SciGym",
-    "form": "Follows",
+    "form": "CallsAsSpecified",
     "binders": ["Sort", "Generated.SciGym"],
     "rustMentionsFunction": True,
     "specifiedMentionsSpecification": True,
@@ -90,15 +91,46 @@ SET_ITEM = "pyo3::types::dict::{impl}::set_item"
 ACCEPTED = {
     "rustName": "sci_gym::{impl}::pass",
     "call": f"{SET_ITEM}(self.names, name, value)",
-    "received": ["self", "name", "value"],
-    "passed": ["self", "name", "value"],
+    "received": ["name", "value"],
+    "passed": ["name", "value"],
     "otherStatements": [],
 }
-CONVERTED = {
+PART = {
+    "rustName": "sci_gym::{impl}::ste",
+    "call": "sci_gym::ste::ste(x)",
+    "received": ["x"],
+    "passed": ["x"],
+    "otherStatements": [],
+}
+CONVERTED: dict = {
     "name": "sci_gym",
     "judged": [],
     "accepted": [
         {"file": "src/ask.rs", "lines": (4, 6), "called": [SET_ITEM]} | ACCEPTED
+    ],
+    # つなぎが受け取る trait（ask.Outside）の実装のメソッド
+    "methods": [
+        {
+            "file": "src/ask.rs",
+            "lines": (4, 6),
+            "called": [SET_ITEM],
+            "trait": "sci_gym::ask::Outside",
+        }
+        | ACCEPTED,
+        {
+            "file": "src/ask.rs",
+            "lines": (14, 16),
+            "called": ["sci_gym::ste::ste"],
+            "trait": "sci_gym::ask::Outside",
+        }
+        | PART,
+        {
+            "file": "src/ask.rs",
+            "lines": (18, 20),
+            "called": ["sci_gym::other"],
+            "trait": "sci_gym::Unused",
+        }
+        | PART,
     ],
     "externC": [("src/ask.rs", (8, 8))],
     "table": {
@@ -107,6 +139,12 @@ CONVERTED = {
         "sci_gym.alloc.vec.Vec.leak": ("functions", _entry("alloc::vec::{impl}::leak")),
         "sci_gym.Session.pass": ("functions", _entry("sci_gym::{impl}::pass", (4, 6))),
         "sci_gym.c_abs": ("functions", _entry("sci_gym::c_abs", (8, 8))),
+        "sci_gym.Session.ste": ("functions", _entry("sci_gym::{impl}::ste", (14, 16))),
+        "sci_gym.ask.Outside": (
+            "trait_decls",
+            _entry("sci_gym::ask::Outside", (1, 2)),
+        ),
+        "sci_gym.ask.Answer": ("types", _entry("sci_gym::ask::Answer", (3, 3))),
         "sci_gym.hidden": ("functions", _entry("sci_gym::hidden", (10, 12))),
     },
 }
@@ -268,12 +306,13 @@ def test_a_theorem_that_does_not_prove_the_implementation_has_a_reason(
 
 
 def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
-    ANSWERS["Proofs.ask.ask_eq_spec"] = FOLLOWS
+    ANSWERS["Proofs.ask.ask_eq_spec"] = CONNECTION
     (_, ask), _ = proof.proof_checks(SOURCES, declared)
-    assert ask["unprovedReasons"] == [] and ask["form"] == "つなぎの形（Follows）"
+    assert (
+        ask["unprovedReasons"] == [] and ask["form"] == "つなぎの形（CallsAsSpecified）"
+    )
     # rustls は、宣言した ureq を通して入るクレートなので、ureq のものに数える
     assert ask["externals"] == [
-        {"name": "sci_gym.ureq.get", "rustName": "ureq::get", "crate": "ureq"},
         {
             "name": "sci_gym.rustls.Error",
             "rustName": "rustls::error::Error",
@@ -282,7 +321,10 @@ def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
         # 受け入れた関数の中で呼ぶ外部の関数。宣言していないクレートでも、数える
         {"name": "", "rustName": SET_ITEM, "crate": "pyo3"},
     ]
-    assert ask["accepted"] == [{"name": "sci_gym.Session.pass"} | ACCEPTED]
+    assert ask["accepted"] == [
+        {"name": "sci_gym.Session.pass"} | ACCEPTED,
+        {"name": "sci_gym.Session.ste"} | PART,
+    ]
     assert ask["crates"] == ["pyo3 0.30.1", "rustls 0.23.1", "ureq 3.6.0"]
     assert ask["standardLibrary"] == []
 
@@ -290,20 +332,22 @@ def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
 @pytest.mark.parametrize(
     ("answer", "axiom", "reason"),
     [
-        # 部品の形の定理は、外部の関数に頼れない（型だけなら、頼ってよい）
-        (ANSWER, "sci_gym.ureq.get", "つなぎの形（Specifications.Follows）でない"),
-        (ANSWER, "sci_gym.Session.pass", "つなぎの形（Specifications.Follows）でない"),
+        # どちらの形の定理も、外部の関数に、じかには頼れない（型だけなら、頼ってよい）
+        (ANSWER, "sci_gym.ureq.get", "trait を通さずに呼ぶ"),
+        (CONNECTION, "sci_gym.ureq.get", "trait を通さずに呼ぶ"),
+        (CONNECTION, "sci_gym.Session.pass", "trait を通さずに呼ぶ"),
+        (CONNECTION, "sci_gym.alloc.vec.Vec.leak", "trait を通さずに呼ぶ"),
         (ANSWER, "sci_gym.rustls.Error", None),
-        (FOLLOWS, "sci_gym.alloc.vec.Vec.leak", None),
-        (FOLLOWS, "sci_gym.c_abs", "外部の C の関数に頼る"),
+        (CONNECTION, "sci_gym.rustls.Error", None),
+        (CONNECTION, "sci_gym.c_abs", "外部の C の関数に頼る"),
         # 受け入れた関数でない自作の関数と、名前の表に無い公理は、数えない
-        (FOLLOWS, "sci_gym.hidden", "ほかの公理に頼る: sci_gym.hidden"),
-        (FOLLOWS, "Proofs.ask.trust", "ほかの公理に頼る: Proofs.ask.trust"),
+        (CONNECTION, "sci_gym.hidden", "ほかの公理に頼る: sci_gym.hidden"),
+        (CONNECTION, "Proofs.ask.trust", "ほかの公理に頼る: Proofs.ask.trust"),
     ],
 )
 def test_what_a_theorem_may_rely_on_depends_on_its_form(answer, axiom, reason):
     crates = proof.direct_crates(METADATA)
-    classified = proof.classify_axioms([axiom], CONVERTED, crates, ["ureq"])
+    classified = proof.classify_axioms([axiom], [], CONVERTED, crates, ["ureq"])
     reasons = proof.unproved_reasons(
         answer, "a.f", "s", {"Generated.SciGym"}, classified
     )
@@ -313,17 +357,28 @@ def test_what_a_theorem_may_rely_on_depends_on_its_form(answer, axiom, reason):
         assert classified["externals"][0]["crate"] == "alloc"
 
 
+def test_the_implementations_of_the_trait_must_be_in_the_library_and_call_proved_parts():
+    taken = CONNECTION["takenTypes"]
+    methods, reasons = proof.trait_methods(taken, CONVERTED, {"sci_gym::ste::ste"})
+    assert len(methods) == 2 and reasons == []
+    _, (unknown,) = proof.trait_methods(taken, CONVERTED, set())
+    assert unknown.endswith("宣言した実装でない自作の関数を呼ぶ: sci_gym::ste::ste")
+    _, (missing,) = proof.trait_methods(taken, CONVERTED | {"methods": []}, set())
+    assert missing.endswith("たどれるファイルに無い: sci_gym::ask::Outside")
+
+
 def test_an_accepted_function_that_calls_an_unknown_crate_has_a_reason():
-    classified = proof.classify_axioms(["sci_gym.Session.pass"], CONVERTED, {}, [])
+    methods = CONVERTED["methods"][:1]
+    classified = proof.classify_axioms([], methods, CONVERTED, {}, [])
     assert classified["unknownCalls"] == [SET_ITEM] and classified["externals"] == []
     (reason,) = proof.unproved_reasons(
-        FOLLOWS, "a.f", "s", {"Generated.SciGym"}, classified
+        CONNECTION, "a.f", "s", {"Generated.SciGym"}, classified
     )
     assert reason.endswith(f"クレートが分からない: {SET_ITEM}")
 
 
 def test_a_float_type_added_by_the_conversion_belongs_to_the_standard_library():
-    classified = proof.classify_axioms(["sci_gym.F64"], CONVERTED, {}, [])
+    classified = proof.classify_axioms(["sci_gym.F64"], [], CONVERTED, {}, [])
     assert classified["externals"] == [
         {"name": "sci_gym.F64", "rustName": "f64", "crate": "core"}
     ]

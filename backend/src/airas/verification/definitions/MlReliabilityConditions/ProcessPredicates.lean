@@ -180,7 +180,7 @@ abbrev sideEffectsDeclared (record : Record) (implementation : DeclaredImplement
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
 abbrev judgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.codeChecksOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.codeChecksOf implementation).map (·.judgement.verdict))
-/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理（部品の形「この工程の実験コード（Rust）が値を返したなら、その値は仕様 S の振る舞いの値と一致する」か、つなぎの形「この工程の実験コード（Rust）は、いつでも仕様 S の振る舞いと同じ」）の検査で、証明できていない理由の集まりは空の集まりと一致し、Rust から変換し直した Lean が commit したものと同じかどうかは true と一致し、定理が頼る公理のどれも、標準の公理（propext、Classical.choice、Quot.sound）、外部の関数、受け入れた自作の関数のどれかと一致する。 -/
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理（部品の形「この工程の実験コード（Rust）が値を返したなら、その値は仕様 S の振る舞いの値と一致する」か、つなぎの形「この工程の実験コード（Rust）が最後まで進んだなら、呼んだ関数の順番と渡した値は、仕様 S の振る舞いと一致する」）の検査で、証明できていない理由の集まりは空の集まりと一致し、Rust から変換し直した Lean が commit したものと同じかどうかは true と一致し、定理が頼る公理のどれも、標準の公理（propext、Classical.choice、Quot.sound）、外部の関数、受け入れた自作の関数のどれかと一致する。 -/
 abbrev proved (record : Record) (implementation : DeclaredImplementation) : Prop :=
   ∃ p ∈ record.proofsOf implementation, (A_AtMost p.unprovedReasons [] ∧ A_AtMost [] p.unprovedReasons)
     ∧ (A_AtMost p.convertedAgain true ∧ A_AtMost true p.convertedAgain)
@@ -206,7 +206,7 @@ abbrev cratesDeclared.shown (record : Record) (implementation : DeclaredImplemen
   (record.proofsOf implementation).flatMap fun p =>
     (p.externals.filter fun e => decide (¬ ∃ v ∈ implementation.crates ++ standardLibraryCrates, A_AtMost e.crate v ∧ A_AtMost v e.crate)).map
       fun e => ("宣言していないクレートに頼る", e.rustName)
-/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理が頼る、証明せずに受け入れた自作の関数のどれでも、外部の関数の呼び出しのほかの文の集まりは空の集まりと一致し、外部の関数に渡す値の並びは受け取った引数の並びと一致する。 -/
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理が頼る、証明せずに受け入れた自作の関数のどれでも、1 つの関数の呼び出しのほかの文の集まりは空の集まりと一致し、その関数に渡す値の並びは受け取った引数の並びと一致する。 -/
 abbrev acceptedOnlyPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   ∀ p ∈ record.proofsOf implementation, ∀ f ∈ p.accepted,
     (A_AtMost f.otherStatements [] ∧ A_AtMost [] f.otherStatements)
@@ -214,7 +214,7 @@ abbrev acceptedOnlyPass (record : Record) (implementation : DeclaredImplementati
 /-- acceptedOnlyPass の節に、木が添えるもの（見出しと文）。受け入れた関数は、証明していない。 -/
 abbrev acceptedOnlyPass.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
   (record.proofsOf implementation).flatMap fun p => p.accepted.flatMap fun f =>
-    [("証明せずに受け入れた", f.rustName), ("呼ぶ外部の関数と渡す値", f.call)]
+    [("証明せずに受け入れた", f.rustName), ("呼ぶ関数と渡す値", f.call)]
     ++ (if f.otherStatements = [] ∧ f.passed = f.received then [] else [("受け取った値を、そのままの順で渡すだけの形でない", f.rustName)])
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、定理が頼る、証明せずに受け入れた自作の関数のどれでも、LLM as a judge の「この関数に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
 abbrev acceptedJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=

@@ -155,6 +155,7 @@ class Function:
     def __init__(
         self, tables: Tables, functions: dict, types: dict, declaration: dict, outside
     ):
+        # outside は、変換できない外部の関数を呼ぶ場所。None なら、どの関数の呼び出しも calls に入れる
         self.t, self.functions, self.types = tables, functions, types
         self.outside = outside
         self.found: list[tuple[int, str]] = []
@@ -292,9 +293,9 @@ class Function:
         if last in QUESTION and name.startswith("core::"):
             self.branched.add(result)
             self.sources[result] = f"{arguments[0]}?" if arguments else "?"
-        elif own:
+        elif own and self.outside is not None:
             self.note(line, f"自作の関数の呼び出し {name}")
-        elif self.at not in self.outside:
+        elif self.outside is not None and self.at not in self.outside:
             self.note(line, f"原因ではない呼び出し {last}")
         else:
             self.calls.append((line, name, arguments))
@@ -350,6 +351,19 @@ def pattern(tables: Tables, tree: dict, node: dict | None) -> str:
     return "::".join(["crate", *list(reversed(parts))[1:]])
 
 
+def implemented_trait(tables: Tables, tree: dict, node: dict) -> str | None:
+    """関数の名前 node が、自作の trait の実装のメソッドなら、その trait の名前。"""
+    parent = tables.get("names", node)["parent"]
+    elem = tables.get("names", parent)["elem"] if parent is not None else {}
+    implemented = elem.get("Impl", {})
+    if not isinstance(implemented, dict) or "Trait" not in implemented:
+        return None
+    implementation = _declarations(tree["trait_impls"])[implemented["Trait"]["impl_id"]]
+    trait = _declarations(tree["trait_decls"])[implementation["impl_trait"]["id"]]
+    meta = trait["item_meta"]
+    return tables.name(meta["name"]) if meta["is_local"] else None
+
+
 def opened_types(llbc: dict) -> list[str]:
     """自作のコードが、組み立てるか、欄に触る、外部の型の名前。Charon に、中身を見るように渡す。"""
     tree = llbc["translated"]
@@ -399,7 +413,8 @@ def opened_types(llbc: dict) -> list[str]:
 
 def judge(llbc: dict, log: str) -> list[dict]:
     """自作の関数ごとの判定。name は Rust での名前、pattern は Charon の --opaque に渡す名前、file と lines は場所、
-    found は外部の関数の呼び出しのほかの文（行、内容）、calls は外部の関数の呼び出し（行、関数、渡す値）、received は受け取った引数の名前。"""
+    found は外部の関数の呼び出しのほかの文（行、内容）、calls は外部の関数の呼び出し（行、関数、渡す値）、received は受け取った引数の名前。
+    自作の trait の実装のメソッドには、trait（trait の名前）と、passes（どの関数の呼び出しも数えた、accepted_function の値）も付ける。"""
     tree = llbc["translated"]
     tables = Tables(tree)
     functions = _declarations(tree["fun_decls"])
@@ -473,6 +488,16 @@ def judge(llbc: dict, log: str) -> list[dict]:
             "calls": [],
             "received": [],
         }
+        trait = implemented_trait(tables, tree, meta["name"])
+        if trait and isinstance(body, dict) and "Structured" in body:
+            read = Function(tables, functions, types, declaration, None)
+            passes: dict[str, Any] = {
+                "name": result["name"],
+                "found": sorted(read.found),
+                "calls": read.calls,
+                "received": read.received,
+            }
+            result["trait"], result["passes"] = trait, accepted_function(passes)
         own_causes, outside_causes = (
             inside(own, identifier),
             inside(outside, identifier),
@@ -512,17 +537,23 @@ def passed_roots(arguments: list[str]) -> list[str]:
 
 
 def accepted_function(judged: dict) -> dict:
-    """受け入れる関数の、証明の記録に入れる値（Lean での名前を除く）。外部の関数の呼び出しが 1 つでなければ、ほかの文に数える。"""
+    """受け入れる関数の、証明の記録に入れる値（Lean での名前を除く）。関数の呼び出しが 1 つでなければ、ほかの文に数える。
+    メソッドの self（つなぐ相手そのもの）は、受け取った値にも、渡す値にも数えない。"""
     calls = judged["calls"]
     shown = "、".join(f"{name}({', '.join(arguments)})" for _, name, arguments in calls)
     return {
         "rustName": judged["name"],
         "call": shown,
         "called": [name for _, name, _ in calls],
-        "received": judged["received"],
-        "passed": passed_roots(calls[0][2]) if calls else [],
+        "received": [name for name in judged["received"] if name != "self"],
+        "passed": [
+            name
+            for name in passed_roots(calls[0][2] if calls else [])
+            if name != "self"
+        ],
         "otherStatements": [f"{line} 行: {what}" for line, what in judged["found"]]
-        + [f"{line} 行: 外部の関数の呼び出し {name}" for line, name, _ in calls[1:]],
+        + [f"{line} 行: 2 つ目からの呼び出し {name}" for line, name, _ in calls[1:]]
+        + ([] if calls else ["関数を呼ばない"]),
     }
 
 

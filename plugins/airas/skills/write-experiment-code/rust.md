@@ -10,17 +10,31 @@ This file holds only how the steps of `SKILL.md` are done.
 
 Split the Rust to fit the Lean specification, not the other way round.
 A part computes without calling an outside function. A connection calls
-parts and outside functions in order; its specification receives the
-parts and what the outside does (send, read, write) as arguments and
-names no crate.
+parts and outside functions in order, all of them through a `trait`
+whose methods take `&mut self`. Its specification is a sequence of
+`ask (Call.<name> <values>)` and names no crate. The proof shows which
+functions are called, in which order and with which values; it says
+nothing about what they return.
+
+Put the implementation of the trait in a file reachable from
+`src/lib.rs`. Each of its methods does one thing: it passes the
+arguments it received, in the same order, to one function (an outside
+function, or a part that has its own proof) and returns its result.
+Lean does not see these methods. They are checked mechanically and by
+the LLM judge.
 
 One connection joins the steps (`run` in `src/pipeline.rs`, for
 example) and returns the values of the results file. `src/main.rs`
 holds nothing else: it calls that function and writes what it returned.
 
-The observation records every function of `src/main.rs`, and the
-functions of `src/lib.rs` whose name is written in `Declarations.lean`
-or `TargetClaims.lean`.
+The observation records the calls written in the experiment code: every
+function of your own files, and the functions of external crates they
+call directly (named as Rust names them, for example
+`pyo3::types::dict::{impl}::set_item`). It does not record the standard
+library, or calls made inside a crate. Of a crate's function, or a
+function called inside `src/lib.rs`, it keeps the first 100 calls; it
+keeps every call when the function's name is written in
+`Declarations.lean` or `TargetClaims.lean`.
 
 A function that returns a value with decimals (a metric, a mean) returns
 the integer `value × 10^digits`, with the digits the specification
@@ -75,11 +89,12 @@ machine.
      `Specifications.Within <digits> <read>` for a value with decimals
      (the difference is at most one unit of the last digit).
    - A connection:
-     `Specifications.Follows <converted function> <specification> <output>`.
-     The proof file gives the specification its arguments: the parts,
-     and what the outside does, written with the converted outside
-     functions. Name the crates of those functions in the `crates` of
-     the implementation's declaration.
+     `Specifications.CallsAsSpecified <converted function> <behavior of the specification>`.
+     The proof file gives the converted function a recorder: an
+     implementation of the converted trait whose methods call `ask` with
+     the call of the specification that stands for them. Name the crates
+     the trait's implementation calls in the `crates` of the
+     implementation's declaration.
 
    In a file that imports Aeneas, `name` is a keyword: do not use it as
    a variable.
