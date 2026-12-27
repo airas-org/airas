@@ -199,3 +199,38 @@ def test_a_cause_in_own_computation_is_not_accepted():
 def test_the_passed_values_are_reduced_to_the_received_arguments():
     passed = pass_through.passed_roots(["self.names", "name", "i64(column)?", "(a, b)"])
     assert passed == ["self", "name", "i64(column)?", "(a, b)"]
+
+
+def test_a_method_of_a_trait_may_pass_what_it_received_to_an_own_function():
+    crate = Crate()
+    own = crate.function("ste", (1, 3), ("pred", "truth"), [])
+
+    def method(line, arguments):
+        parameters = ("self", "pred", "truth")
+        statements = [crate.call(line, own, arguments, 0)]
+        return crate.function("ste", (line - 1, line + 1), parameters, statements)
+
+    methods = [method(6, [2, 3]), method(10, [3, 2])]
+    llbc = crate.llbc()
+    tree = llbc["translated"]
+    trait = {"name": crate.name("Outside", crate.root), "is_local": True}
+    tree["trait_decls"] = [{"Ok": {"def_id": 0, "item_meta": trait}}]
+    tree["trait_impls"] = [{"Ok": {"def_id": 0, "impl_trait": {"id": 0}}}]
+    for number in methods:
+        name = crate.functions[number]["Ok"]["item_meta"]["name"]["Value"][1]
+        implementation = {"elem": {"Impl": {"Trait": {"impl_id": 0}}}}
+        name["parent"] = {"Value": [500 + number, implementation | {"parent": None}]}
+        implementation["parent"] = {"Deduplicated": crate.root["Value"][0]}
+        name["parent"]["Value"][1] = implementation
+    judged = [r for r in pass_through.judge(llbc, "") if "trait" in r]
+    # すべて変換できても、trait の実装は読む。self は、値に数えない
+    assert [r["trait"] for r in judged] == ["probe::Outside"] * 2
+    assert judged[0]["passes"] == {
+        "rustName": "probe::{impl}::ste",
+        "call": "probe::ste(pred, truth)",
+        "called": ["probe::ste"],
+        "received": ["pred", "truth"],
+        "passed": ["pred", "truth"],
+        "otherStatements": [],
+    }
+    assert judged[1]["passes"]["passed"] == ["truth", "pred"]

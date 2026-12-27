@@ -40,12 +40,12 @@ CODE_CHECKED = """- the types and the value ranges of the inputs and the output 
   outside the configuration, except the items listed under "Forwarded items";
 - that a failure is raised, or returned as a value in the output;
 - that the step function does not rewrite global variables or environment variables."""
-ACCEPTED_GIVEN = """The step function is written in Rust. A Lean proof checks it against the specification, except for one function that could not be translated to Lean.
+ACCEPTED_GIVEN = """The step function is written in Rust. A Lean proof checks it against the specification, except for the body of one function that the step function calls.
 You are given that function, its file, the Lean definitions that say which operation of the specification it does, and the file that connects the steps.
 Judge only that function: does it do the operation of the specification that the definitions use it for?"""
 ACCEPTED_CHECKED = """- that the rest of the step function follows the specification, and gives this function the values the specification gives to the operation;
-- that this function only calls one outside function, passes the arguments it received in the order it received them, and returns what it returns;
-- that the crate of the outside function is one the study declared. Trust its internals, but judge whether it is the right function for the operation."""
+- that this function only calls one other function, passes the arguments it received in the order it received them, and returns what it returns;
+- that the called function is a step with its own proof, or belongs to a crate the study declared. Trust its internals, but judge whether it is the right function for the operation."""
 INSTRUCTION = f"""You are reviewing experiment code against its formal specification. Mechanical checks have already run. You judge only what they cannot decide.
 
 The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, a behavior (the logic that gives the output
@@ -92,10 +92,11 @@ output from the configuration and the input). The theorem has one of two forms, 
   `input` converts the Rust arguments to the input of the specification. `agrees` is `Exactly read` (`read y` equals the output) or `Within digits read`
   (`read y` is the integer `value × 10^digits`, and `read y / 10^digits` is within `1 / 10^digits` of the output). `rust` may wrap the translated function, for
   example to pass a tuple of arguments or to convert the returned value.
-- `Follows rust specified output`: for every argument `x`, `rust x` equals `specified x` followed by the conversion `output`. `specified` gives the behavior of the
-  specification the Rust arguments, and the parts and the operations of external crates that the specification takes as arguments.
-Rust values and specification values have different types, so the theorem relates them with conversions: `input`, the `read` of `agrees`, `output`, the
-conversions inside `rust` and `specified`, and the definitions these use.
+- `CallsAsSpecified rust specified`: for every argument `x` and whatever the called functions answer, if `rust x` runs to the end, then the functions it called and the
+  values it passed, in the order of the calls, are those of `specified x`. The theorem gives `rust` a recorder in place of the outside world: an implementation of the
+  Rust trait whose methods record a call `ask (Call.f values)` and return the answer. `specified` gives the behavior of the specification the Rust arguments.
+Rust values and specification values have different types, so the theorem relates them with conversions: `input`, the `read` of `agrees`, the
+conversions inside `rust`, `specified` and the recorder (each trait method must record the call that stands for it, with every value it received), and the definitions these use.
 Also already checked mechanically: which form the theorem has, that it is about the declared function and the declared specification, and which axioms and
 external functions the proof relies on. Do not judge these, and do not judge how an external crate is used to do an operation.
 

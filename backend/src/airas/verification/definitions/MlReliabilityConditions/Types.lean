@@ -285,7 +285,7 @@ structure External where
   crate : String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
-/-- 定理が頼る、証明せずに受け入れた自作の関数（Lean に変換できない外部の関数の呼び出しを、切り出したもの）。 -/
+/-- 定理が頼る、証明せずに受け入れた自作の関数（つなぎの関数が受け取る trait の実装のメソッドと、Lean に変換できない外部の関数の呼び出しを、切り出したもの）。 -/
 structure AcceptedFunction where
   /-- Lean での名前 -/
   name : String
@@ -313,7 +313,7 @@ structure ImplementationProof where
   specificationCheck : SpecificationCheck
   /-- 定理の名前 -/
   theoremName : String
-  /-- 定理の形。部品の形（Implements）、つなぎの形（Follows）、どちらでもなければ空 -/
+  /-- 定理の形。部品の形（Implements）、つなぎの形（CallsAsSpecified）、どちらでもなければ空 -/
   form : String
   /-- 定理の式 -/
   statement : String
