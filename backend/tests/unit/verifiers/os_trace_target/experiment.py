@@ -105,6 +105,20 @@ def call_functions():
     thread.join()
 
 
+def call_library():
+    """ライブラリの置き場にある helper（テストが作る）の関数とメソッドを呼ぶ。"""
+    import helper.table as tables
+
+    table = tables.Table([1, 2])
+    table.total(3)
+    tables.save(str(RESULTS), 0.5)
+    try:
+        tables.broken("理由")
+    except ValueError:
+        pass
+    table.unused = len([table])
+
+
 def answer(problem, go):
     build_prompt([problem], "{count}", problem)
     Path(f"results/answer{problem}.json").write_text("{}")

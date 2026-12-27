@@ -252,6 +252,7 @@ def test_reads_go_to_the_innermost_call_and_need_not_cover_the_file(monkeypatch)
             "eventsBefore": before,
             "eventsAfter": after,
             "parent": parent,
+            "external": False,
         }
         for file, function, before, after, parent in (
             ("src/run_experiment.py", "run_experiment.main", 0, 3, None),
@@ -278,6 +279,7 @@ def test_generators_carry_the_seed_they_were_made_with():
             "file": "src/steps.py",
             "function": "steps.make_generator",
             "process": 1,
+            "external": False,
             "arguments": {"seed": {"type": "int", "value": 0}},
             "returned": generator,
         },
@@ -285,6 +287,7 @@ def test_generators_carry_the_seed_they_were_made_with():
             "file": "src/steps.py",
             "function": "steps.resample",
             "process": 1,
+            "external": False,
             "arguments": {"generator": generator},
             "returned": {"type": "NoneType", "value": None},
         },
@@ -292,12 +295,14 @@ def test_generators_carry_the_seed_they_were_made_with():
             "file": "src/steps.py",
             "function": "steps.other",
             "process": 1,
+            "external": False,
             "arguments": {"generator": {"type": "dict", "address": 40}},
         },
         {
             "file": "src/steps.py",
             "function": "steps.unread",
             "process": 1,
+            "external": False,
             "arguments": None,
         },
     ]

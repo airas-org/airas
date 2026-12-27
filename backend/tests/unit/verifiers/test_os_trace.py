@@ -170,6 +170,62 @@ def test_calls_are_recorded_with_arguments_and_returned_values(tmp_path):
     assert calls[1]["parent"] == outer and calls[3]["parent"] is None
 
 
+HELPER = """
+class Table:
+    def __init__(self, rows):
+        self.rows = rows
+    def total(self, times):
+        return sum(self.rows) * times + (self.total(times - 1) if times else 0)
+def save(path, value):
+    with open(path, "a") as file:
+        file.write(str(inner(value)))
+def inner(value):
+    return total(value)
+def total(value):
+    return value
+def broken(reason):
+    raise ValueError(reason)
+"""
+
+
+def test_library_functions_are_recorded_only_when_the_experiment_calls_them(
+    tmp_path, monkeypatch
+):
+    library = tmp_path / "lib/site-packages/helper"
+    library.mkdir(parents=True)
+    (library / "__init__.py").write_text("")
+    (library / "table.py").write_text(HELPER)
+    monkeypatch.setenv("PYTHONPATH", str(library.parent))
+    record = traced(tmp_path, "call_library")
+    calls = [call for call in record["calls"] if call["external"]]
+    # 中から呼ばれた total と inner は、名前が同じものも、記録しない
+    assert [
+        (
+            call["function"],
+            {k: plain(v) for k, v in call["arguments"].items() if k != "self"},
+            plain(call["returned"]) if "returned" in call else "例外",
+        )
+        for call in calls
+    ] == [
+        ("helper.table.Table.__init__", {"rows": [1, 2]}, None),
+        ("helper.table.Table.total", {"times": 3}, 18),
+        (
+            "helper.table.save",
+            {"path": "results/metrics.json", "value": 0.5},
+            None,
+        ),
+        ("helper.table.broken", {"reason": "理由"}, "例外"),
+    ]
+    outer = next(
+        index
+        for index, call in enumerate(record["calls"])
+        if call["function"] == "experiment.call_library"
+    )
+    assert {call["parent"] for call in calls} == {outer}
+    # ライブラリの中での書き込みは、それを呼んだ、実験コードの関数のもの
+    assert "experiment.call_library" in writers(record)
+
+
 def test_child_processes_are_recorded_with_their_parent_and_lifetime(tmp_path):
     record = traced(tmp_path, "solve_in_child_processes", watch=("results",))
     root, *others = record["processes"]
