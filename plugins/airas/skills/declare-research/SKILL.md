@@ -36,8 +36,10 @@ experiment code then implements what they name.
    logic, written in Lean, that gives the output from the configuration
    and the input), the implementations (`DeclaredImplementation`: the
    name and the file of the function or the method, its arguments that
-   are the specification's input, and the name of the specification it
-   implements; several implementations may point at one specification),
+   are the specification's input, the name of the specification it
+   implements, and in `crates` the outside crates its proof may rely
+   on, as few as possible; several implementations may point at one
+   specification),
    the library parts the code uses
    (`axiom Library.<name>`), and `declaredCommit`, which
    `write-experiment-code` fills in.
