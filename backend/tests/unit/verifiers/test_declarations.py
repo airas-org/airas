@@ -171,3 +171,18 @@ def test_named_functions_are_read_from_the_declarations_and_the_claims(
         "serde_json::map::{impl}::insert",
         "ste.ste",
     ]
+
+
+def test_a_specification_may_take_arguments_of_any_form():
+    text = """
+def table : List ℕ → ℕ
+  | xs => xs.length
+
+def giveSpec {m : Type → Type} [Monad m] (Text : Type) (set : Text → m (Except (Option Text) Unit)) :
+    Specification :=
+  { origin := "" }
+
+noncomputable def steSpec : Specification :=
+  { origin := "" }
+"""
+    assert declarations.SPECIFICATION.findall(text) == ["giveSpec", "steSpec"]

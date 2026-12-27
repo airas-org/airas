@@ -8,11 +8,15 @@ This file holds only how the steps of `SKILL.md` are done.
 
 ## 1. Code
 
-Split the Rust to fit the Lean specification, not the other way round.
+The specification says only what the study does, step by step. It knows
+nothing of the Rust, the proof, or which functions Lean cannot see. The
+specification and the form of the theorem are fixed: when a proof does
+not go through because the Rust differs from the specification, change
+the Rust.
+
 A part computes without calling an outside function. A connection calls
 parts and outside functions in order, all of them through a `trait`
-whose methods take `&mut self`. Its specification is a sequence of
-`ask (Call.<name> <values>)` and names no crate. The proof shows which
+whose methods take `&mut self`. The proof shows which
 functions are called, in which order and with which values; it says
 nothing about what they return.
 
@@ -90,9 +94,10 @@ machine.
      (the difference is at most one unit of the last digit).
    - A connection:
      `Specifications.CallsAsSpecified <converted function> <behavior of the specification>`.
-     The proof file gives the converted function a recorder: an
-     implementation of the converted trait whose methods call `ask` with
-     the call of the specification that stands for them. Name the crates
+     The proof file lists the functions Lean cannot see, and stands
+     `Specifications.callOpaqueFunction` in for each of them on both
+     sides: in an implementation of the converted trait, and in the
+     operations of the specification. Name the crates
      the trait's implementation calls in the `crates` of the
      implementation's declaration.
 

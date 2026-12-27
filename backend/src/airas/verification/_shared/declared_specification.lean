@@ -1,5 +1,5 @@
 open Lean Meta in
-/-- 仕様 name の値。引数のある仕様（つなぎの正本は、部品と、外部にしてもらうことを、引数で受け取る）は、引数に変数を置く。仕様でなければ、失敗する。 -/
+/-- 仕様 name の値。引数のある仕様は、引数に変数を置く。仕様でなければ、失敗する。 -/
 def withSpecification {α : Type} (name : Name) (k : Expr → MetaM α) : MetaM α := do
   let info ← getConstInfo name
   unless info.levelParams.isEmpty do throwError "{name} に、宇宙の変数がある"
