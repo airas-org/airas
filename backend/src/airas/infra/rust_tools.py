@@ -42,12 +42,46 @@ def metadata(crate: Path) -> dict:
     )
 
 
-def convert_to_lean(crate: Path, name: str, destination: Path) -> None:
-    """クレート（名前 name）のライブラリの側（src/lib.rs からたどれるもの）を、Aeneas で Lean に変換して、フォルダ destination に書く。
-    外部のクレートを呼ぶ部分は変換できないので、src/main.rs の側に置く。"""
-    compiled = f"{name}.llbc"
+def charon(crate: Path, compiled: Path, opaque: list[str], included: list[str]) -> None:
+    """クレートのライブラリの側（src/lib.rs からたどれるもの）を、Charon で読み、compiled に書く。
+    opaque は、中身を見ない名前（外部のクレートは、Lean では名前と型だけになる）。included は、その中でも中身を見る型。"""
+    options = [part for name in opaque for part in ("--opaque", name)]
+    options += [part for name in included for part in ("--include", name)]
     _run(
-        ["charon", "cargo", "--preset=aeneas", "--dest-file", compiled, "--", "--lib"],
+        [
+            "charon",
+            "cargo",
+            "--preset=aeneas",
+            *options,
+            "--dest-file",
+            str(compiled),
+            "--",
+            "--lib",
+        ],
         crate,
     )
-    _run(["aeneas", "-backend", "lean", "-dest", str(destination), compiled], crate)
+
+
+def aeneas(crate: Path, compiled: Path, destination: Path) -> tuple[bool, str]:
+    """Charon の出力 compiled を、Aeneas で Lean に変換して、フォルダ destination に書く。Lean での名前と Rust での名前の表（translation.json）も書く。
+    すべて変換できたかと、ログを返す。変換できない関数があっても、ほかの関数の Lean は書く。"""
+    passed = {n: os.environ[n] for n in PASSED_VARIABLES if n in os.environ}
+    done = subprocess.run(
+        [
+            "aeneas",
+            "-backend",
+            "lean",
+            "-no-progress-bar",
+            "-max-error-spans",
+            "1000",
+            "-emit-json",
+            "-dest",
+            str(destination),
+            str(compiled),
+        ],
+        cwd=crate,
+        env=passed,
+        capture_output=True,
+        text=True,
+    )
+    return done.returncode == 0, done.stdout + done.stderr

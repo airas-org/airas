@@ -1,5 +1,5 @@
 """Lean に渡す記録（Record）の、組み立て。artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めるだけで、検証はしない。
-Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は検証の流れ（entrypoints/verify.py）が作り、記録の全体は write が verification/values.json に書く（Lean の判定が読む）。
+Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は検証の流れ（entrypoints/verify_experiment.py）が作り、記録の全体は write が verification/values.json に書く（Lean の判定が読む）。
 
 値の取り方（記録の型の説明は、ML研究の信頼性条件の Record）:
 - 呼び出し（calls）は、OS の観測の記録の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。
@@ -36,12 +36,12 @@ from airas.infra import local_git
 from airas.infra.github_client import GithubClient, GithubClientFatalError
 from airas.verification import declarations
 from airas.verification._shared import declared_specification
+from airas.verification._shared.execution_config import execution_config
 from airas.verification._shared.row_hash import row_sha256
 from airas.verification.constants import (
     AGENT_LOG_BRANCH,
     CODE_FILE,
     ENVIRONMENT_FILE,
-    EXECUTION_CONFIG,
     INFERENCE_SERVER_FILE,
     INFERENCE_SERVER_LOG_FILE,
     LITERATURE_FILE,
@@ -334,9 +334,9 @@ class Builder:
         )
 
     def build(self) -> dict:
-        """記録の組み立て（verify の工程は、準備 → 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証 → アップロード）。
+        """記録の組み立て（verify_experiment の工程は、準備 → 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証 → アップロード）。
         Lean に渡す記録のうち、artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めたもの。
-        Lean 以外の検証器の結果（CHECK_FIELDS）は入れない（entrypoints/verify.py の verify_without_lean が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
+        Lean 以外の検証器の結果（CHECK_FIELDS）は入れない（entrypoints/verify_experiment.py の verify_without_lean が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
         repository, mode = self.repository, self.mode
         self.prepared = prepared = self.json(PREPARED_FILE)
         self.prepared_checksums = {
@@ -467,9 +467,8 @@ class Builder:
         """宣言のチェックサム（Declarations.lean と TargetClaims.lean と、そこから import する、研究が書いた Lean のファイル）。実験の run が起動された commit（GitHub が run に記録したもの）のファイルか、検証するファイルのもの。"""
         paths = declarations.declaration_files()
         if not at_experiment_run_commit:
-            return _declaration_checksum(
-                [path.read_text(encoding="utf-8") for path in paths]
-            )
+            # read_text は CRLF を LF に直すので、GitHub から取る中身と食い違う
+            return _declaration_checksum([path.read_bytes().decode() for path in paths])
         owner, name = self.repository.split("/")
         commit = self.experiment_run["head_sha"]
         return _declaration_checksum(
@@ -527,12 +526,13 @@ class Builder:
     def literature_entries(self) -> list[dict]:
         """宣言した記載ごとの、宣言した場所の文（取得した文献から読む）。宣言した意味は、文献の判定（llm_as_a_judge/literature.py）のために Builder に残す。"""
         entries: list[dict] = []
-        self.literature_meanings: list[list[str]] = []
+        # コードの記載は、意味を判定しない（None）
+        self.literature_meanings: list[list[str] | None] = []
         for entry in literature.declared_entries():
             source, path, first, last = literature.parse_location(entry["location"])
             data = self.read(f"literature/{literature.literature_file_name(source)}")
             content = literature.entry_content(
-                literature.archive_files(data), path, first, last
+                literature.archive_files(source, data), path, first, last
             )
             entries.append(
                 {
@@ -542,7 +542,9 @@ class Builder:
                     "headers": [],
                 }
             )
-            self.literature_meanings.append(entry["meaning"])
+            self.literature_meanings.append(
+                None if entry["isCode"] else entry["meaning"]
+            )
         return entries
 
     def calls(self, trace: dict) -> list[dict]:
@@ -890,7 +892,7 @@ class Builder:
             "processedRequestCount": sum(
                 bool(re.search(pattern, line)) for line in log.splitlines()
             ),
-            # 合わないプロンプトの数は計算した値（derived_values.chat_template_mismatches）が数え、entrypoints/verify.py の merged で上書きする。上書きされなければ、すべて合わない
+            # 合わないプロンプトの数は計算した値（derived_values.chat_template_mismatches）が数え、entrypoints/verify_experiment.py の merged で上書きする。上書きされなければ、すべて合わない
             "chatTemplateCheck": {
                 "templateChecksum": _sha(template.encode()),
                 "thinking": True,
@@ -922,10 +924,7 @@ VLLM_SAMPLING_FIELDS = (
 
 
 def _server_config() -> dict:
-    return (
-        json.loads(EXECUTION_CONFIG.read_text(encoding="utf-8")).get("inference_server")
-        or {}
-    )
+    return execution_config().get("inference_server") or {}
 
 
 def _context_length(server: dict, config: dict) -> int:
@@ -1058,7 +1057,7 @@ def _without_private(value):
 
 
 def write(record: dict, errors: dict[str, str]) -> None:
-    """記録の全体（entrypoints/verify.py の merged の形）を values.json に、取れなかった値の理由を values_errors.json に書く。
+    """記録の全体（entrypoints/verify_experiment.py の merged の形）を values.json に、取れなかった値の理由を values_errors.json に書く。
     Lean の検証は、values.json を、Lean が読むファイルに書き直して読む（record_files_for_lean.py）。有理数は Fraction の文字列（"分子/分母"）になる。"""
     VALUES.write_text(
         json.dumps(_without_private(record), ensure_ascii=False, indent=1, default=str)

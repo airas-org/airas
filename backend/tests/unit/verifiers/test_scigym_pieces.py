@@ -183,7 +183,14 @@ def test_only_the_user_messages_give_arxiv_ids():
             {
                 "type": "user",
                 "message": {
-                    "content": [{"type": "text", "text": "and arxiv.org/pdf/1234.5678"}]
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "and arxiv.org/pdf/1234.5678 "
+                            f"https://github.com/a/b/blob/{'c' * 40}/Ste.lean "
+                            "https://github.com/a/b",
+                        }
+                    ]
                 },
             },
             {
@@ -208,15 +215,18 @@ def test_only_the_user_messages_give_arxiv_ids():
             },
         ]
     ]
-    assert agent_log.user_arxiv_ids(lines) == ["arXiv:1234.5678", "arXiv:2507.02083v2"]
+    assert agent_log.user_sources(lines) == [
+        "arXiv:1234.5678",
+        "arXiv:2507.02083v2",
+        f"github:a/b@{'c' * 40}",
+    ]
 
 
-def test_text_lines_of_the_answers_are_found_in_tool_results():
+def test_text_lines_of_the_answers_seen_in_tool_results():
     line = '<reaction id="r0" reversible="false" fast="false">'
     calls = [
         {"id": "t1", "name": "Bash", "result": f"  {line}  \nother"},
         {"id": "t2", "name": "Bash", "result": "nothing"},
     ]
-    assert agent_log.content_hits(
-        calls, set(), {hashlib.sha256(line.encode()).hexdigest()}
-    ) == [{"toolUseId": "t1", "tool": "Bash"}]
+    seen, unseen = (hashlib.sha256(text.encode()).hexdigest() for text in (line, "x"))
+    assert agent_log.viewed_rows(calls, set(), {seen, unseen}) == {seen}

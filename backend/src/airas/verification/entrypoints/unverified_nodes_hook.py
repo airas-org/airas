@@ -15,7 +15,11 @@ import zipfile
 from pathlib import Path
 
 from airas.core.credentials import refresh_environment
-from airas.core.research_paths import JUDGEMENT_ARTIFACT, MAIN_BRANCH, VERIFY_WORKFLOW
+from airas.core.research_paths import (
+    JUDGEMENT_ARTIFACT,
+    MAIN_BRANCH,
+    VERIFY_EXPERIMENT_WORKFLOW,
+)
 from airas.verification.constants import JUDGEMENT
 from airas.verification.entrypoints._github_client import github_client
 from airas.verification.observation_and_record.observers.agent_log_hook import origin
@@ -48,7 +52,7 @@ if __name__ == "__main__":
     refresh_environment()
     client = github_client()
     runs = client.list_workflow_runs_for_workflow(
-        owner, name, VERIFY_WORKFLOW, MAIN_BRANCH, "success", 1
+        owner, name, VERIFY_EXPERIMENT_WORKFLOW, MAIN_BRANCH, "success", 1
     )["workflow_runs"]
     announced = ANNOUNCED / f"{owner}-{name}"
     if not runs or (announced.exists() and announced.read_text() == str(runs[0]["id"])):

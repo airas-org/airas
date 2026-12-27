@@ -1,0 +1,9 @@
+[package]
+name = "experiment"
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+opt-level = 0
+debug = true
+overflow-checks = true

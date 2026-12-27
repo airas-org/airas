@@ -26,6 +26,8 @@ def test_tensors_and_models_are_read_like_inside_the_process(tmp_path):
             str(tmp_path / "process_id"),
             "--watch",
             str(tmp_path / "results"),
+            "--language",
+            "python",
             "--code",
             str(TARGET),
             "--",

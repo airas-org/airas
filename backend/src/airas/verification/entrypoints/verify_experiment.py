@@ -1,4 +1,4 @@
-"""検証の workflow（verify.yml）の工程の順。
+"""検証の workflow（verify_experiment.yml）の工程の順。
 
 準備（workflow）→ 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証（木を定理にする）→ アップロード（workflow）
 Lean 以外の検証は、検証器を回して、Lean に渡す記録（Record）の、検証器の結果の欄（constants.CHECK_FIELDS）を作る。
@@ -51,6 +51,7 @@ from airas.verification.verifiers.formalization_faithfulness.configuration impor
 )
 from airas.verification.verifiers.lean import code_specification, prove_tree
 from airas.verification.verifiers.llm_as_a_judge.code import (
+    accepted_judgement,
     code_llm_judgement,
     theorem_judgement,
 )
@@ -212,7 +213,8 @@ def merged(record: dict, checks: dict) -> dict:
 def proof_checks(
     builder: Builder, names: list[str], judge_model: str
 ) -> tuple[list[dict], list[str]]:
-    """Rust の実装 names の、証明の検査の結果と、Cargo.lock にある外部のクレート。定理の式は、証明ができている実装だけを LLM に判定させる。"""
+    """Rust の実装 names の、証明の検査の結果と、Cargo.lock にある外部のクレート。定理の式は、証明ができている実装だけを LLM に判定させる。
+    証明せずに受け入れた自作の関数は、証明があるかどうかによらず判定させる。"""
     if not names:
         return [], []
     checks, locked_crates = builder.attempt(
@@ -221,7 +223,27 @@ def proof_checks(
         ([proof.unchecked(name, "検査できなかった") for name in names], []),
     )
 
+    undecided = {"verdict": "inconclusive", "reason": "判定が取れなかった"}
+
+    def accepted_judged(check: dict, function: dict) -> dict:
+        kept = {k: v for k, v in function.items() if k not in ("source", "code")}
+        return kept | {
+            "judgement": builder.attempt(
+                f"{check['implementation']}.{function['name']}.judgement",
+                lambda: accepted_judgement(
+                    check,
+                    function,
+                    builder.code_sources[builder.connecting_path],
+                    judge_model,
+                ),
+                undecided,
+            )
+        }
+
     def judged(check: dict) -> dict:
+        check = check | {
+            "accepted": [accepted_judged(check, f) for f in check["accepted"]]
+        }
         if check["unprovedReasons"]:
             return check
         name = check["implementation"]
@@ -232,7 +254,7 @@ def proof_checks(
             "judgement": builder.attempt(
                 f"{name}.judgement",
                 lambda: theorem_judgement(source, check, judge_model),
-                {"verdict": "inconclusive", "reason": "判定が取れなかった"},
+                undecided,
             )
         }
 
@@ -321,8 +343,7 @@ def agent_log_check(builder: Builder) -> dict:
         "pushCountAfterRunStart": 0,
         "checkedLocations": [],
         "checkedRowHashes": [],
-        "locationHits": [],
-        "contentHits": [],
+        "viewedRowHashes": [],
         "searchResults": [],
         "retrievalsOutsideSearch": 0,
         "userUrls": [],

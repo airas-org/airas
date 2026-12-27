@@ -49,9 +49,9 @@ def meaning_verdict(model: str, content: str, meaning: list[str]) -> str:
 
 
 def literature_judgements(
-    entries: list[dict], meanings: list[list[str]], judge_model: str
+    entries: list[dict], meanings: list[list[str] | None], judge_model: str
 ) -> list[dict]:
-    """宣言した記載ごとに、宣言した場所の文が、宣言した意味を支えるかを、LLM as a judge に判定させる。"""
+    """宣言した記載ごとに、宣言した場所の文が、宣言した意味を支えるかを、LLM as a judge に判定させる。意味が None の記載（コード）は、判定しない。"""
     return [
         {
             "location": entry["location"],
@@ -59,4 +59,5 @@ def literature_judgements(
             "verdict": meaning_verdict(judge_model, entry["content"], meaning),
         }
         for entry, meaning in zip(entries, meanings, strict=False)
+        if meaning is not None
     ]

@@ -28,9 +28,9 @@ def _github_client(workflow: str, rerun_status: int, posted: list[str]) -> Githu
 @pytest.mark.parametrize(
     ("workflow", "rerun_status", "rerun"),
     [
-        ("verify.yml", 201, True),
+        ("verify_experiment.yml", 201, True),
         ("verify_paper.yml", 201, True),
-        ("verify.yml", 403, False),
+        ("verify_experiment.yml", 403, False),
     ],
 )
 async def test_a_verification_run_is_rerun_and_reports_whether_github_accepted_it(

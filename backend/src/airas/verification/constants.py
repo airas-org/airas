@@ -45,7 +45,7 @@ AGENT_LOG_BRANCH = "agent-log"
 THREAD_COUNT_VARIABLES = ["OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"]
 SEARCH_TOOL_PREFIX = "mcp__airas__search"
 
-# 記録（Record）の欄のうち、Lean 以外の検証器の結果の欄。記録の組み立て（assemble_record.Builder.build）には入れず、検証の流れ（entrypoints/verify.py の verify_without_lean）が、その後に、ビルドと同時に作る
+# 記録（Record）の欄のうち、Lean 以外の検証器の結果の欄。記録の組み立て（assemble_record.Builder.build）には入れず、検証の流れ（entrypoints/verify_experiment.py の verify_without_lean）が、その後に、ビルドと同時に作る
 CHECK_FIELDS = (
     "codeChecks",
     "proofs",

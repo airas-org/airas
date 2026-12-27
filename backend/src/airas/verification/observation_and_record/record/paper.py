@@ -15,6 +15,7 @@ from airas.verification._shared.paper_markup import (
     TARGET,
     VALUE,
     declared_keys,
+    embedded_keys,
     embedded_texts,
     manuscript_body,
     named_children,
@@ -123,7 +124,7 @@ def paper_check(
     values = json.loads(_file_at_commit(judged_commit, VALUES.as_posix()))
     declared = (
         json.loads(_file_at_commit(judged_commit, DECLARED.as_posix()))
-        if declared_keys(source)
+        if declared_keys(source) or any(digits for digits, _ in embedded_keys(source))
         else {}
     )
     tree = json.loads(_file_at_commit(judged_commit, JUDGEMENT.as_posix()))

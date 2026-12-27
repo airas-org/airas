@@ -102,8 +102,8 @@ structure DeclaredModel where
 
 /-- 観測した、言語、依存ライブラリ、実行の値。項目は、DeclaredCode と同じ。 -/
 structure ObservedCode where
-  /-- 言語 -/
-  language : String
+  /-- 自分で書く実験コードの言語の、処理系の名前と版（実験のコマンドで起動するものが先頭） -/
+  languages : List String
   /-- 依存ライブラリの名前と版 -/
   dependencies : List (String × String)
   /-- git から入れたライブラリの、名前、取得元、commit -/
@@ -114,6 +114,8 @@ structure ObservedCode where
   command : List String
   /-- 環境変数の名前と値 -/
   environmentVariables : List (String × String)
+  /-- 実験のプロセスが読み込んだ共有ライブラリのうち、依存ライブラリにも、言語の処理系にも、OS にも入っていないもの（ファイルの場所） -/
+  unknownLibraries : List String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- 記録した値。 -/
@@ -196,6 +198,8 @@ structure DeclaredImplementation where
   specification : String
   /-- 引数（設定値）の名前と値（JSON の表記） -/
   settings : List (String × String)
+  /-- 証明が頼ってよい外部のクレートの名前（Rust の実装でなければ空）。中で使われるクレートは、書かなくてよい -/
+  crates : List String
   deriving DecidableEq, Inhabited
 
 /-! ## 検証器が出す値の型 -/
@@ -271,6 +275,34 @@ structure CodeCheck where
   judgement : CodeJudgement
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
+/-- 定理が頼る、外部の関数か型（Lean では、名前と型だけがあり、中身は無い）。 -/
+structure External where
+  /-- Lean での名前。証明せずに受け入れた自作の関数が呼ぶ外部の関数は、Lean に無いので空 -/
+  name : String
+  /-- Rust での名前 -/
+  rustName : String
+  /-- 直接の依存のクレートの名前（中で使われるクレートのものは、それを使う直接の依存のクレート。Rust の標準ライブラリは core、alloc、std） -/
+  crate : String
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
+/-- 定理が頼る、証明せずに受け入れた自作の関数（Lean に変換できない外部の関数の呼び出しを、切り出したもの）。 -/
+structure AcceptedFunction where
+  /-- Lean での名前 -/
+  name : String
+  /-- Rust での名前 -/
+  rustName : String
+  /-- 呼ぶ外部の関数と、渡す値（Rust のコードから機械的に読んだもの） -/
+  call : String
+  /-- 受け取った引数の名前（受け取った順） -/
+  received : List String
+  /-- 外部の関数に渡す値の、元の引数の名前（渡す順） -/
+  passed : List String
+  /-- 外部の関数の呼び出しのほかの文 -/
+  otherStatements : List String
+  /-- 仕様 S に反していないかの、LLM as a judge の判定 -/
+  judgement : CodeJudgement
+  deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
+
 /-- Rust の実装 1 つについての、証明の検査の結果。 -/
 structure ImplementationProof where
   /-- 実装の名前 -/
@@ -281,20 +313,28 @@ structure ImplementationProof where
   specificationCheck : SpecificationCheck
   /-- 定理の名前 -/
   theoremName : String
+  /-- 定理の形。部品の形（Implements）、つなぎの形（Follows）、どちらでもなければ空 -/
+  form : String
   /-- 定理の式 -/
   statement : String
   /-- 定理の式が使う、証明のファイルの定義（Rust の値と仕様 S の値の対応など） -/
   definitions : List String
   /-- 定理が頼る公理 -/
   axioms : List String
+  /-- 定理が頼る公理のうち、外部の関数と型 -/
+  externals : List External
+  /-- 定理が頼る公理のうち、証明せずに受け入れた自作の関数 -/
+  accepted : List AcceptedFunction
   /-- Rust から変換し直した Lean が、commit したものと同じか -/
   convertedAgain : Bool
   /-- 証明できていない理由。証明できていれば空 -/
   unprovedReasons : List String
-  /-- 定理の式が、実装は仕様 S のとおりだと言っているかの、LLM as a judge の判定 -/
+  /-- 定理の式が使う、Rust の値と仕様 S の値の対応が正しいかの、LLM as a judge の判定 -/
   judgement : CodeJudgement
-  /-- 実装が使う外部のクレート（名前と版） -/
+  /-- 定理が頼る外部のクレート（名前と版）。直接の依存のクレートと、その中で使われるクレート -/
   crates : List String
+  /-- 定理が頼る、Rust の標準ライブラリのクレート -/
+  standardLibrary : List String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- agent のログの照合の結果。 -/
@@ -312,10 +352,8 @@ structure AgentLogCheck where
   checkedLocations : List String
   /-- 照合したブラックリストの、行ごとのハッシュ値 -/
   checkedRowHashes : List String
-  /-- 照合したブラックリストの場所のうち、書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数に現れた場所 -/
-  locationHits : List String
-  /-- 照合したブラックリストの場所のうち、中身の行が道具の戻り値に現れた場所 -/
-  contentHits : List String
+  /-- checkedRowHashes のうち、道具の戻り値に現れた行のもの -/
+  viewedRowHashes : List String
   /-- 検索の MCP ツールが返した文献（識別子と版） -/
   searchResults : List String
   /-- 検索の MCP ツールを通さずに文献を取得した呼び出しの数 -/
@@ -597,8 +635,8 @@ structure DeclaredHardwareAndOs where
 
 /-- 言語、依存ライブラリ、実行の値。 -/
 structure DeclaredCode where
-  /-- 言語 -/
-  language : String
+  /-- 自分で書く実験コードの言語の、処理系の名前と版（実験のコマンドで起動するものが先頭） -/
+  languages : List String
   /-- 依存ライブラリの名前と版 -/
   dependencies : List (String × String)
   /-- git から入れたライブラリの、名前、取得元、commit -/
@@ -969,14 +1007,14 @@ structure DeclaredLiterature where
 
 /-- 記載の種類。 -/
 inductive EntryKind where
-  | table | sentence | formula | figure
+  | table | sentence | formula | figure | code
   deriving DecidableEq, Inhabited
 
 /-- 参照する記載。 -/
 structure DeclaredEntry where
   /-- 場所（表の行と列、本文の文、数式、図） -/
   location : String
-  /-- 記載の種類（表、本文の文、数式、図） -/
+  /-- 記載の種類（表、本文の文、数式、図、コード） -/
   kind : EntryKind
   /-- 記載（値、引用する文、定義） -/
   content : String
@@ -986,14 +1024,14 @@ structure DeclaredEntry where
 
 /-- 文献の用途。 -/
 inductive Purpose where
-  | comparison | definition | source | setting | claim | difference
+  | comparison | definition | source | setting | claim | difference | specification
   deriving DecidableEq, Inhabited
 
 /-- 用途。 -/
 structure DeclaredUse where
   /-- 文献の用途 -/
   purpose : Purpose
-  /-- 設定値の出典のときの、宣言した設定値（ほかは空） -/
+  /-- 設定値の出典のときは、宣言した設定値。仕様の出どころのときは、仕様 S が指す場所（<仕様>.origin）。ほかは空 -/
   value : String
   /-- 引用する研究との違いを言うときの、違いの項目（ほかは空） -/
   differences : List String

@@ -12,18 +12,20 @@ import subprocess
 from pathlib import Path
 
 from airas.verification import declarations
+from airas.verification._shared.execution_config import execution_config
 from airas.verification.constants import (
     CODE_FILE,
     ENVIRONMENT_FILE,
     EXECUTION,
-    EXECUTION_CONFIG,
     LIBRARY_NAMES_FILE,
     LITERATURE_FILE,
+    OBSERVED_OPERATIONS_FILE,
     PREPARED_FILE,
     REPOSITORY_COMMIT_FILE,
     RUN_OUTPUT,
     USAGE_FILE,
 )
+from airas.verification.observation_and_record.languages import LANGUAGES
 from airas.verification.observation_and_record.observers.llm_proxy import (
     start_llm_proxy,
 )
@@ -35,6 +37,7 @@ from airas.verification.observation_and_record.targets.datasets import prepare_d
 from airas.verification.observation_and_record.targets.environment import (
     code_record,
     environment_record,
+    library_names,
     parallelism_variables,
 )
 from airas.verification.observation_and_record.targets.inference_server import (
@@ -53,6 +56,7 @@ def run(mode: str) -> None:
         "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
     }
     commit = declarations.declared_commit()
+    named_functions = declarations.named_functions()
     subprocess.run(
         ["git", "worktree", "add", "--detach", str(EXECUTION), commit], check=True
     )
@@ -75,7 +79,7 @@ def run(mode: str) -> None:
     top = Path.cwd()
     os.chdir(EXECUTION)
     try:
-        _execute(mode)
+        _execute(mode, named_functions)
     finally:
         os.chdir(top)
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
@@ -98,31 +102,17 @@ def run(mode: str) -> None:
         text=True,
     ).stdout.strip()
     write_run_output(REPOSITORY_COMMIT_FILE, {"commit": head, "run": github_run})
-    # 仕様 S が名前で指すライブラリの部品が、実験の環境にあるかは、実験の Python で調べる
-    python = json.loads((EXECUTION / EXECUTION_CONFIG).read_text(encoding="utf-8"))[
-        "command"
-    ][0]
-    found = subprocess.run(
-        [
-            python,
-            str(
-                Path(__file__).parents[1]
-                / "observation_and_record"
-                / "targets"
-                / "library.py"
-            ),
-            json.dumps(declarations.library_names()),
-        ],
-        cwd=EXECUTION,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    write_run_output(LIBRARY_NAMES_FILE, json.loads(found))
+    # 仕様 S が名前で指すライブラリの部品が、実験の環境にあるか
+    observed = json.loads((RUN_OUTPUT / OBSERVED_OPERATIONS_FILE).read_text())
+    found = library_names(
+        execution_config(EXECUTION), observed, declarations.library_names()
+    )
+    if found is not None:
+        write_run_output(LIBRARY_NAMES_FILE, found)
 
 
-def _execute(mode: str) -> None:
-    config = json.loads(EXECUTION_CONFIG.read_text(encoding="utf-8"))
+def _execute(mode: str, named_functions: list[str]) -> None:
+    config = execution_config()
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
     RUN_OUTPUT.mkdir()
     write_run_output(
@@ -130,24 +120,36 @@ def _execute(mode: str) -> None:
         [prepare_dataset(dataset, mode) for dataset in config["datasets"]],
     )
     write_run_output(LITERATURE_FILE, fetch_literature(config.get("literature", [])))
-    subprocess.run(config["setup_command"], check=True)
+    proxy = config.get("llm_proxy")
+    # 準備（依存のビルドのコードも動く）と実験のプロセスには、鍵を渡さない。鍵は、中継だけが使う
+    environment = dict(os.environ)
+    if proxy:
+        environment.pop(proxy.get("key_variable"), None)
+    subprocess.run(
+        config["setup_command"],
+        check=True,
+        env=environment
+        | {
+            name: value
+            for language in config["languages"]
+            for name, value in LANGUAGES[language].build_environment.items()
+        },
+    )
 
     # 並列数は、スレッドの数を決める環境変数と、使える GPU の指定で渡す。mode（本番か試運転か）は RUN_MODE で渡す
     # （データを実験コードが作るときに、試運転では本番の問題を使わないため）
     parallelism = config["parallelism"]
     variables = parallelism_variables(parallelism) | {"RUN_MODE": mode}
-    environment = os.environ | variables
+    environment |= variables
     server = config.get("inference_server")
     if server:
         server_process, server_record = start_inference_server(server)
         atexit.register(
             server_process.kill
         )  # どこで止まっても、サーバーを残さない（止めた後なら、何もしない）
-    proxy = config.get("llm_proxy")
     if proxy:
         started = start_llm_proxy(proxy)
-        # 実験のプロセスには、鍵を渡さない。中継の場所だけを渡す
-        environment.pop(proxy.get("key_variable"), None)
+        # 実験のプロセスには、中継の場所だけを渡す
         variables[proxy["base_url_variable"]] = f"http://127.0.0.1:{proxy['port']}/v1"
         environment |= variables
     code_paths = [str(Path(path).resolve()) for path in config["code_paths"]]
@@ -163,7 +165,9 @@ def _execute(mode: str) -> None:
             watched,
             [Path(path).resolve() for path in config.get("watch_reads", [])],
             code_paths,
+            named_functions,
             server_process.pid if server else None,
+            config["languages"],
         )
         if server:
             stop_inference_server(
@@ -179,7 +183,8 @@ def _execute(mode: str) -> None:
     write_run_output(USAGE_FILE, usage | {"configured": parallelism})
     write_run_output(ENVIRONMENT_FILE, environment_record())
 
-    write_run_output(CODE_FILE, code_record(config, variables))
+    observed = json.loads((RUN_OUTPUT / OBSERVED_OPERATIONS_FILE).read_text())
+    write_run_output(CODE_FILE, code_record(config, variables, observed))
     for path in config["outputs"]:
         target = RUN_OUTPUT / "outputs" / path
         target.parent.mkdir(parents=True, exist_ok=True)

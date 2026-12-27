@@ -534,11 +534,12 @@ def addTheorem (name : Name) (type value : Expr) (heartbeats : Nat) : MetaM (Opt
     (fun error => do
       return some (shorten (← error.toMessageData.toString) 240))
 
-/-- 公理として置いた信頼性条件の文。外部サービスが返した値しか手に入らないか、外部のクレートの中身で、検証できないもの。前提（宣言した外部サービスがリストにある、クレートが Cargo.lock にある）が付くものは、前提が真のときだけ使う。 -/
+/-- 公理として置いた信頼性条件の文。外部サービスが返した値しか手に入らないか、外部のクレートや依存ライブラリの中身で、検証できないもの。前提（宣言した外部サービスがリストにある、クレートが Cargo.lock にある、宣言した依存ライブラリが記録と一致する）が付くものは、前提が真のときだけ使う。 -/
 def placedConditionAxioms : List Name :=
   [``MlReliabilityConditions.UsesEnvironment.machineMatchesReturned.holds,
    ``MlReliabilityConditions.CallsLlm.modelsMatchReturned.holds,
-   ``MlReliabilityConditions.Specification.cratesTrusted.holds]
+   ``MlReliabilityConditions.Specification.cratesTrusted.holds,
+   ``MlReliabilityConditions.UsesCode.dependenciesTrusted.holds]
 
 /-- 頼ってよい公理: Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文。
 ほかに、native_decide が足す補助の公理（名前に _native を含む）も頼ってよいものにする（一時的。カーネルの計算に戻すまで）。 -/
@@ -748,7 +749,7 @@ def proveLeaf (label : String) (statement p : Expr) : ProverM (Outcome × String
             let premise ← instantiateMVars (← inferType argument)
             match ← decideByKernel (label ++ "listed") premise premise with
             | (some (.proved proof), _) => argument.mvarId!.assign proof
-            | _ => return (.unproved "公理の前提（外部サービスは認めるリストにあること、クレートは Cargo.lock にあること）が、真にならない", "")
+            | _ => return (.unproved "公理の前提（外部サービスは認めるリストにあること、クレートは Cargo.lock にあること、依存ライブラリは宣言と一致すること）が、真にならない", "")
         return (.proved (← instantiateMVars (mkAppN (mkConst name) arguments)), "公理として置いた信頼性条件")
   for (type, proof) in (← get).given do
     if type == statement then return (.proved proof, "与えた定理")

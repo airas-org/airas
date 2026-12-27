@@ -19,8 +19,37 @@ def hasValue (declName : Name) : MetaM Bool := do
     unless axioms.all (fun a => [``propext, ``Classical.choice, ``Quot.sound].contains a) do return false
   return true
 
+open Lean in
+/-- 定理の式の先頭の ∀ の変数の型と、その後ろの式。総称の関数の定理は、型と、trait の実装を、ここで受け取る。 -/
+def leadingBinders : Expr → Array Expr × Expr
+  | .forallE _ type body _ => let (types, rest) := leadingBinders body; (#[type] ++ types, rest)
+  | .mdata _ e => leadingBinders e
+  | e => (#[], e)
+
+open Lean in
+/-- 定理の式 type の形。部品の形（Specifications.Implements）なら、仕様、Rust の側の式、一致の意味。つなぎの形（Specifications.Follows）なら、Rust の側の式と、正本の側の式。
+どちらでもなければ、form は空。binders は、先頭の ∀ の変数ごとの、型の種類（型そのものなら Sort、ほかは、型の頭の記号があるモジュール）。 -/
+def proofForm (env : Environment) (type : Expr) (function specification : Name) : Json :=
+  let mentions := fun (e : Expr) (declName : Name) => toJson (e.getUsedConstants.contains declName)
+  let (binders, body) := leadingBinders type
+  let kinds := binders.map fun binder =>
+    if binder.isSort then "Sort"
+    else ((binder.getAppFn.constName?.bind env.getModuleIdxFor?).map fun index => toString env.header.moduleNames[index.toNat]!).getD ""
+  let (head, arguments) := body.getAppFnArgs
+  -- 証明のファイルが形の定義（ProofForms）を import していなくても動くよう、名前は、あるかを確かめずに比べる
+  let form :=
+    if head == `Specifications.Implements && arguments.size == 8 then
+      Json.mkObj [("form", "Implements"), ("rustMentionsFunction", mentions arguments[5]! function),
+        ("specificationIsDeclared", toJson (arguments[4]!.getAppFn.constName? == some specification)),
+        ("agreement", toJson ((arguments[7]!.getAppFn.constName?.map toString).getD ""))]
+    else if head == `Specifications.Follows && arguments.size == 8 then
+      Json.mkObj [("form", "Follows"), ("rustMentionsFunction", mentions arguments[5]! function),
+        ("specifiedMentionsSpecification", mentions arguments[6]! specification)]
+    else Json.mkObj [("form", "")]
+  form.mergeObj (Json.mkObj [("binders", toJson kinds)])
+
 open Lean Meta Elab Command in
-/-- `#print_proof "<合言葉>" "<定理>" "<Rust から変換した関数>" "<仕様>"` は、定理の式、式が使う証明のファイルの定義の場所、頼る公理を、1 行で出す。
+/-- `#print_proof "<合言葉>" "<定理>" "<Rust から変換した関数>" "<仕様>"` は、定理の式、その形、式が使う証明のファイルの定義の場所、頼る公理を、1 行で出す。
 仕様が名前で指すライブラリの部品（Library）は、型に値があると示せれば、公理に数えない。 -/
 elab "#print_proof " password:str theoremName:str function:str specification:str : command => liftTermElabM do
   let env ← getEnv
@@ -37,9 +66,8 @@ elab "#print_proof " password:str theoremName:str function:str specification:str
           ("start", toJson ranges.range.pos.line), ("end", toJson ranges.range.endPos.line)])
       let function := function.getString.toName
       let functionModule := (env.getModuleIdxFor? function).map fun index => toString env.header.moduleNames[index.toNat]!
-      pure (Json.mkObj [("statement", toJson (toString (← ppExpr info.type))), ("definitions", Json.arr definitions),
-        ("axioms", toJson (axioms.map toString)), ("functionModule", toJson functionModule),
-        ("mentionsFunction", toJson (used.contains function)),
-        ("mentionsSpecification", toJson (used.contains specification.getString.toName))])
+      pure ((Json.mkObj [("statement", toJson (toString (← ppExpr info.type))), ("definitions", Json.arr definitions),
+        ("axioms", toJson (axioms.map toString)), ("functionModule", toJson functionModule)]).mergeObj
+        (proofForm env info.type function specification.getString.toName))
     | _ => pure Json.null
   IO.println s!"PROOF {password.getString} {theoremName.getString} {answer.compress}"

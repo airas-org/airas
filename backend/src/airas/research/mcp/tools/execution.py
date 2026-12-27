@@ -31,7 +31,7 @@ async def dispatch_experiment(
     Push the experiment code and the declarations first. "sanity" is the
     trial run on synthetic data, repeated as often as needed; "full" is the
     real run, and every full run is counted. When the run succeeds, the repository's
-    `verify` workflow starts by itself on it; do not start it (re-run it
+    `verify_experiment` workflow starts by itself on it; do not start it (re-run it
     with `rerun_verification` when it ends without its output). Returns `workflow_run_id` and `html_url`. Requires
     GH_PERSONAL_ACCESS_TOKEN.
     """
@@ -109,7 +109,7 @@ async def rerun_verification(
     repository_name: str,
     workflow_run_id: int,
 ) -> dict[str, Any]:
-    """Re-run a verification run (`verify` or `verify_paper`), for one that ended without its output (failed or stopped).
+    """Re-run a verification run (`verify_experiment` or `verify_paper`), for one that ended without its output (failed or stopped).
 
     It verifies the same experiment run or paper build again, at the same
     commit, and is not another full run. Other workflow runs are refused.
@@ -131,7 +131,7 @@ async def get_workflow_runs(
 ) -> list[dict[str, Any]]:
     """List the recent GitHub Actions runs in the research repository, newest first (non-blocking).
 
-    Covers every workflow, including the `verify` and `verify_paper` runs
+    Covers every workflow, including the `verify_experiment` and `verify_paper` runs
     that start by themselves (`event="workflow_run"`) after an experiment
     run or a paper build. Poll it between other work instead of waiting.
     Requires GH_PERSONAL_ACCESS_TOKEN.
@@ -164,12 +164,13 @@ async def download_workflow_artifacts(
     workflow_run_id: int,
     local_path: str,
 ) -> dict[str, Any]:
-    """Bring a run's verification output or paper back into the clone at `local_path`.
+    """Bring a run's verification output, paper or converted Lean back into the clone at `local_path`.
 
-    Writes the artifacts `judgement` (from `verify`) and `paper-judgement`
-    (from `verify_paper`) under `verification/`, and `paper` (from the
-    paper build) under `paper/`, at the paths the workflow uploaded them
-    from. Commit them as they are. Any other artifact, the experiment's
+    Writes the artifacts `judgement` (from `verify_experiment`) and `paper-judgement`
+    (from `verify_paper`) under `verification/`, `paper` (from the paper
+    build) under `paper/`, and `generated` (from `convert_and_prove`) as `Cargo.lock`
+    and `verification/lean/Generated/`, at the paths the workflow uploaded
+    them from. Commit them as they are. Any other artifact, the experiment's
     `run-output` included, is not downloaded and is listed in `skipped`.
     Requires GH_PERSONAL_ACCESS_TOKEN.
     """

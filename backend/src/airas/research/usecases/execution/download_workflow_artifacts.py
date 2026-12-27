@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from airas.core.research_paths import (
+    GENERATED_ARTIFACT,
     JUDGEMENT_ARTIFACT,
     PAPER_ARTIFACT,
     PAPER_JUDGEMENT_ARTIFACT,
@@ -11,12 +12,13 @@ from airas.core.research_paths import (
 )
 from airas.infra.github_client import GithubClient
 
-# artifact には、workflow が上げたファイルが、共通の親（verification/ か paper/）を除いた形で入っている。
+# artifact には、workflow が上げたファイルが、共通の親（verification/ か paper/。generated はリポジトリの根）を除いた形で入っている。
 # 実験の run-output はここに無いので、手元に来ない（本番の出力を手元に持ってこない決まり）
 DESTINATIONS = {
     JUDGEMENT_ARTIFACT: VERIFICATION,
     PAPER_JUDGEMENT_ARTIFACT: VERIFICATION,
     PAPER_ARTIFACT: Path("paper"),
+    GENERATED_ARTIFACT: Path("."),
 }
 
 

@@ -1,9 +1,10 @@
-"""Rust の実装が仕様 S のとおりに計算することの、証明の検査。
+"""Rust の実装が仕様 S のとおりであることの、証明の検査。
 
 宣言した commit の Rust を Aeneas で Lean に変換し直して、commit した Lean（verification/lean/Generated）と比べ、証明のファイル（verification/lean/Proofs）の定理を Lean に問い合わせる。
-実装 ste.smape の定理は、Proofs/ste.lean の Proofs.ste.smape_eq_spec。
+実装 ste.smape の定理は、Proofs/ste.lean の Proofs.ste.smape_eq_spec。定理は、部品の形（Specifications.Implements）か、つなぎの形（Specifications.Follows）で書く。
+定理が頼る公理は、変換のときの名前の表で、外部の関数と型、証明せずに受け入れた自作の関数、それ以外に分ける。それ以外に頼る定理は、証明として数えない。
 証明できていない実装には、その理由を付ける（木では未検証になる）。仕様と違うと言っているのではない。
-外部のクレートは検証せず、実装が使うものの名前と版を出す（木では、信頼しているものとして並ぶ）。
+外部のクレートは検証せず、定理が頼るものの名前と版を出す（木では、信頼したものとして並ぶ）。
 """
 
 import io
@@ -12,16 +13,19 @@ import re
 import secrets
 import tarfile
 import tempfile
-from collections.abc import Iterable
 from pathlib import Path
 
 from airas.infra import lake, local_git, rust_tools
 from airas.verification import declarations
 from airas.verification._shared import declared_specification
 from airas.verification.constants import GENERATED_MODULE, LEAN, PROOFS_MODULE
+from airas.verification.verifiers.formalization_faithfulness import conversion
 from airas.verification.verifiers.lean import code_specification
 
 STANDARD_AXIOMS = ("propext", "Classical.choice", "Quot.sound")
+STANDARD_LIBRARY = ("core", "alloc", "std")
+FORMS = {"Implements": "部品の形（Implements）", "Follows": "つなぎの形（Follows）"}
+AGREEMENTS = ("Specifications.Exactly", "Specifications.Within")
 PRINT_PROOF = Path(__file__).parent / "print_proof.lean"
 # ファイルの名前が、モジュールの名前に入らないもの
 CRATE_ROOTS = ("lib", "main", "mod")
@@ -40,9 +44,12 @@ def unchecked(name: str, reason: str) -> dict:
             "namesMissingFromLibrary": [],
         },
         "theoremName": f"{PROOFS_MODULE}.{name}_eq_spec",
+        "form": "",
         "statement": "",
         "definitions": [],
         "axioms": [],
+        "externals": [],
+        "accepted": [],
         "convertedAgain": False,
         "unprovedReasons": [reason],
         "judgement": {
@@ -50,6 +57,7 @@ def unchecked(name: str, reason: str) -> dict:
             "reason": "証明がまだ無いので、定理の式を判定していない",
         },
         "crates": [],
+        "standardLibrary": [],
     }
 
 
@@ -78,36 +86,145 @@ def external_crates(metadata: dict) -> tuple[dict[str, str], list[str]]:
     return direct, sorted(shown.values())
 
 
-def reached_files(texts: dict[Path, str], file: Path) -> list[Path]:
-    """file と、そこから名前でたどれる、自作のファイル。"""
-    found = [file]
-    for path in found:
-        found += [
-            other
-            for other in texts
-            if other not in found and re.search(rf"\b{other.stem}\b", texts[path])
-        ]
-    return found
+def direct_crates(metadata: dict) -> dict[str, dict]:
+    """外部のクレートの、コードでの名前 → その package（版が違うものが複数あれば、すべて）と、それを含む直接の依存のクレートの名前（名前の順）。
+    直接の依存は、自作のクレート（リポジトリの中のクレート）が、Cargo.toml に書いたもの。自分が直接の依存なら、自分の名前も入る。"""
+    packages = {package["id"]: package for package in metadata["packages"]}
+    resolve = metadata["resolve"]
+    dependencies = {
+        node["id"]: [dependency["pkg"] for dependency in node["deps"]]
+        for node in resolve["nodes"]
+    }
+
+    def reachable(start: str, own: bool) -> list[str]:
+        """start から、依存をたどって届くもの。own なら、自作のクレートだけをたどる。"""
+        found = [start]
+        for current in found:
+            if not own or packages[current]["source"] is None:
+                found += [d for d in dependencies.get(current, []) if d not in found]
+        return found
+
+    crates: dict[str, dict] = {}
+    for direct in reachable(resolve["root"], own=True):
+        if packages[direct]["source"] is None:
+            continue
+        for inside in reachable(direct, own=False):
+            crate = crates.setdefault(
+                conversion.code_name(packages[inside]), {"packages": [], "through": []}
+            )
+            if packages[inside] not in crate["packages"]:
+                crate["packages"].append(packages[inside])
+            crate["through"] = sorted({*crate["through"], packages[direct]["name"]})
+    return crates
 
 
-def crates_in(texts: Iterable[str], direct: dict[str, str]) -> set[str]:
-    """コードが使う外部のクレート（「名前 版」）。direct は、コードでの名前 → 「名前 版」。"""
-    code = "\n".join(texts)
-    return {
-        crate
-        for name, crate in direct.items()
-        if re.search(rf"\b{name}::|\b(?:use|extern crate) {name}\b", code)
+def classify_axioms(
+    axioms: list[str],
+    converted: dict,
+    crates: dict[str, dict],
+    declared: list[str],
+) -> dict:
+    """定理が頼る公理を、名前の表で分ける。externals は外部の関数と型、accepted は証明せずに受け入れた自作の関数、
+    externC は自作の宣言で呼ぶ外部の C の関数、others はそれ以外（externC と others は、証明として数えない）、
+    functions は externals のうち型でないもの、crates は頼る外部のクレート（名前と版）、standardLibrary は頼る Rust の標準ライブラリのクレート。
+    受け入れた自作の関数が呼ぶ外部の関数も、externals に入れる（公理の一覧には出ないため）。クレートが分からないものは unknownCalls。
+    converted は変換の結果（conversion.convert）、crates は direct_crates の値、declared は宣言したクレート。"""
+    keys = ("externals", "accepted", "externC", "others", "functions", "crates")
+    found: dict = {key: [] for key in (*keys, "standardLibrary", "unknownCalls")}
+    table = converted["table"]
+
+    def count_external(lean_name: str, rust_name: str) -> bool:
+        """外部の関数か型を、そのクレートのものに数える。どのクレートのものか分からなければ、数えずに False。"""
+        crate = rust_name.split("::")[0]
+        if crate in STANDARD_LIBRARY:
+            through = crate
+            found["standardLibrary"].append(crate)
+        elif crate in crates:
+            names = crates[crate]["through"]
+            through = next((name for name in names if name in declared), names[0])
+            found["crates"] += [
+                f"{package['name']} {package['version']}"
+                for code_name in {crate, conversion.code_name({"name": through})}
+                for package in crates.get(code_name, {"packages": []})["packages"]
+                if code_name == crate or package["name"] == through
+            ]
+        else:
+            return False
+        found["externals"].append(
+            {"name": lean_name, "rustName": rust_name, "crate": through}
+        )
+        return True
+
+    for axiom in axioms:
+        if axiom in STANDARD_AXIOMS:
+            continue
+        # 変換が足した小数の型（名前だけの型）は、Rust の組み込みの型
+        if axiom in [f"{converted['name']}.{f}" for f in conversion.FLOATS]:
+            rust_name = axiom.rsplit(".", 1)[1].lower()
+            found["externals"].append(
+                {"name": axiom, "rustName": rust_name, "crate": "core"}
+            )
+            found["standardLibrary"].append("core")
+            continue
+        kind, entry = table.get(axiom, ("", None))
+        if entry is None:
+            found["others"].append(axiom)
+            continue
+        if entry["is_local"]:
+            place = entry["source"]
+            lines = (place["begin_line"], place["end_line"])
+            # 同じ場所に自作の関数が 2 つあれば、どちらかを決められないので、受け入れた関数に数えない
+            alone = kind == "functions" and 1 == sum(
+                k == "functions" and e["is_local"] and e["source"] == place
+                for k, e in table.values()
+            )
+            accepted = [
+                function
+                for function in converted["accepted"]
+                if alone
+                and (function["file"], tuple(function["lines"]))
+                == (place["file"], lines)
+            ]
+            if len(accepted) == 1:
+                found["accepted"].append(
+                    {"name": axiom}
+                    | {
+                        key: value
+                        for key, value in accepted[0].items()
+                        if key not in ("file", "lines", "called")
+                    }
+                )
+                found["unknownCalls"] += [
+                    called
+                    for called in accepted[0]["called"]
+                    if not count_external("", called)
+                ]
+            elif alone and (place["file"], lines) in [
+                (file, tuple(extern_lines))
+                for file, extern_lines in converted["externC"]
+            ]:
+                found["externC"].append(axiom)
+            else:
+                found["others"].append(axiom)
+            continue
+        if not count_external(axiom, entry["rust_name"]):
+            found["others"].append(axiom)
+        elif kind != "types":
+            found["functions"].append(axiom)
+    return found | {
+        "crates": sorted(set(found["crates"])),
+        "standardLibrary": sorted(set(found["standardLibrary"])),
     }
 
 
-def convert_again(crate: Path, name: str) -> tuple[set[str], str]:
-    """クレートを Lean に変換し直し、できたモジュールの名前と、commit した Lean と違う理由（同じなら空）を返す。"""
+def convert_again(crate: Path, metadata: dict) -> tuple[dict | None, set[str], str]:
+    """クレートを Lean に変換し直し、変換の結果（できなければ None）、できたモジュールの名前、commit した Lean と違う理由（同じなら空）を返す。"""
     with tempfile.TemporaryDirectory() as temporary:
         destination = Path(temporary).resolve()
         try:
-            rust_tools.convert_to_lean(crate, name, destination)
+            converted = conversion.convert(crate, metadata, destination)
         except (OSError, RuntimeError) as error:
-            return set(), f"Rust を Lean に変換できない（{error}）"
+            return None, set(), f"Rust を Lean に変換できない（{error}）"
         files = sorted(destination.glob("*.lean"))
         different = [
             file.name
@@ -115,10 +232,14 @@ def convert_again(crate: Path, name: str) -> tuple[set[str], str]:
             if not (committed := LEAN / GENERATED_MODULE / file.name).is_file()
             or committed.read_bytes() != file.read_bytes()
         ]
-        return {f"{GENERATED_MODULE}.{file.stem}" for file in files}, (
-            f"Rust から変換し直した Lean が、commit したもの（{', '.join(different)}）と違う"
-            if different
-            else ""
+        return (
+            converted,
+            {f"{GENERATED_MODULE}.{file.stem}" for file in files},
+            (
+                f"Rust から変換し直した Lean が、commit したもの（{', '.join(different)}）と違う"
+                if different
+                else ""
+            ),
         )
 
 
@@ -177,22 +298,62 @@ def ask_lean(questions: dict[str, tuple[str, str]]) -> dict[str, dict | str]:
 
 
 def unproved_reasons(
-    answer: dict, function: str, specification: str, modules: set[str]
+    answer: dict,
+    function: str,
+    specification: str,
+    modules: set[str],
+    classified: dict,
 ) -> list[str]:
-    """定理があっても、実装が仕様どおりであることの証明になっていない理由。"""
+    """定理があっても、実装が仕様どおりであることの証明になっていない理由。classified は、定理が頼る公理を分けたもの（classify_axioms）。"""
     reasons = []
-    if not answer["mentionsFunction"]:
-        reasons.append(f"定理の式に、Rust から変換した関数 {function} が出てこない")
+    form = answer["form"]
+    if form not in FORMS:
+        return [
+            "定理の式が、部品の形（Specifications.Implements）でも、つなぎの形（Specifications.Follows）でもない"
+        ]
+    # 総称の関数の定理は、型と、trait の実装（Rust から変換した Lean か、Aeneas のライブラリのもの）を、先頭の ∀ で受け取る
+    if any(
+        binder != "Sort" and binder not in modules and not binder.startswith("Aeneas")
+        for binder in answer["binders"]
+    ):
+        reasons.append(
+            "定理の式の先頭の ∀ に、型と、Rust から変換した trait の実装のほかのものがある"
+        )
+    if not answer["rustMentionsFunction"]:
+        reasons.append(
+            f"定理の式の Rust の側に、Rust から変換した関数 {function} が出てこない"
+        )
     elif answer["functionModule"] not in modules:
         reasons.append(f"{function} が、Aeneas が出した Lean のものでない")
-    if not answer["mentionsSpecification"]:
-        reasons.append(f"定理の式に、仕様 Specifications.{specification} が出てこない")
-    others = [axiom for axiom in answer["axioms"] if axiom not in STANDARD_AXIOMS]
+    if form == "Implements":
+        if not answer["specificationIsDeclared"]:
+            reasons.append(
+                f"定理の式の仕様が、宣言した仕様 Specifications.{specification} でない"
+            )
+        if answer["agreement"] not in AGREEMENTS:
+            reasons.append(f"一致の意味が、{'、'.join(AGREEMENTS)} のどちらでもない")
+        if classified["functions"] or classified["accepted"]:
+            reasons.append(
+                "外部の関数か、受け入れた自作の関数に頼る実装の定理が、つなぎの形（Specifications.Follows）でない"
+            )
+    elif not answer["specifiedMentionsSpecification"]:
+        reasons.append(
+            f"定理の式の正本の側に、宣言した仕様 Specifications.{specification} が出てこない"
+        )
+    if classified["externC"]:
+        reasons.append(
+            f"自作の宣言で呼ぶ外部の C の関数に頼る（どのライブラリの関数かを確かめる仕組みが、まだ無い）: {'、'.join(classified['externC'])}"
+        )
+    if classified["unknownCalls"]:
+        reasons.append(
+            f"受け入れた自作の関数が呼ぶ外部の関数の、クレートが分からない: {'、'.join(classified['unknownCalls'])}"
+        )
+    others = classified["others"]
     if "sorryAx" in others:
         reasons.append("証明に sorry が残っている")
     if others := [axiom for axiom in others if axiom != "sorryAx"]:
         reasons.append(
-            f"{'、'.join(STANDARD_AXIOMS)} のほかの公理に頼る: {'、'.join(others)}"
+            f"{'、'.join(STANDARD_AXIOMS)}、外部の関数と型、受け入れた自作の関数のほかの公理に頼る: {'、'.join(others)}"
         )
     return reasons
 
@@ -218,20 +379,15 @@ def _crate_checks(
 ) -> tuple[dict[str, dict], list[str]]:
     """1 つのクレートの中の実装の、検査の結果と、そのクレートの Cargo.lock にある外部のクレート。"""
     metadata = rust_tools.metadata(crate)
-    crate_name = next(
-        package["name"].replace("-", "_")
-        for package in metadata["packages"]
-        if package["id"] == metadata["resolve"]["root"]
-    )
+    crate_name = conversion.code_name(conversion.root_package(metadata))
     direct, locked = external_crates(metadata)
-    modules, different = convert_again(crate, crate_name)
-    texts = {
-        path: path.read_text(encoding="utf-8") for path in (crate / "src").rglob("*.rs")
-    }
+    crates = direct_crates(metadata)
+    converted, modules, different = convert_again(crate, metadata)
     library = [
         {"name": part, "found": part.split(".")[0] in direct}
         for part in declarations.library_names()
     ]
+    declared = declared_specification.implementations()
     checks = {name: unchecked(name, "") for name in files}
     questions = {
         name: (
@@ -243,33 +399,40 @@ def _crate_checks(
     answers = ask_lean(
         {checks[name]["theoremName"]: question for name, question in questions.items()}
     )
-    used: dict[str, set[str]] = {}
     for name, check in checks.items():
         answer = answers[check["theoremName"]]
         reasons = [different] if different else []
+        named = {
+            part.split(".")[0]
+            for part in code_specification.library_parts(check["specification"])
+        }
+        check["crates"] = sorted(
+            shown for part, shown in direct.items() if part in named
+        )
         if isinstance(answer, str):
             reasons.append(answer)
         else:
-            reasons += unproved_reasons(answer, *questions[name], modules)
+            check["form"] = FORMS.get(answer["form"], "")
             check["statement"] = answer["statement"]
             check["definitions"] = [definition_text(d) for d in answer["definitions"]]
             check["axioms"] = answer["axioms"]
+            # 変換し直せなかったときは、名前の表が無く、公理を分けられない（理由は、もう付いている）
+            if converted is not None:
+                classified = classify_axioms(
+                    answer["axioms"], converted, crates, declared[name]["crates"]
+                )
+                reasons += unproved_reasons(
+                    answer, *questions[name], modules, classified
+                )
+                check["externals"] = classified["externals"]
+                check["accepted"] = classified["accepted"]
+                check["crates"] = sorted({*check["crates"], *classified["crates"]})
+                check["standardLibrary"] = classified["standardLibrary"]
         check["specificationCheck"] = code_specification.specification_check(
             library, check["specification"]
         )
         check["convertedAgain"] = not different
         check["unprovedReasons"] = reasons
-        named = {
-            part.split(".")[0]
-            for part in code_specification.library_parts(check["specification"])
-        }
-        used[name] = crates_in(
-            (texts[path] for path in reached_files(texts, files[name])), direct
-        ) | {shown for part, shown in direct.items() if part in named}
-    # main.rs などだけが使い、どの実装のものか決まらないクレートは、すべての実装に付ける
-    others = crates_in(texts.values(), direct).difference(*used.values())
-    for name, check in checks.items():
-        check["crates"] = sorted(used[name] | others)
     return checks, locked
 
 

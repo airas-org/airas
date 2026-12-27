@@ -87,7 +87,7 @@ abbrev Record.proofsOf (record : Record) (implementation : DeclaredImplementatio
 abbrev Record.specificationChecksOf (record : Record) (implementation : DeclaredImplementation) : List SpecificationCheck :=
   (record.codeChecksOf implementation).map (·.specificationCheck) ++ (record.proofsOf implementation).map (·.specificationCheck)
 
-/-- Rust の実装 implementation が使う外部のクレート（名前と版）。 -/
+/-- Rust の実装 implementation の定理が頼る外部のクレート（名前と版）。 -/
 abbrev Record.cratesUsedBy (record : Record) (implementation : DeclaredImplementation) : List String :=
   (record.proofsOf implementation).flatMap (·.crates)
 
@@ -180,41 +180,76 @@ abbrev sideEffectsDeclared (record : Record) (implementation : DeclaredImplement
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
 abbrev judgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.codeChecksOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.codeChecksOf implementation).map (·.judgement.verdict))
-/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理「この工程の実験コード（Rust）が値を返したなら、その値は仕様 S の振る舞いのとおりである」の検査で、証明できていない理由の集まりは空の集まりと一致し、Rust から変換し直した Lean が commit したものと同じかどうかは true と一致し、定理が頼る公理のどれも、propext、Classical.choice、Quot.sound のどれかと一致する。 -/
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理（部品の形「この工程の実験コード（Rust）が値を返したなら、その値は仕様 S の振る舞いの値と一致する」か、つなぎの形「この工程の実験コード（Rust）は、いつでも仕様 S の振る舞いと同じ」）の検査で、証明できていない理由の集まりは空の集まりと一致し、Rust から変換し直した Lean が commit したものと同じかどうかは true と一致し、定理が頼る公理のどれも、標準の公理（propext、Classical.choice、Quot.sound）、外部の関数、受け入れた自作の関数のどれかと一致する。 -/
 abbrev proved (record : Record) (implementation : DeclaredImplementation) : Prop :=
   ∃ p ∈ record.proofsOf implementation, (A_AtMost p.unprovedReasons [] ∧ A_AtMost [] p.unprovedReasons)
     ∧ (A_AtMost p.convertedAgain true ∧ A_AtMost true p.convertedAgain)
-    ∧ ∀ a ∈ p.axioms, ∃ v ∈ ["propext", "Classical.choice", "Quot.sound"], A_AtMost a v ∧ A_AtMost v a
+    ∧ ∀ a ∈ p.axioms, (∃ v ∈ ["propext", "Classical.choice", "Quot.sound"], A_AtMost a v ∧ A_AtMost v a)
+      ∨ (∃ e ∈ p.externals, A_AtMost a e.name ∧ A_AtMost e.name a)
+      ∨ (∃ f ∈ p.accepted, A_AtMost a f.name ∧ A_AtMost f.name a)
 /-- proved の節を未検証にする理由（見出しと文）。空でなければ、木は、真偽を付けずに、これを理由にする。 -/
 abbrev proved.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
   (record.proofsOf implementation).flatMap fun p => p.unprovedReasons.map fun reason => ("証明できていない", reason)
-/-- proved の節に、木が添えるもの（見出しと文）。 -/
+/-- proved の節に、木が添えるもの（見出しと文）。証明できた実装は、「証明した」に定理の名前が出る。 -/
 abbrev proved.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
-  (record.proofsOf implementation).flatMap fun p => [("定理", p.theoremName), ("定理の式", p.statement)]
+  (record.proofsOf implementation).flatMap fun p =>
+    (if p.unprovedReasons = [] ∧ p.convertedAgain = true then [("証明した", p.theoremName)] else [])
+    ++ [("定理", p.theoremName), ("定理の形", p.form), ("定理の式", p.statement)]
     ++ (p.definitions.map fun text => ("定理の式が使う定義", text)) ++ (p.axioms.map fun name => ("使った公理", name))
-/-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「定理の式は、この工程の実験コードが値を返したなら、その値は仕様 S の振る舞いのとおりだと言っている」の判定は、pass と一致する。 -/
+/-- Rust の標準ライブラリのクレート。宣言しなくても、証明が頼ってよい。 -/
+abbrev standardLibraryCrates : List String := ["core", "alloc", "std"]
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理が頼る外部の関数と型（証明せずに受け入れた自作の関数が呼ぶものを含む）のクレートは、どれも、宣言したクレートか、Rust の標準ライブラリ（core、alloc、std）のどれかと一致する。 -/
+abbrev cratesDeclared (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  ∀ p ∈ record.proofsOf implementation, ∀ e ∈ p.externals, ∃ v ∈ implementation.crates ++ standardLibraryCrates, A_AtMost e.crate v ∧ A_AtMost v e.crate
+/-- cratesDeclared の節に、木が添えるもの（見出しと文）。宣言していないクレートの、外部の関数と型。 -/
+abbrev cratesDeclared.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.proofsOf implementation).flatMap fun p =>
+    (p.externals.filter fun e => decide (¬ ∃ v ∈ implementation.crates ++ standardLibraryCrates, A_AtMost e.crate v ∧ A_AtMost v e.crate)).map
+      fun e => ("宣言していないクレートに頼る", e.rustName)
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理が頼る、証明せずに受け入れた自作の関数のどれでも、外部の関数の呼び出しのほかの文の集まりは空の集まりと一致し、外部の関数に渡す値の並びは受け取った引数の並びと一致する。 -/
+abbrev acceptedOnlyPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  ∀ p ∈ record.proofsOf implementation, ∀ f ∈ p.accepted,
+    (A_AtMost f.otherStatements [] ∧ A_AtMost [] f.otherStatements)
+    ∧ (A_AtMost f.passed f.received ∧ A_AtMost f.received f.passed)
+/-- acceptedOnlyPass の節に、木が添えるもの（見出しと文）。受け入れた関数は、証明していない。 -/
+abbrev acceptedOnlyPass.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.proofsOf implementation).flatMap fun p => p.accepted.flatMap fun f =>
+    [("証明せずに受け入れた", f.rustName), ("呼ぶ外部の関数と渡す値", f.call)]
+    ++ (if f.otherStatements = [] ∧ f.passed = f.received then [] else [("受け取った値を、そのままの順で渡すだけの形でない", f.rustName)])
+/-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、定理が頼る、証明せずに受け入れた自作の関数のどれでも、LLM as a judge の「この関数に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
+abbrev acceptedJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  ∀ p ∈ record.proofsOf implementation, ∀ f ∈ p.accepted,
+    A_AtMost f.judgement.verdict "pass" ∧ A_AtMost "pass" f.judgement.verdict
+/-- acceptedJudgedPass の節に、木が添えるもの（見出しと文）。pass でない判定と、その理由。 -/
+abbrev acceptedJudgedPass.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.proofsOf implementation).flatMap fun p =>
+    (p.accepted.filter fun f => decide (¬ (A_AtMost f.judgement.verdict "pass" ∧ A_AtMost "pass" f.judgement.verdict))).flatMap
+      fun f => [("LLM の判定が pass でない自作の関数", f.rustName), (f.judgement.verdict, f.judgement.reason)]
+/-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「定理の式が使う、Rust の値と仕様 S の値の対応は、どれも、Rust の値が表す値を与える」の判定は、pass と一致する。 -/
 abbrev theoremJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.proofsOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.proofsOf implementation).map (·.judgement.verdict))
 /-- theoremJudgedPass の節を未検証にする理由（判定と、その理由）。 -/
 abbrev theoremJudgedPass.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
   ((record.proofsOf implementation).filter fun p => decide (¬ (A_AtMost p.judgement.verdict "pass" ∧ A_AtMost "pass" p.judgement.verdict))).map
     fun p => (p.judgement.verdict, p.judgement.reason)
-/-- この工程の実験コードが使う外部のクレートは、その文書のとおりに動く。中身は検証しない。 -/
+/-- この工程の実験コードの定理が頼る外部のクレートは、その文書のとおりに動く。中身は検証しない。 -/
 opaque cratesBehave (record : Record) (implementation : DeclaredImplementation) : Prop
-/-- 外部のクレートの条件（公理（外部のクレート））：（外部のクレートを使う場合）この工程の実験コードが使う外部のクレートは、その文書のとおりに動く。中身は検証せず、信頼している。 -/
+/-- 外部のクレートの条件（公理（外部のクレート））：（外部のクレートに頼る場合）この工程の実験コードの定理が頼る外部のクレートは、その文書のとおりに動く。中身は検証せず、信頼している。 -/
 abbrev cratesTrusted (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost 1 (record.cratesUsedBy implementation).length → cratesBehave record implementation
-/-- 使う外部のクレートがどれも Cargo.lock にあるなら、上の条件を公理として置く。 -/
+/-- 頼る外部のクレートがどれも Cargo.lock にあるなら、上の条件を公理として置く。 -/
 axiom cratesTrusted.holds (record : Record) (implementation : DeclaredImplementation)
     (listed : ∀ c ∈ record.cratesUsedBy implementation, c ∈ record.lockedCrates) : cratesTrusted record implementation
 /-- cratesTrusted の節に、木が添えるもの（見出しと文）。 -/
 abbrev cratesTrusted.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
-  (record.cratesUsedBy implementation).map fun crate => ("信頼している外部のクレート", crate)
+  ((record.cratesUsedBy implementation).map fun crate => ("信頼した外部のクレート", crate))
+    ++ (record.proofsOf implementation).flatMap fun p => p.standardLibrary.map fun crate => ("信頼した Rust の標準ライブラリ", crate)
 
-/-- この工程の実験コードは、仕様 S のとおりに書かれている。Rust の実装は証明で、ほかの実装はコードの検査と LLM as a judge で確かめる。木には、その実装の言語の側の条件だけが並ぶ。 -/
+/-- この工程の実験コードは、仕様 S のとおりに書かれている。Rust の実装は証明で、証明せずに受け入れた自作の関数とほかの実装は、コードの検査と LLM as a judge で確かめる。木には、その実装の言語の側の条件だけが並ぶ。 -/
 abbrev implemented (record : Record) (implementation : DeclaredImplementation) : Prop :=
   if A_AtMost 1 (record.proofsOf implementation).length then
-    complete record implementation ∧ proved record implementation ∧ theoremJudgedPass record implementation ∧ cratesTrusted record implementation
+    complete record implementation ∧ proved record implementation ∧ cratesDeclared record implementation ∧ acceptedOnlyPass record implementation
+    ∧ acceptedJudgedPass record implementation ∧ theoremJudgedPass record implementation ∧ cratesTrusted record implementation
   else
     complete record implementation ∧ codeAtLocation record implementation
     ∧ typesCorrespond record implementation ∧ rangesMatch record implementation
@@ -271,9 +306,14 @@ abbrev BlacklistChecked (record : Record) (blacklist : Blacklist) : Prop :=
   (∀ u ∈ blacklist.locations, ∃ v ∈ record.agentLog.checkedLocations, A_AtMost u v ∧ A_AtMost v u)
     ∧ ∀ u ∈ blacklist.rowHashes, ∃ v ∈ record.agentLog.checkedRowHashes, A_AtMost u v ∧ A_AtMost v u
 
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：Lean に渡された、ブラックリストとの照合で一致があった場所（書き込みの道具（Write、Edit）と報告を返す道具（SubagentHandback）を除く道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト blacklist の場所のどれとも一致しない。 -/
-abbrev BlacklistNotHit (record : Record) (blacklist : Blacklist) : Prop :=
-  ∀ u ∈ record.agentLog.locationHits ++ record.agentLog.contentHits, ∀ v ∈ blacklist.locations, ¬ (A_AtMost u v ∧ A_AtMost v u)
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：Lean に渡されたテストデータの行（行ごとのハッシュ値）のどれもが、道具の戻り値に現れた、ということはない。現れていない行が 1 つでもあれば真なので、99% を見ていても真になる。 -/
+abbrev TestDataNotFullyViewed (record : Record) : Prop :=
+  ¬ ∀ u ∈ record.agentLog.checkedRowHashes, ∃ v ∈ record.agentLog.viewedRowHashes, A_AtMost u v ∧ A_AtMost v u
+/-- TestDataNotFullyViewed の節を未検証にする理由（見出しと文）。 -/
+abbrev TestDataNotFullyViewed.unproved (record : Record) : List (String × String) :=
+  match record.agentLog.checkedRowHashes with
+  | [] => [("照合できない", "テストデータの行のハッシュ値が、記録に無い")]
+  | _ => []
 
 namespace FolderUse
 /-- コードの条件（Lean、A4）：Lean に渡された、フォルダ u の operation の関数の並びは、宣言した関数の並びと一致する。 -/
@@ -414,10 +454,10 @@ abbrev C_UsesEnvironment (record : Record) (hardwareAndOs : DeclaredHardwareAndO
 namespace UsesCode
 /-- artifact への記録条件（公理、A1）：実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、プロセスの外で観測される。 -/
 abbrev languageObserved (record : Record) : Prop :=
-  A_Observed .outsideProcess (record.code.language, record.code.dependencies, record.code.gitDependencies)
+  A_Observed .outsideProcess (record.code.languages, record.code.dependencies, record.code.gitDependencies)
 /-- artifact への記録条件（公理、A2）：実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、artifact に記録される。 -/
 abbrev languageRecorded (record : Record) : Prop :=
-  A_RecordedIn record.artifact (record.code.language, record.code.dependencies, record.code.gitDependencies)
+  A_RecordedIn record.artifact (record.code.languages, record.code.dependencies, record.code.gitDependencies)
 /-- artifact への記録条件（公理、A1）：実行の値（実行コマンド、引数、設定）は、実験のプロセスの起動時の受け渡しで観測される。 -/
 abbrev executionObserved (record : Record) : Prop :=
   A_Observed .processStart (record.code.setupCommand, record.code.command, record.code.environmentVariables)
@@ -430,13 +470,27 @@ abbrev readByParser (record : Record) : Prop := A_Observed .parser record.code
 abbrev passedToLean (record : Record) : Prop := A_PassedToLogicVerifier .lean record.code
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された言語と依存ライブラリの値は、宣言した言語と依存ライブラリの値と一致する。 -/
 abbrev languageMatches (record : Record) (code : DeclaredCode) : Prop :=
-  A_AtMost record.code.language code.language ∧ A_AtMost code.language record.code.language ∧ List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.dependencies code.dependencies
+  List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.languages code.languages
+    ∧ List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.dependencies code.dependencies
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された git から入れたライブラリの取得元と commit は、宣言した取得元と commit と一致する。 -/
 abbrev gitDependenciesMatch (record : Record) (code : DeclaredCode) : Prop := A_AtMost record.code.gitDependencies code.gitDependencies ∧ A_AtMost code.gitDependencies record.code.gitDependencies
 /-- 宣言一致の条件（Lean、A4）：Lean に渡された実行の値は、宣言した実行の値と一致する。 -/
 abbrev executionMatches (record : Record) (code : DeclaredCode) : Prop :=
   A_AtMost record.code.setupCommand code.setupCommand ∧ A_AtMost code.setupCommand record.code.setupCommand ∧ A_AtMost record.code.command code.command ∧ A_AtMost code.command record.code.command
     ∧ List.Forall₂ (fun a b => A_AtMost a b ∧ A_AtMost b a) record.code.environmentVariables code.environmentVariables
+/-- 宣言一致の条件（Lean、A4）：Lean に渡された、実験のプロセスが読み込んだ共有ライブラリのうち、依存ライブラリにも、言語の処理系にも、OS にも入っていないものの集まりは、空の集まりと一致する。 -/
+abbrev librariesKnown (record : Record) : Prop :=
+  A_AtMost record.code.unknownLibraries [] ∧ A_AtMost [] record.code.unknownLibraries
+/-- 実験が使う依存ライブラリは、その文書のとおりに動く。中身は検証しない。 -/
+opaque dependenciesBehave (record : Record) : Prop
+/-- 依存ライブラリの条件（公理（依存ライブラリ））：実験が使う依存ライブラリは、その文書のとおりに動く。中身は検証せず、信頼している。 -/
+abbrev dependenciesTrusted (record : Record) (_code : DeclaredCode) : Prop := dependenciesBehave record
+/-- 宣言した依存ライブラリが記録と一致するなら、上の条件を公理として置く。 -/
+axiom dependenciesTrusted.holds (record : Record) (code : DeclaredCode)
+    (declared : languageMatches record code) : dependenciesTrusted record code
+/-- dependenciesTrusted の節に、木が添えるもの（見出しと文）。 -/
+abbrev dependenciesTrusted.shown (record : Record) (_code : DeclaredCode) : List (String × String) :=
+  record.code.dependencies.flatMap fun d => [("信頼した依存ライブラリ", d.1), ("版", d.2)]
 end UsesCode
 
 /-! ### 定義 -/
@@ -445,6 +499,31 @@ abbrev C_UsesCode (record : Record) (code : DeclaredCode) : Prop :=
   CommitCondition record ∧ UsesCode.languageObserved record ∧ UsesCode.languageRecorded record ∧ UsesCode.executionObserved record ∧ UsesCode.executionRecorded record
   ∧ DigestMatches record ∧ UsesCode.readByParser record ∧ UsesCode.passedToLean record
   ∧ UsesCode.languageMatches record code ∧ UsesCode.gitDependenciesMatch record code ∧ UsesCode.executionMatches record code
+  ∧ UsesCode.librariesKnown record ∧ UsesCode.dependenciesTrusted record code
+
+/-! ## 工程のつなぎ -/
+
+/-! ### 信頼性条件の定義 -/
+namespace ConnectsSteps
+/-- artifact への記録条件（公理、A1）：実験のプロセスの工程のつなぎの値（関数の呼び出し、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測される。 -/
+abbrev observed (record : Record) : Prop := A_Observed .osLevel (record.calls, record.processes)
+/-- artifact への記録条件（公理、A2）：実験のプロセスの工程のつなぎの値（関数の呼び出し、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、artifact に記録される。 -/
+abbrev recorded (record : Record) : Prop := A_RecordedIn record.artifact (record.calls, record.processes)
+/-- artifact からの読み取り条件（公理、A1）：記録された値は、AIRAS のパーサーで観測される。 -/
+abbrev readByParser (record : Record) : Prop := A_Observed .parser (record.calls, record.processes)
+/-- artifact からの読み取り条件（公理、A3）：記録された値は、機械的に Lean に渡される。 -/
+abbrev passedToLean (record : Record) : Prop := A_PassedToLogicVerifier .lean (record.calls, record.processes)
+/-- コードの条件（Lean、A4）：Lean に渡された関数 function の呼び出しの数は、1 と一致する。 -/
+abbrev calledOnce (record : Record) (function : DeclaredImplementation) : Prop :=
+  A_AtMost (record.callsOf function.name).length 1 ∧ A_AtMost 1 (record.callsOf function.name).length
+end ConnectsSteps
+
+/-! ### 定義 -/
+/-- 工程を、関数 function でつないで実行する。 -/
+abbrev C_ConnectsSteps (record : Record) (function : DeclaredImplementation) : Prop :=
+  CommitCondition record ∧ ConnectsSteps.observed record ∧ ConnectsSteps.recorded record
+  ∧ DigestMatches record ∧ ConnectsSteps.readByParser record ∧ ConnectsSteps.passedToLean record
+  ∧ Specification.implemented record function ∧ ConnectsSteps.calledOnce record function
 
 /-! ## データセットのダウンロード -/
 
@@ -534,8 +613,13 @@ abbrev testLogIntact (record : Record) (function : DeclaredLoad) : Prop := ¬ (A
 abbrev testLogContinues (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → AgentLogContinues record
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（テストデータの場所を宣言した場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
 abbrev testBlacklistChecked (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → BlacklistChecked record function.testData
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（テストデータの場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない。 -/
-abbrev testDataNotViewed (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → BlacklistNotHit record function.testData
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：（テストデータの場所を宣言した場合）Lean に渡されたテストデータの行のどれもが、道具の戻り値に現れた、ということはない。 -/
+abbrev testDataNotViewed (record : Record) (function : DeclaredLoad) : Prop := ¬ (A_AtMost function.testData.locations [] ∧ A_AtMost [] function.testData.locations) → TestDataNotFullyViewed record
+/-- testDataNotViewed の節を未検証にする理由（見出しと文）。 -/
+abbrev testDataNotViewed.unproved (record : Record) (function : DeclaredLoad) : List (String × String) :=
+  match function.testData.locations with
+  | [] => []
+  | _ => TestDataNotFullyViewed.unproved record
 end LoadsDataset
 
 /-! ### 定義 -/
@@ -588,8 +672,13 @@ abbrev answerLogIntact (record : Record) (function : DeclaredGeneration) : Prop 
 abbrev answerLogContinues (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → AgentLogContinues record
 /-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）宣言したデータセット dataset の正解のブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する。 -/
 abbrev answerBlacklistChecked (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → BlacklistChecked record function.answers
-/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、一致）：（正解の場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したデータセット dataset の正解の場所のどれとも一致しない。 -/
-abbrev answersNotViewed (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → BlacklistNotHit record function.answers
+/-- リーク防止の条件（Agentのログを検証する（ブラックリストとの照合）、A4）：（正解の場所を宣言した場合）Lean に渡された正解の行のどれもが、道具の戻り値に現れた、ということはない。 -/
+abbrev answersNotViewed (record : Record) (function : DeclaredGeneration) : Prop := ¬ (A_AtMost function.answers.locations [] ∧ A_AtMost [] function.answers.locations) → TestDataNotFullyViewed record
+/-- answersNotViewed の節を未検証にする理由（見出しと文）。 -/
+abbrev answersNotViewed.unproved (record : Record) (function : DeclaredGeneration) : List (String × String) :=
+  match function.answers.locations with
+  | [] => []
+  | _ => TestDataNotFullyViewed.unproved record
 end GeneratesDataset
 
 /-! ### 定義 -/
@@ -779,7 +868,7 @@ abbrev C_Splits (record : Record) (dataset : List (List ObservedValue)) (functio
   ∧ Splits.outputRowsFromInput record dataset train test ∧ Splits.countsMatch record function train test
   ∧ Splits.callMaps record dataset function train test ∧ Splits.noOverlap record train test
   ∧ Splits.testDataDeclared function ∧ AgentLogIntact record ∧ AgentLogContinues record
-  ∧ BlacklistChecked record function.testData ∧ BlacklistNotHit record function.testData
+  ∧ BlacklistChecked record function.testData ∧ TestDataNotFullyViewed record
   ∧ Splits.allRowsUsed record dataset train test
   ∧ SeedMatches record function.implementation.name function.seed ∧ GeneratorMatches record function.implementation.name function.generator
 
@@ -1664,6 +1753,9 @@ abbrev declarationsDifferOnly (record : Record) (entry : DeclaredEntry) (purpose
 abbrev codeDiffersOnly (record : Record) (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
   purpose.purpose = Purpose.difference → ∃ k ∈ record.literatureComparisonsOf entry.location "code",
     ∀ u ∈ k.differingItems, ∃ v ∈ purpose.differences, A_AtMost u v ∧ A_AtMost v u
+/-- 文献の条件（Lean、A4）：（仕様の出どころの場合）仕様 S が指す場所は、宣言した文献の記載の場所と一致する。 -/
+abbrev specificationMatches (entry : DeclaredEntry) (purpose : DeclaredUse) : Prop :=
+  purpose.purpose = Purpose.specification → A_AtMost purpose.value entry.location ∧ A_AtMost entry.location purpose.value
 end UsesEntry
 
 /-! ### 定義 -/
@@ -1672,6 +1764,7 @@ abbrev C_UsesEntry (record : Record) (entry : DeclaredEntry) (purpose : Declared
   CommitCondition record ∧ UsesEntry.comparisonBasisMatches record entry purpose ∧ UsesEntry.sourceMatches record entry purpose
   ∧ UsesEntry.settingMatches entry purpose ∧ UsesEntry.claimSupported record entry purpose
   ∧ UsesEntry.declarationsDifferOnly record entry purpose ∧ UsesEntry.codeDiffersOnly record entry purpose
+  ∧ UsesEntry.specificationMatches entry purpose
 
 /-! ## 論文の作成 -/
 

@@ -10,7 +10,8 @@ description: Write the paper of an AIRAS research (`paper/main.tex`, JSAI format
 2. **Write the paper** by `AGENTS.md` (論文の書き方). Every sentence
    points to one node of the judged tree, and every value is embedded
    (`\decl{key}` from `verification/declared.json`, `\val{key}` from
-   `verification/values.json`).
+   `verification/values.json`; `\val[metricDigits]{key}` shows as a
+   decimal a value held as the integer `value × 10^metricDigits`).
 3. **Write `verification/lean/PaperClaims.lean`** (`import Declarations`):
    the commit that committed `verification/judgement.json`
    (`JudgedTargetClaims`), the paper (`DeclaredPaper` with
