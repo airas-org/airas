@@ -189,3 +189,39 @@ def test_no_forwarded_items_are_shown_as_none(monkeypatch):
     monkeypatch.setattr(code_judge, "_generate", fake)
     code_judge.ask("some/model", "s", "d", "def step(): pass", "step()", [])
     assert sent["question"].endswith("Forwarded items:\n\n(none)")
+
+
+def test_an_accepted_rust_function_is_judged_from_the_same_viewpoints(monkeypatch):
+    sent = {}
+
+    def fake(model, instruction, question):
+        sent["instruction"], sent["question"] = instruction, question
+        return answer(other="fail")
+
+    monkeypatch.setattr(code_judge, "_generate", fake)
+    monkeypatch.setattr(code_judge, "_specification", lambda name: f"spec of {name}")
+    monkeypatch.setattr(
+        code_judge.declarations, "declared_call", lambda name: f"call of {name}"
+    )
+    proof = {"implementation": "names.give", "definitions": ["def outside := pass"]}
+    function = {"code": "fn pass() { del_item() }", "source": "use pyo3;\nfn pass() {}"}
+    judgement = code_judge.accepted_judgement(proof, function, "fn main() {}", "m")
+    assert (
+        judgement["verdict"] == "fail" and judgement["reason"] == "other: about other"
+    )
+    for part in (
+        "spec of names.give",
+        "call of names.give",
+        "def outside := pass",
+        "fn pass() { del_item() }",
+        "use pyo3;",
+        "fn main() {}",
+    ):
+        assert part in sent["question"]
+    # 観点は同じで、渡すものと、確かめ済みのことの部分だけが違う
+    start = "Judge these five viewpoints separately."
+    assert sent["instruction"] == code_judge.ACCEPTED_INSTRUCTION
+    assert sent["instruction"].split(start)[1] == code_judge.INSTRUCTION.split(start)[1]
+    assert code_judge.ACCEPTED_CHECKED in sent["instruction"]
+    assert code_judge.CODE_CHECKED not in sent["instruction"]
+    assert code_judge.CODE_GIVEN not in sent["instruction"]

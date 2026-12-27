@@ -47,10 +47,19 @@ def _add_float_types(file: Path, name: str) -> None:
         file.write_text(text.replace(opening, opening + added, 1), encoding="utf-8")
 
 
+def _source(file: Path, lines: tuple[int, int]) -> dict:
+    source = file.read_text(encoding="utf-8")
+    begin, end = lines
+    return {
+        "source": source,
+        "code": "\n".join(source.splitlines()[begin - 1 : end]),
+    }
+
+
 def convert(crate: Path, metadata: dict, destination: Path) -> dict:
     """クレート（cargo metadata が metadata）を Lean に変換して、フォルダ destination に書き、次を返す。変換できない関数が残れば、失敗する。
     name: クレートのコードでの名前、judged: 自作の関数ごとの判定、
-    accepted: 証明せずに受け入れた関数（file、lines と、証明の記録に入れる値）、externC: 自作の宣言で呼ぶ外部の C の関数の場所（file、lines）、
+    accepted: 証明せずに受け入れた関数（file、lines と、LLM の判定に渡す source（ファイルの中身）と code（関数の部分）と、証明の記録に入れる値）、externC: 自作の宣言で呼ぶ外部の C の関数の場所（file、lines）、
     table: Lean での名前 → （種類、名前の表の行）。"""
     name = code_name(root_package(metadata))
     hidden = sorted(
@@ -88,7 +97,9 @@ def convert(crate: Path, metadata: dict, destination: Path) -> dict:
         "name": name,
         "judged": judged,
         "accepted": [
-            {"file": r["file"], "lines": r["lines"]} | pass_through.accepted_function(r)
+            {"file": r["file"], "lines": r["lines"]}
+            | _source(crate / r["file"], r["lines"])
+            | pass_through.accepted_function(r)
             for r in accepted
         ],
         "externC": [

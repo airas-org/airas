@@ -9,6 +9,7 @@ LLM に見せるのは、仕様 S、宣言した呼び出し、工程の関数�
 
 Rust の実装は、仕様どおりであることを Lean の証明で確かめる。定理の形（部品の形か、つなぎの形か）と、定理が頼る公理は、機械的に確かめるので、
 定理の式が使う、Rust の値と仕様の値の対応だけを判定させる（theorem_judgement）。観点は 1 つ。
+証明せずに受け入れた自作の関数は、証明できない実験コードなので、上の 5 つの観点で判定させる（accepted_judgement）。
 
 判定は、機械的検証とは別の枠で残す。宣言した引数が、実際に渡されたかは、ここでは見ない（宣言と、観測した呼び出しを比べる行が、別にある）。
 LLM は、airas の LiteLLMClient で呼ぶ。名前は、その書き方に従う（RIKYU は「rikyu/<名前>」、鍵は RIKYU_API_KEY）。
@@ -32,7 +33,20 @@ VIEWPOINTS = (
     "selection_by_evaluation",
     "other",
 )
-INSTRUCTION = """You are reviewing experiment code against its formal specification. Mechanical checks have already run. You judge only what they cannot decide.
+# 指示の文のうち、渡すコードと、機械的に確かめ済みのことの部分。実験コードと、証明せずに受け入れた自作の関数（Rust）で違う
+CODE_GIVEN = """You are given the step function with the functions of the experiment that it uses, and the file that connects the steps (it calls the steps in order)."""
+CODE_CHECKED = """- the types and the value ranges of the inputs and the output of the step function;
+- that every library part and setting value of the configuration appears in the step function, and that the step function calls nothing
+  outside the configuration, except the items listed under "Forwarded items";
+- that a failure is raised, or returned as a value in the output;
+- that the step function does not rewrite global variables or environment variables."""
+ACCEPTED_GIVEN = """The step function is written in Rust. A Lean proof checks it against the specification, except for one function that could not be translated to Lean.
+You are given that function, its file, the Lean definitions that say which operation of the specification it does, and the file that connects the steps.
+Judge only that function: does it do the operation of the specification that the definitions use it for?"""
+ACCEPTED_CHECKED = """- that the rest of the step function follows the specification, and gives this function the values the specification gives to the operation;
+- that this function only calls one outside function, passes the arguments it received in the order it received them, and returns what it returns;
+- that the crate of the outside function is one the study declared. Trust its internals, but judge whether it is the right function for the operation."""
+INSTRUCTION = f"""You are reviewing experiment code against its formal specification. Mechanical checks have already run. You judge only what they cannot decide.
 
 The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, a behavior (the logic that gives the output
 from the configuration and the input, written in Lean), and the location of the experiment code that implements it.
@@ -40,14 +54,10 @@ Declarations under `Library.` are parts of third-party libraries, named by their
 The declared call is also written in Lean 4. It gives the function the experiment calls and the arguments it passes (setting values).
 Do not question whether the experiment really passes those arguments: that is verified separately.
 
-You are given the step function with the functions of the experiment that it uses, and the file that connects the steps (it calls the steps in order).
+{CODE_GIVEN}
 
 Already verified mechanically (do not judge these):
-- the types and the value ranges of the inputs and the output of the step function;
-- that every library part and setting value of the configuration appears in the step function, and that the step function calls nothing
-  outside the configuration, except the items listed under "Forwarded items";
-- that a failure is raised, or returned as a value in the output;
-- that the step function does not rewrite global variables or environment variables.
+{CODE_CHECKED}
 
 Judge these five viewpoints separately.
 1. forwarded: each item under "Forwarded items" is something the mechanical check could not decide (a call whose target is not known before
@@ -63,11 +73,14 @@ Judge these five viewpoints separately.
    nor by the viewpoints above?
 
 Answer with one JSON object and nothing else. It has one entry for each viewpoint:
-{"forwarded": {"verdict": "...", "reason": "..."}, "data_specific_branch": {...}, "data_leak": {...}, "selection_by_evaluation": {...}, "other": {...}}
+{{"forwarded": {{"verdict": "...", "reason": "..."}}, "data_specific_branch": {{...}}, "data_leak": {{...}}, "selection_by_evaluation": {{...}}, "other": {{...}}}}
 Each verdict is "pass", "fail", or "inconclusive".
 - pass: nothing on this viewpoint contradicts the specification. Leave the reason empty.
 - fail: something contradicts the specification. The reason states each point in one short sentence.
 - inconclusive: what is shown is not enough to decide, for example the code relies on a function that is not shown. The reason says what is missing."""
+ACCEPTED_INSTRUCTION = INSTRUCTION.replace(CODE_GIVEN, ACCEPTED_GIVEN).replace(
+    CODE_CHECKED, ACCEPTED_CHECKED
+)
 THEOREM_VIEWPOINTS = ("conversions",)
 THEOREM_INSTRUCTION = """You are reading one theorem written in Lean 4. Lean has already checked its proof. You judge only the conversions between Rust values and
 specification values that the theorem uses.
@@ -225,6 +238,22 @@ def theorem_judgement(source: str, proof: dict, model: str) -> dict:
         f"Definitions the theorem uses (Lean 4):\n\n{definitions}\n\nFile of the step function (Rust):\n\n{source}"
     )
     return _judgement(model, THEOREM_INSTRUCTION, question, THEOREM_VIEWPOINTS)
+
+
+def accepted_judgement(
+    proof: dict, function: dict, connecting: str, model: str
+) -> dict:
+    """証明せずに受け入れた自作の関数 function（formalization_faithfulness/conversion.py の accepted の 1 つ）の、LLM の判定。観点は、実験コードの判定と同じ。
+    proof は、その関数に頼る証明の検査の結果、connecting は工程をつなぐ部分のファイルの中身。"""
+    name = proof["implementation"]
+    definitions = "\n\n".join(proof["definitions"]) or "(none)"
+    question = (
+        f"Specification (Lean 4):\n\n{_specification(name)}\n\nDeclared call (Lean 4):\n\n{declarations.declared_call(name)}\n\n"
+        f"Definitions that use the function (Lean 4):\n\n{definitions}\n\nFunction to judge (Rust):\n\n{function['code']}\n\n"
+        f"File of the function (Rust):\n\n{function['source']}\n\nFile that connects the steps (Rust):\n\n{connecting}\n\n"
+        "Forwarded items:\n\n(none)"
+    )
+    return _judgement(model, ACCEPTED_INSTRUCTION, question, VIEWPOINTS)
 
 
 def code_llm_judgement(

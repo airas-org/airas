@@ -299,6 +299,8 @@ structure AcceptedFunction where
   passed : List String
   /-- 外部の関数の呼び出しのほかの文 -/
   otherStatements : List String
+  /-- 仕様 S に反していないかの、LLM as a judge の判定 -/
+  judgement : CodeJudgement
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
 /-- Rust の実装 1 つについての、証明の検査の結果。 -/

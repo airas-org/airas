@@ -4,6 +4,7 @@ import io
 import json
 import re
 import tarfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -356,7 +357,7 @@ def test_the_generated_name_follows_the_modules_of_the_crate(tmp_path):
 
 def test_only_the_theorem_of_a_proved_implementation_is_judged(monkeypatch):
     checks = [
-        proof_check | {"unprovedReasons": reasons}
+        proof_check | {"unprovedReasons": reasons, "accepted": []}
         for proof_check, reasons in [
             ({"implementation": "ste.ste", "judgement": None}, []),
             ({"implementation": "ask.ask", "judgement": None}, ["sorry"]),
@@ -467,6 +468,9 @@ def test_the_conversion_hides_only_the_accepted_functions_and_converts_again(
     monkeypatch.setattr(conversion.rust_tools, "aeneas", aeneas)
     monkeypatch.setattr(conversion.pass_through, "opened_types", lambda llbc: [])
     monkeypatch.setattr(conversion.pass_through, "judge", lambda llbc, log: judged)
+    source = "// 1\n// 2\n// 3\n// 4\nfn pass() {\n    set()\n}\n"
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/lib.rs").write_text(source, encoding="utf-8")
     converted = conversion.convert(tmp_path, METADATA, tmp_path)
     # 外部のクレートは、いつも隠す。2 回目は、受け入れた関数も隠す
     hidden = ["md_5", "pyo3", "rustls", "ureq"]
@@ -476,6 +480,9 @@ def test_the_conversion_hides_only_the_accepted_functions_and_converts_again(
         {
             "file": "src/lib.rs",
             "lines": (5, 7),
+            # LLM の判定に渡す、ファイルの中身と、関数の部分
+            "source": source,
+            "code": "fn pass() {\n    set()\n}",
             "rustName": "c::pass",
             "call": "pyo3::set(a)",
             "received": ["a"],
@@ -498,3 +505,68 @@ def test_the_conversion_hides_only_the_accepted_functions_and_converts_again(
     with pytest.raises(RuntimeError, match="分けてください\tc::pass"):
         conversion.convert(tmp_path, METADATA, tmp_path)
     assert len(runs) == 1
+
+
+def test_an_accepted_function_is_judged_even_before_the_theorem_is_proved(monkeypatch):
+    accepted = {"name": "c.pass", "source": "whole file", "code": "fn pass() {}"}
+
+    def check(name, functions, reasons):
+        return {
+            "implementation": name,
+            "accepted": functions,
+            "unprovedReasons": reasons,
+            "judgement": "まだ",
+        }
+
+    checks = [
+        check("give", [accepted], ["定理が無い"]),
+        check("ste", [], []),
+        check("broken", [accepted], []),
+    ]
+    monkeypatch.setattr(
+        verify_experiment.proof, "proof_checks", lambda sources, names: (checks, [])
+    )
+    monkeypatch.setattr(
+        verify_experiment.declared_specification,
+        "implementations",
+        lambda: {
+            name: {"file": "src/a.rs", "specification": "s"}
+            for name in ("give", "ste", "broken")
+        },
+    )
+    asked = []
+
+    def accepted_judgement(proof, function, connecting, model):
+        asked.append((proof["implementation"], function["code"], connecting))
+        if proof["implementation"] == "broken":
+            raise OSError
+        return {"verdict": "pass"}
+
+    monkeypatch.setattr(verify_experiment, "accepted_judgement", accepted_judgement)
+    monkeypatch.setattr(
+        verify_experiment, "theorem_judgement", lambda *arguments: {"verdict": "pass"}
+    )
+
+    def attempt(key, compute, fallback):
+        try:
+            return compute()
+        except OSError:
+            return fallback
+
+    builder = SimpleNamespace(
+        attempt=attempt,
+        code_sources={"src/a.rs": "a", "src/main.rs": "main"},
+        connecting_path="src/main.rs",
+    )
+    (give, ste, broken), _ = verify_experiment.proof_checks(
+        builder, ["give", "ste", "broken"], "m"
+    )
+    assert sorted(asked) == [
+        ("broken", "fn pass() {}", "main"),
+        ("give", "fn pass() {}", "main"),
+    ]
+    # ソースの中身は、記録に残さない
+    assert give["accepted"] == [{"name": "c.pass", "judgement": {"verdict": "pass"}}]
+    assert give["judgement"] == "まだ"
+    assert ste["accepted"] == [] and ste["judgement"] == {"verdict": "pass"}
+    assert broken["accepted"][0]["judgement"]["verdict"] == "inconclusive"

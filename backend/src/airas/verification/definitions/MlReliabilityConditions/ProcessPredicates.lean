@@ -216,6 +216,15 @@ abbrev acceptedOnlyPass.shown (record : Record) (implementation : DeclaredImplem
   (record.proofsOf implementation).flatMap fun p => p.accepted.flatMap fun f =>
     [("証明せずに受け入れた", f.rustName), ("呼ぶ外部の関数と渡す値", f.call)]
     ++ (if f.otherStatements = [] ∧ f.passed = f.received then [] else [("受け取った値を、そのままの順で渡すだけの形でない", f.rustName)])
+/-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、定理が頼る、証明せずに受け入れた自作の関数のどれでも、LLM as a judge の「この関数に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
+abbrev acceptedJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
+  ∀ p ∈ record.proofsOf implementation, ∀ f ∈ p.accepted,
+    A_AtMost f.judgement.verdict "pass" ∧ A_AtMost "pass" f.judgement.verdict
+/-- acceptedJudgedPass の節に、木が添えるもの（見出しと文）。pass でない判定と、その理由。 -/
+abbrev acceptedJudgedPass.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  (record.proofsOf implementation).flatMap fun p =>
+    (p.accepted.filter fun f => decide (¬ (A_AtMost f.judgement.verdict "pass" ∧ A_AtMost "pass" f.judgement.verdict))).flatMap
+      fun f => [("LLM の判定が pass でない自作の関数", f.rustName), (f.judgement.verdict, f.judgement.reason)]
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「定理の式が使う、Rust の値と仕様 S の値の対応は、どれも、Rust の値が表す値を与える」の判定は、pass と一致する。 -/
 abbrev theoremJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.proofsOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.proofsOf implementation).map (·.judgement.verdict))
@@ -236,11 +245,11 @@ abbrev cratesTrusted.shown (record : Record) (implementation : DeclaredImplement
   ((record.cratesUsedBy implementation).map fun crate => ("信頼した外部のクレート", crate))
     ++ (record.proofsOf implementation).flatMap fun p => p.standardLibrary.map fun crate => ("信頼した Rust の標準ライブラリ", crate)
 
-/-- この工程の実験コードは、仕様 S のとおりに書かれている。Rust の実装は証明で、ほかの実装はコードの検査と LLM as a judge で確かめる。木には、その実装の言語の側の条件だけが並ぶ。 -/
+/-- この工程の実験コードは、仕様 S のとおりに書かれている。Rust の実装は証明で、証明せずに受け入れた自作の関数とほかの実装は、コードの検査と LLM as a judge で確かめる。木には、その実装の言語の側の条件だけが並ぶ。 -/
 abbrev implemented (record : Record) (implementation : DeclaredImplementation) : Prop :=
   if A_AtMost 1 (record.proofsOf implementation).length then
     complete record implementation ∧ proved record implementation ∧ cratesDeclared record implementation ∧ acceptedOnlyPass record implementation
-    ∧ theoremJudgedPass record implementation ∧ cratesTrusted record implementation
+    ∧ acceptedJudgedPass record implementation ∧ theoremJudgedPass record implementation ∧ cratesTrusted record implementation
   else
     complete record implementation ∧ codeAtLocation record implementation
     ∧ typesCorrespond record implementation ∧ rangesMatch record implementation
