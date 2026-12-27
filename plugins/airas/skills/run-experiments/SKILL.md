@@ -7,7 +7,7 @@ description: Run an AIRAS research's experiment in its repository workflows (san
 
 The owner and the repository come from the clone's `origin`. A run
 executes the commit named by `declaredCommit`, so push first. When an
-experiment run succeeds, the `verify` workflow starts by itself on it.
+experiment run succeeds, the `verify_experiment` workflow starts by itself on it.
 When a verification ends without its output (it failed or was stopped),
 re-run it with `rerun_verification`: it verifies the same run again and
 is not another full run.
@@ -16,7 +16,7 @@ is not another full run.
 
 1. `dispatch_experiment` with `mode="sanity"`.
 2. Follow it with `get_workflow_runs` between other work: first
-   `run_experiment sanity`, then `verify (run_experiment sanity)`. When
+   `run_experiment sanity`, then `verify_experiment (run_experiment sanity)`. When
    a run fails, `get_experiment_run_status` gives the end of each failed
    job's log.
 3. When the verification finishes, `download_workflow_artifacts` on it.
@@ -36,7 +36,7 @@ each `c`, with the reason for each false or unverified one.
 
 1. `dispatch_experiment` with `mode="full"`. If it fails or stops,
    report to the user before dispatching it again.
-2. When `verify (run_experiment full)` finishes,
+2. When `verify_experiment (run_experiment full)` finishes,
    `download_workflow_artifacts` on it and commit the files as they
    came.
 3. Report the judgement as it is: the verdict of the main claim, and

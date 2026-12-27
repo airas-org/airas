@@ -81,7 +81,7 @@ def record_path(local_path: str) -> Path:
 VERIFICATION = Path("verification")
 EXPERIMENT_WORKFLOW = "run_experiment.yml"
 PAPER_BUILD_WORKFLOW = "build_paper.yml"
-VERIFY_WORKFLOW = "verify.yml"
+VERIFY_EXPERIMENT_WORKFLOW = "verify_experiment.yml"
 VERIFY_PAPER_WORKFLOW = "verify_paper.yml"
 PAPER_ARTIFACT = "paper"
 JUDGEMENT_ARTIFACT = "judgement"

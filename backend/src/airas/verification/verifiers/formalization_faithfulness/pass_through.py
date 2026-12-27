@@ -526,7 +526,7 @@ def accepted_function(judged: dict) -> dict:
 
 
 def report(judged: list[dict]) -> str:
-    """判定を、人が読む行にする（prove の workflow のログに出す）。"""
+    """判定を、人が読む行にする（convert_and_prove の workflow のログに出す）。"""
     lines = []
     for r in judged:
         cause = f"\t原因 {r['cause']} 行" if "cause" in r else ""

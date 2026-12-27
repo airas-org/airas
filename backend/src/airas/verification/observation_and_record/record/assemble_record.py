@@ -1,5 +1,5 @@
 """Lean に渡す記録（Record）の、組み立て。artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めるだけで、検証はしない。
-Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は検証の流れ（entrypoints/verify.py）が作り、記録の全体は write が verification/values.json に書く（Lean の判定が読む）。
+Lean 以外の検証器の結果の欄（constants.CHECK_FIELDS）は検証の流れ（entrypoints/verify_experiment.py）が作り、記録の全体は write が verification/values.json に書く（Lean の判定が読む）。
 
 値の取り方（記録の型の説明は、ML研究の信頼性条件の Record）:
 - 呼び出し（calls）は、OS の観測の記録の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。
@@ -334,9 +334,9 @@ class Builder:
         )
 
     def build(self) -> dict:
-        """記録の組み立て（verify の工程は、準備 → 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証 → アップロード）。
+        """記録の組み立て（verify_experiment の工程は、準備 → 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証 → アップロード）。
         Lean に渡す記録のうち、artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めたもの。
-        Lean 以外の検証器の結果（CHECK_FIELDS）は入れない（entrypoints/verify.py の verify_without_lean が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
+        Lean 以外の検証器の結果（CHECK_FIELDS）は入れない（entrypoints/verify_experiment.py の verify_without_lean が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
         repository, mode = self.repository, self.mode
         self.prepared = prepared = self.json(PREPARED_FILE)
         self.prepared_checksums = {
@@ -892,7 +892,7 @@ class Builder:
             "processedRequestCount": sum(
                 bool(re.search(pattern, line)) for line in log.splitlines()
             ),
-            # 合わないプロンプトの数は計算した値（derived_values.chat_template_mismatches）が数え、entrypoints/verify.py の merged で上書きする。上書きされなければ、すべて合わない
+            # 合わないプロンプトの数は計算した値（derived_values.chat_template_mismatches）が数え、entrypoints/verify_experiment.py の merged で上書きする。上書きされなければ、すべて合わない
             "chatTemplateCheck": {
                 "templateChecksum": _sha(template.encode()),
                 "thinking": True,
@@ -1057,7 +1057,7 @@ def _without_private(value):
 
 
 def write(record: dict, errors: dict[str, str]) -> None:
-    """記録の全体（entrypoints/verify.py の merged の形）を values.json に、取れなかった値の理由を values_errors.json に書く。
+    """記録の全体（entrypoints/verify_experiment.py の merged の形）を values.json に、取れなかった値の理由を values_errors.json に書く。
     Lean の検証は、values.json を、Lean が読むファイルに書き直して読む（record_files_for_lean.py）。有理数は Fraction の文字列（"分子/分母"）になる。"""
     VALUES.write_text(
         json.dumps(_without_private(record), ensure_ascii=False, indent=1, default=str)

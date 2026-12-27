@@ -7,7 +7,7 @@ import tarfile
 
 import pytest
 
-from airas.verification.entrypoints import verify
+from airas.verification.entrypoints import verify_experiment
 from airas.verification.verifiers.formalization_faithfulness import (
     conversion,
     pass_through,
@@ -346,7 +346,7 @@ def test_only_the_theorem_of_a_proved_implementation_is_judged(monkeypatch):
     ]
     monkeypatch.setattr(proof, "proof_checks", lambda sources, names: (checks, ["c 1"]))
     monkeypatch.setattr(
-        verify.declared_specification,
+        verify_experiment.declared_specification,
         "implementations",
         lambda: {
             name: {"file": "src/ste.rs", "specification": "s"}
@@ -354,7 +354,9 @@ def test_only_the_theorem_of_a_proved_implementation_is_judged(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        verify, "theorem_judgement", lambda source, check, model: {"verdict": source}
+        verify_experiment,
+        "theorem_judgement",
+        lambda source, check, model: {"verdict": source},
     )
 
     class Builder:
@@ -363,10 +365,12 @@ def test_only_the_theorem_of_a_proved_implementation_is_judged(monkeypatch):
         def attempt(self, key, compute, fallback):
             return compute()
 
-    judged, locked = verify.proof_checks(Builder(), ["ste.ste", "ask.ask"], "model")
+    judged, locked = verify_experiment.proof_checks(
+        Builder(), ["ste.ste", "ask.ask"], "model"
+    )
     assert [check["judgement"] for check in judged] == [{"verdict": "rust"}, None]
     assert locked == ["c 1"]
-    assert verify.proof_checks(Builder(), [], "model") == ([], [])
+    assert verify_experiment.proof_checks(Builder(), [], "model") == ([], [])
 
 
 def test_the_judge_reads_the_theorem_with_its_definitions_and_the_specification(

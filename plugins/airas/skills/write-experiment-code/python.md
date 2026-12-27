@@ -3,7 +3,7 @@
 ## 1. Code
 
 `src/run_experiment.py` is the entry point. The template is set up for
-Rust, so replace `src/main.rs` with it in `.github/workflows/verify.yml`.
+Rust, so replace `src/main.rs` with it in `.github/workflows/verify_experiment.yml`.
 Use well-known libraries only.
 
 ## 2. Environment

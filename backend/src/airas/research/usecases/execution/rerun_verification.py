@@ -1,6 +1,6 @@
 from typing import Any
 
-from airas.core.research_paths import VERIFY_PAPER_WORKFLOW, VERIFY_WORKFLOW
+from airas.core.research_paths import VERIFY_EXPERIMENT_WORKFLOW, VERIFY_PAPER_WORKFLOW
 from airas.infra.github_client import GithubClient
 
 
@@ -19,7 +19,7 @@ async def rerun_verification(
         raise ValueError(f"workflow run {workflow_run_id} が無い")
     workflow = run["path"].rsplit("/", 1)[-1]
     # 実験の run をやり直すと attempt が 2 になり、検証が偽になるので、ここでは検証の run だけを受ける
-    if workflow not in (VERIFY_WORKFLOW, VERIFY_PAPER_WORKFLOW):
+    if workflow not in (VERIFY_EXPERIMENT_WORKFLOW, VERIFY_PAPER_WORKFLOW):
         raise ValueError(
             f"workflow run {workflow_run_id} は検証の run ではない（{workflow}）"
         )

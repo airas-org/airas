@@ -33,11 +33,11 @@ Aeneas cannot convert it.
 The dependencies are in `Cargo.toml` and `Cargo.lock`. Leave the crate's
 name, `[profile.release]` and `rust-toolchain.toml` as the template has
 them: the conversion to Lean and the observation of the calls rest on
-them. `Cargo.lock` comes back from the `prove` workflow (step 4).
+them. `Cargo.lock` comes back from the `convert_and_prove` workflow (step 4).
 
 When the build needs more than `cargo build` (an embedded Python and
 its packages, for example), write the preparation as a script, give it
-as `setup_command`, and make the build step of `prove.yml` run
+as `setup_command`, and make the build step of `convert_and_prove.yml` run
 `cargo update --workspace` and then the same script.
 
 ## 3. Run settings
@@ -46,7 +46,7 @@ Start from `examples/execution/rust_on_runner.json`.
 
 ## 4. Proof
 
-The `prove` workflow starts by itself on a push that changes the Rust,
+The `convert_and_prove` workflow starts by itself on a push that changes the Rust,
 the converted Lean or the proofs. It builds the Rust, converts it to
 Lean with Aeneas and builds the proofs. Nothing is built on the local
 machine.

@@ -1,4 +1,4 @@
-"""検証の workflow（verify.yml）の工程の順。
+"""検証の workflow（verify_experiment.yml）の工程の順。
 
 準備（workflow）→ 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証（木を定理にする）→ アップロード（workflow）
 Lean 以外の検証は、検証器を回して、Lean に渡す記録（Record）の、検証器の結果の欄（constants.CHECK_FIELDS）を作る。

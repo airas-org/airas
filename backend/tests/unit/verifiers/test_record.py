@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from airas.verification import constants
-from airas.verification.entrypoints import verify as verify_entrypoint
+from airas.verification.entrypoints import verify_experiment as verify_entrypoint
 from airas.verification.observation_and_record.record import (
     assemble_record,
     derived_values,

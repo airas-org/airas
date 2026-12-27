@@ -61,7 +61,7 @@ class FakeStatusClient:
     [
         ("run_experiment sanity", [{"name": "run", "log_tail": "b\nError: boom"}]),
         ("run_experiment full", None),
-        ("verify (run_experiment full)", None),
+        ("verify_experiment (run_experiment full)", None),
     ],
 )
 async def test_a_failed_run_shows_its_log_tail_except_for_the_full_run(

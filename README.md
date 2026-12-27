@@ -150,7 +150,7 @@ The server also offers `retrieve_models`, `retrieve_datasets`, `search_huggingfa
 uvx airas    # MCP server on stdio (default)
 ```
 
-The research repository's workflows run the verification mechanism as `python -m airas.verification <observe_experiment|verify|build_paper|verify_paper>`, with the airas version pinned in `verification/airas_version.txt`.
+The research repository's workflows run the verification mechanism as `python -m airas.verification <observe_experiment|verify_experiment|build_paper|verify_paper>`, with the airas version pinned in `verification/airas_version.txt`.
 
 ## Development
 

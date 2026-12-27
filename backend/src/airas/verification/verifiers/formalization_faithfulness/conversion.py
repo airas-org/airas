@@ -1,4 +1,4 @@
-"""Rust のクレートを、Lean に変換する。prove の workflow（convert_rust）と、検証の変換し直し（proof.py）が、同じ変換をする。
+"""Rust のクレートを、Lean に変換する。convert_and_prove の workflow（convert_rust）と、検証の変換し直し（proof.py）が、同じ変換をする。
 
 1. 外部のクレート（Cargo.lock にあるもの）は、中身を見ない設定にして、Charon で読む。外部の関数と型は、Lean では、名前と型だけになる。
    自作のコードが、組み立てるか、欄に触る外部の型は、中身を見る。
@@ -105,7 +105,7 @@ def convert(crate: Path, metadata: dict, destination: Path) -> dict:
 
 
 def convert_rust() -> None:
-    """prove の workflow の入口。リポジトリの一番上のクレートを Lean に変換して、verification/lean/Generated に書き、自作の関数ごとの判定を出す。"""
+    """convert_and_prove の workflow の入口。リポジトリの一番上のクレートを Lean に変換して、verification/lean/Generated に書き、自作の関数ごとの判定を出す。"""
     crate = Path(".").resolve()
     destination = (LEAN / GENERATED_MODULE).resolve()
     converted = convert(crate, rust_tools.metadata(crate), destination)
