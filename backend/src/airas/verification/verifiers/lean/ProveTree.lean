@@ -502,6 +502,10 @@ structure Prover where
   ways : Array (String × Nat) := #[]
   /-- 頼ってよい公理のほかの公理に届かないと分かった記号 -/
   clean : NameSet := {}
+  /-- 研究と AIRAS の opaque に届かないと分かった記号 -/
+  defined : NameSet := {}
+  /-- この検証器が、コンパイルしたコードの計算（native_decide）から置いた公理 -/
+  native : NameSet := {}
   /-- 中核の確かめがいちばん長かった節（ミリ秒、名前） -/
   slowest : Nat × String := (0, "")
 
@@ -542,7 +546,7 @@ def placedConditionAxioms : List Name :=
    ``MlReliabilityConditions.UsesCode.dependenciesTrusted.holds]
 
 /-- 頼ってよい公理: Lean の標準の 3 つ、公理 A1〜A3 の文、公理として置いた信頼性条件の文。
-ほかに、native_decide が足す補助の公理（名前に _native を含む）も頼ってよいものにする（一時的。カーネルの計算に戻すまで）。 -/
+ほかに、この検証器が native_decide で置いた公理（Prover.native）も頼ってよいものにする（一時的。カーネルの計算に戻すまで）。 -/
 def declaredAxioms : List Name :=
   [``propext, ``Classical.choice, ``Quot.sound,
    ``MlReliabilityConditions.observed, ``MlReliabilityConditions.recordedIn, ``MlReliabilityConditions.passedToLogicVerifier]
@@ -552,18 +556,22 @@ def declaredAxioms : List Name :=
 def libraryRoots : List Name :=
   [`Init, `Std, `Lean, `Mathlib, `Batteries, `Aesop, `Qq, `ProofWidgets, `Plausible, `ImportGraph, `LeanSearchClient, `Cli]
 
-/-- 記号 name から届く公理のうち、頼ってよい公理のほかのもの（sorry は sorryAx）を、見つけたものに足す。
-状態は、たどった記号と、見つけたもの。ライブラリの定義の中は、たどらない（ライブラリの公理そのものは見る）。 -/
-partial def visitAxioms (env : Environment) (name : Name) : StateM (NameSet × Array Name) Unit := do
+def inLibrary (env : Environment) (name : Name) : Bool :=
+  match env.getModuleIdxFor? name with
+  | some index => libraryRoots.contains env.header.moduleNames[index.toNat]!.getRoot
+  | none => false
+
+/-- 記号 name から届く、wanted が真の記号を、見つけたものに足す。
+状態は、たどった記号と、見つけたもの。ライブラリの定義の中は、たどらない（ライブラリの記号そのものは見る）。 -/
+partial def visitConstants (env : Environment) (wanted : Name → ConstantInfo → Bool) (name : Name) : StateM (NameSet × Array Name) Unit := do
   if (← get).1.contains name then return
   modify fun (seen, found) => (seen.insert name, found)
   let some info := env.find? name | return
-  if let .axiomInfo _ := info then
-    unless declaredAxioms.contains name || name.components.contains `_native do
-      modify fun (seen, found) => (seen, found.push name)
+  if wanted name info then
+    modify fun (seen, found) => (seen, found.push name)
     return
-  if let some index := env.getModuleIdxFor? name then
-    if libraryRoots.contains env.header.moduleNames[index.toNat]!.getRoot then return
+  if info matches .axiomInfo _ then return
+  if inLibrary env name then return
   let mut used := info.type.getUsedConstants
   match info with
   | .defnInfo v => used := used ++ v.value.getUsedConstants
@@ -572,19 +580,34 @@ partial def visitAxioms (env : Environment) (name : Name) : StateM (NameSet × A
   | .inductInfo v => used := used ++ v.ctors.toArray
   | _ => pure ()
   for constant in used do
-    visitAxioms env constant
+    visitConstants env wanted constant
+
+/-- 記号 constants のどれかから visitConstants でたどった結果。記号 seen は、済んだものとして、たどらない。 -/
+def reachable (env : Environment) (wanted : Name → ConstantInfo → Bool) (constants : Array Name) (seen : NameSet) : NameSet × Array Name := Id.run do
+  let mut state : NameSet × Array Name := (seen, #[])
+  for constant in constants do
+    let (_, next) := Id.run ((visitConstants env wanted constant).run state)
+    state := next
+  return state
 
 /-- 記号 constants が頼る、sorry と、頼ってよい公理のほかの axiom。無ければ、たどった記号を、次からたどらない。 -/
 def otherAxioms (constants : Array Name) : ProverM (List String) := do
-  let env ← getEnv
-  let mut state : NameSet × Array Name := ((← get).clean, #[])
-  for constant in constants do
-    let (_, next) := Id.run ((visitAxioms env constant).run state)
-    state := next
-  if state.2.isEmpty then
-    let seen := state.1
+  let native := (← get).native
+  let other := fun name (info : ConstantInfo) => info matches .axiomInfo _ && !declaredAxioms.contains name && !native.contains name
+  let (seen, found) := reachable (← getEnv) other constants (← get).clean
+  if found.isEmpty then
     modify fun s => { s with clean := seen }
-  return state.2.toList.map fun name => if name == ``sorryAx then "sorry" else s!"axiom {name}"
+  return found.toList.map fun name => if name == ``sorryAx then "sorry" else s!"axiom {name}"
+
+/-- 記号 constants が、研究か AIRAS の opaque（未決定の値、こちらから読めない値）に頼るか。無ければ、たどった記号を、次からたどらない。
+ライブラリの opaque（小数の計算など）は、実際の計算が付いているので、数えない。 -/
+def reliesOnOpaque (constants : Array Name) : ProverM Bool := do
+  let env ← getEnv
+  let undecided := fun name (info : ConstantInfo) => info matches .opaqueInfo _ && !inLibrary env name
+  let (seen, found) := reachable env undecided constants (← get).defined
+  if found.isEmpty then
+    modify fun s => { s with defined := seen }
+  return !found.isEmpty
 
 /-- 定理が、sorry か、頼ってよい公理のほかの axiom に頼るなら、未証明にする。 -/
 def trusted (outcome : Outcome) : ProverM Outcome := do
@@ -671,13 +694,17 @@ def decideByKernel (label : String) (statement p : Expr) : MetaM (Option Outcome
         | .error _ => "（計算できない）"
       return (none, s!"中核が真とも偽とも計算できない。止まった所: {stuck}")
 
-/-- 命題 p を、決定手続きをコンパイルしたコードで計算して定理にする（native_decide。補助の公理 _native.… に頼る）。 -/
-def decideNatively (label : String) (statement p : Expr) : MetaM (Option Outcome) := do
+/-- 命題 p を、決定手続きをコンパイルしたコードで計算して定理にする（native_decide。補助の公理 _native.… に頼る）。
+opaque に頼る命題には使わない。コンパイルしたコードは、opaque の値を仮の値（ℕ なら 0）として計算し、間違った定理を作る。 -/
+def decideNatively (label : String) (statement p : Expr) : ProverM (Option Outcome) := do
   let some inst ← (try some <$> synthInstance (mkApp (mkConst ``Decidable) p) catch _ => pure none) | return none
-  let run (q i : Expr) : MetaM (Option Expr) := do
+  if ← reliesOnOpaque (p.getUsedConstants ++ inst.getUsedConstants) then return none
+  let run (q i : Expr) : ProverM (Option Expr) := do
     try
       match ← nativeEqTrue `native_decide (mkApp2 (mkConst ``Decidable.decide) q i) with
-      | .success prf => return some (mkApp3 (mkConst ``of_decide_eq_true) q i prf)
+      | .success prf =>
+        if let .const placed _ := prf then modify fun s => { s with native := s.native.insert placed }
+        return some (mkApp3 (mkConst ``of_decide_eq_true) q i prf)
       | .notTrue => return none
     catch e =>
       say s!"    （コンパイルしたコードで計算できない: {shorten (← e.toMessageData.toString) 300}）"
