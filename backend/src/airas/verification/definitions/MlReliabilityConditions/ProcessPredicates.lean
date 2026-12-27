@@ -198,11 +198,11 @@ abbrev proved.shown (record : Record) (implementation : DeclaredImplementation) 
     ++ (p.definitions.map fun text => ("定理の式が使う定義", text)) ++ (p.axioms.map fun name => ("使った公理", name))
 /-- Rust の標準ライブラリのクレート。宣言しなくても、証明が頼ってよい。 -/
 abbrev standardLibraryCrates : List String := ["core", "alloc", "std"]
-/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理が頼る外部の関数と型のクレートは、どれも、宣言したクレートか、Rust の標準ライブラリ（core、alloc、std）のどれかと一致する。 -/
+/-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理が頼る外部の関数と型（証明せずに受け入れた自作の関数が呼ぶものを含む）のクレートは、どれも、宣言したクレートか、Rust の標準ライブラリ（core、alloc、std）のどれかと一致する。 -/
 abbrev cratesDeclared (record : Record) (implementation : DeclaredImplementation) : Prop :=
   ∀ p ∈ record.proofsOf implementation, ∀ e ∈ p.externals, ∃ v ∈ implementation.crates ++ standardLibraryCrates, A_AtMost e.crate v ∧ A_AtMost v e.crate
-/-- cratesDeclared の節を未検証にする理由（宣言していないクレートの、外部の関数と型）。 -/
-abbrev cratesDeclared.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+/-- cratesDeclared の節に、木が添えるもの（見出しと文）。宣言していないクレートの、外部の関数と型。 -/
+abbrev cratesDeclared.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
   (record.proofsOf implementation).flatMap fun p =>
     (p.externals.filter fun e => decide (¬ ∃ v ∈ implementation.crates ++ standardLibraryCrates, A_AtMost e.crate v ∧ A_AtMost v e.crate)).map
       fun e => ("宣言していないクレートに頼る", e.rustName)
@@ -211,16 +211,11 @@ abbrev acceptedOnlyPass (record : Record) (implementation : DeclaredImplementati
   ∀ p ∈ record.proofsOf implementation, ∀ f ∈ p.accepted,
     (A_AtMost f.otherStatements [] ∧ A_AtMost [] f.otherStatements)
     ∧ (A_AtMost f.passed f.received ∧ A_AtMost f.received f.passed)
-/-- acceptedOnlyPass の節を未検証にする理由（受け取った値をそのままの順で渡すだけ、の形でない関数）。 -/
-abbrev acceptedOnlyPass.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
-  (record.proofsOf implementation).flatMap fun p =>
-    (p.accepted.filter fun f => decide (¬ ((A_AtMost f.otherStatements [] ∧ A_AtMost [] f.otherStatements)
-      ∧ (A_AtMost f.passed f.received ∧ A_AtMost f.received f.passed)))).map
-      fun f => ("受け取った値を、そのままの順で渡すだけの形でない", f.call)
 /-- acceptedOnlyPass の節に、木が添えるもの（見出しと文）。受け入れた関数は、証明していない。 -/
 abbrev acceptedOnlyPass.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
   (record.proofsOf implementation).flatMap fun p => p.accepted.flatMap fun f =>
     [("証明せずに受け入れた", f.rustName), ("呼ぶ外部の関数と渡す値", f.call)]
+    ++ (if f.otherStatements = [] ∧ f.passed = f.received then [] else [("受け取った値を、そのままの順で渡すだけの形でない", f.rustName)])
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「定理の式が使う、Rust の値と仕様 S の値の対応は、どれも、Rust の値が表す値を与える」の判定は、pass と一致する。 -/
 abbrev theoremJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.proofsOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.proofsOf implementation).map (·.judgement.verdict))

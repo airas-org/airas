@@ -21,6 +21,7 @@ METADATA = {
         {"id": "ureq", "name": "ureq", "version": "3.6.0", "source": "registry"},
         {"id": "md", "name": "md-5", "version": "0.10.6", "source": "registry"},
         {"id": "tls", "name": "rustls", "version": "0.23.1", "source": "registry"},
+        {"id": "py", "name": "pyo3", "version": "0.30.1", "source": "registry"},
     ],
     "resolve": {
         "root": "own",
@@ -28,7 +29,11 @@ METADATA = {
             {"id": "ureq", "deps": [{"name": "rustls", "pkg": "tls"}]},
             {
                 "id": "own",
-                "deps": [{"name": "ureq", "pkg": "ureq"}, {"name": "md5", "pkg": "md"}],
+                "deps": [
+                    {"name": "ureq", "pkg": "ureq"},
+                    {"name": "md5", "pkg": "md"},
+                    {"name": "pyo3", "pkg": "py"},
+                ],
             },
         ],
     },
@@ -80,9 +85,10 @@ def _entry(rust_name: str, lines: tuple[int, int] | None = None) -> dict:
 
 
 # 変換の結果: 受け入れた自作の関数 Session.pass と、自作の宣言で呼ぶ C の関数 c_abs がある
+SET_ITEM = "pyo3::types::dict::{impl}::set_item"
 ACCEPTED = {
     "rustName": "sci_gym::{impl}::pass",
-    "call": "pyo3::types::dict::{impl}::set_item(self.names, name, value)",
+    "call": f"{SET_ITEM}(self.names, name, value)",
     "received": ["self", "name", "value"],
     "passed": ["self", "name", "value"],
     "otherStatements": [],
@@ -90,7 +96,9 @@ ACCEPTED = {
 CONVERTED = {
     "name": "sci_gym",
     "judged": [],
-    "accepted": [{"file": "src/ask.rs", "lines": (4, 6)} | ACCEPTED],
+    "accepted": [
+        {"file": "src/ask.rs", "lines": (4, 6), "called": [SET_ITEM]} | ACCEPTED
+    ],
     "externC": [("src/ask.rs", (8, 8))],
     "table": {
         "sci_gym.ureq.get": ("functions", _entry("ureq::get")),
@@ -193,7 +201,7 @@ def test_a_proved_implementation_has_no_reason_and_the_other_says_what_is_missin
     # 仕様 S が名前で指すクレートは、定理が無くても、実装 ask が使うものに入る
     assert ask["crates"] == ["ureq 3.6.0"]
     assert ask["specificationCheck"]["namesMissingFromLibrary"] == []
-    assert locked == ["md-5 0.10.6", "rustls 0.23.1", "ureq 3.6.0"]
+    assert locked == ["md-5 0.10.6", "pyo3 0.30.1", "rustls 0.23.1", "ureq 3.6.0"]
     assert not (lean / "ProofQueries.lean").exists()
 
 
@@ -230,8 +238,7 @@ def test_every_failure_of_the_tools_becomes_a_reason(lean, declared, monkeypatch
 
 
 NOTHING: dict[str, list] = {
-    key: []
-    for key in ("externals", "accepted", "externC", "others", "functions", "crates")
+    key: [] for key in ("accepted", "externC", "others", "functions", "unknownCalls")
 }
 
 
@@ -271,9 +278,11 @@ def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
             "rustName": "rustls::error::Error",
             "crate": "ureq",
         },
+        # 受け入れた関数の中で呼ぶ外部の関数。宣言していないクレートでも、数える
+        {"name": "", "rustName": SET_ITEM, "crate": "pyo3"},
     ]
     assert ask["accepted"] == [{"name": "sci_gym.Session.pass"} | ACCEPTED]
-    assert ask["crates"] == ["rustls 0.23.1", "ureq 3.6.0"]
+    assert ask["crates"] == ["pyo3 0.30.1", "rustls 0.23.1", "ureq 3.6.0"]
     assert ask["standardLibrary"] == []
 
 
@@ -301,6 +310,15 @@ def test_what_a_theorem_may_rely_on_depends_on_its_form(answer, axiom, reason):
     if axiom == "sci_gym.alloc.vec.Vec.leak":
         assert classified["standardLibrary"] == ["alloc"]
         assert classified["externals"][0]["crate"] == "alloc"
+
+
+def test_an_accepted_function_that_calls_an_unknown_crate_has_a_reason():
+    classified = proof.classify_axioms(["sci_gym.Session.pass"], CONVERTED, {}, [])
+    assert classified["unknownCalls"] == [SET_ITEM] and classified["externals"] == []
+    (reason,) = proof.unproved_reasons(
+        FOLLOWS, "a.f", "s", {"Generated.SciGym"}, classified
+    )
+    assert reason.endswith(f"クレートが分からない: {SET_ITEM}")
 
 
 def test_a_float_type_added_by_the_conversion_belongs_to_the_standard_library():
@@ -451,7 +469,7 @@ def test_the_conversion_hides_only_the_accepted_functions_and_converts_again(
     monkeypatch.setattr(conversion.pass_through, "judge", lambda llbc, log: judged)
     converted = conversion.convert(tmp_path, METADATA, tmp_path)
     # 外部のクレートは、いつも隠す。2 回目は、受け入れた関数も隠す
-    hidden = ["md_5", "rustls", "ureq"]
+    hidden = ["md_5", "pyo3", "rustls", "ureq"]
     assert runs == [(hidden, []), ([*hidden, "crate::pass"], [])]
     assert converted["name"] == "sci_gym"
     assert converted["accepted"] == [
@@ -461,6 +479,7 @@ def test_the_conversion_hides_only_the_accepted_functions_and_converts_again(
             "rustName": "c::pass",
             "call": "pyo3::set(a)",
             "received": ["a"],
+            "called": ["pyo3::set"],
             "passed": ["a"],
             "otherStatements": [],
         }

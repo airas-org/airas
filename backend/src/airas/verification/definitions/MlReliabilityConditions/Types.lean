@@ -277,7 +277,7 @@ structure CodeCheck where
 
 /-- 定理が頼る、外部の関数か型（Lean では、名前と型だけがあり、中身は無い）。 -/
 structure External where
-  /-- Lean での名前 -/
+  /-- Lean での名前。証明せずに受け入れた自作の関数が呼ぶ外部の関数は、Lean に無いので空 -/
   name : String
   /-- Rust での名前 -/
   rustName : String

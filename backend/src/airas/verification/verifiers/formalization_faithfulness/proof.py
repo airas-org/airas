@@ -127,10 +127,34 @@ def classify_axioms(
     """定理が頼る公理を、名前の表で分ける。externals は外部の関数と型、accepted は証明せずに受け入れた自作の関数、
     externC は自作の宣言で呼ぶ外部の C の関数、others はそれ以外（externC と others は、証明として数えない）、
     functions は externals のうち型でないもの、crates は頼る外部のクレート（名前と版）、standardLibrary は頼る Rust の標準ライブラリのクレート。
+    受け入れた自作の関数が呼ぶ外部の関数も、externals に入れる（公理の一覧には出ないため）。クレートが分からないものは unknownCalls。
     converted は変換の結果（conversion.convert）、crates は direct_crates の値、declared は宣言したクレート。"""
     keys = ("externals", "accepted", "externC", "others", "functions", "crates")
-    found: dict = {key: [] for key in (*keys, "standardLibrary")}
+    found: dict = {key: [] for key in (*keys, "standardLibrary", "unknownCalls")}
     table = converted["table"]
+
+    def count_external(lean_name: str, rust_name: str) -> bool:
+        """外部の関数か型を、そのクレートのものに数える。どのクレートのものか分からなければ、数えずに False。"""
+        crate = rust_name.split("::")[0]
+        if crate in STANDARD_LIBRARY:
+            through = crate
+            found["standardLibrary"].append(crate)
+        elif crate in crates:
+            names = crates[crate]["through"]
+            through = next((name for name in names if name in declared), names[0])
+            found["crates"] += [
+                f"{package['name']} {package['version']}"
+                for code_name in {crate, conversion.code_name({"name": through})}
+                for package in crates.get(code_name, {"packages": []})["packages"]
+                if code_name == crate or package["name"] == through
+            ]
+        else:
+            return False
+        found["externals"].append(
+            {"name": lean_name, "rustName": rust_name, "crate": through}
+        )
+        return True
+
     for axiom in axioms:
         if axiom in STANDARD_AXIOMS:
             continue
@@ -167,9 +191,14 @@ def classify_axioms(
                     | {
                         key: value
                         for key, value in accepted[0].items()
-                        if key not in ("file", "lines")
+                        if key not in ("file", "lines", "called")
                     }
                 )
+                found["unknownCalls"] += [
+                    called
+                    for called in accepted[0]["called"]
+                    if not count_external("", called)
+                ]
             elif alone and (place["file"], lines) in [
                 (file, tuple(extern_lines))
                 for file, extern_lines in converted["externC"]
@@ -178,26 +207,9 @@ def classify_axioms(
             else:
                 found["others"].append(axiom)
             continue
-        crate = entry["rust_name"].split("::")[0]
-        if crate in STANDARD_LIBRARY:
-            through = crate
-            found["standardLibrary"].append(crate)
-        elif crate in crates:
-            names = crates[crate]["through"]
-            through = next((name for name in names if name in declared), names[0])
-            found["crates"] += [
-                f"{package['name']} {package['version']}"
-                for code_name in {crate, conversion.code_name({"name": through})}
-                for package in crates.get(code_name, {"packages": []})["packages"]
-                if code_name == crate or package["name"] == through
-            ]
-        else:
+        if not count_external(axiom, entry["rust_name"]):
             found["others"].append(axiom)
-            continue
-        found["externals"].append(
-            {"name": axiom, "rustName": entry["rust_name"], "crate": through}
-        )
-        if kind != "types":
+        elif kind != "types":
             found["functions"].append(axiom)
     return found | {
         "crates": sorted(set(found["crates"])),
@@ -331,6 +343,10 @@ def unproved_reasons(
     if classified["externC"]:
         reasons.append(
             f"自作の宣言で呼ぶ外部の C の関数に頼る（どのライブラリの関数かを確かめる仕組みが、まだ無い）: {'、'.join(classified['externC'])}"
+        )
+    if classified["unknownCalls"]:
+        reasons.append(
+            f"受け入れた自作の関数が呼ぶ外部の関数の、クレートが分からない: {'、'.join(classified['unknownCalls'])}"
         )
     others = classified["others"]
     if "sorryAx" in others:

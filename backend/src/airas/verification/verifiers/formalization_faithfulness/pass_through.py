@@ -518,6 +518,7 @@ def accepted_function(judged: dict) -> dict:
     return {
         "rustName": judged["name"],
         "call": shown,
+        "called": [name for _, name, _ in calls],
         "received": judged["received"],
         "passed": passed_roots(calls[0][2]) if calls else [],
         "otherStatements": [f"{line} 行: {what}" for line, what in judged["found"]]

@@ -138,6 +138,7 @@ def test_a_function_that_only_passes_what_it_received_is_accepted():
     assert pass_through.accepted_function(judged) == {
         "rustName": "probe::pass",
         "call": "probe::set_item(names, name, value)",
+        "called": ["probe::set_item"],
         "received": ["names", "name", "value"],
         "passed": ["names", "name", "value"],
         "otherStatements": [],
@@ -150,7 +151,7 @@ def test_a_function_that_only_passes_what_it_received_is_accepted():
 
 def test_a_value_passed_in_another_order_is_seen_in_the_record():
     judged = judged_one(lambda crate, outside: [crate.call(6, outside, [1, 3, 2], 0)])
-    # 判定は受け入れるが、渡す値の並びが受け取った並びと違うので、木の条件が未検証にする
+    # 判定は受け入れるが、渡す値の並びが受け取った並びと違うので、木の条件が偽になる
     assert judged["verdict"] == pass_through.ACCEPTED
     assert pass_through.accepted_function(judged)["passed"] == [
         "names",
