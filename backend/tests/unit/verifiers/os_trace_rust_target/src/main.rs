@@ -196,6 +196,14 @@ fn main() {
             });
             println!("{total}");
         }
+        "crates" => {
+            // 1 つ目は、クレートと一緒にビルドされた関数。2 つ目は総称の関数で、中で、クレートのほかの関数を呼ぶ
+            let sum = adler2::adler32_slice(b"Wikipedia");
+            println!("{sum} {}", adler2::adler32(&b"Wikipedia"[..]).unwrap());
+            for _ in 0..count(2) {
+                adler2::adler32_slice(b"");
+            }
+        }
         "files" => {
             let _ = std::panic::catch_unwind(write_then_panic);
             // panic で抜けた後の書き込みは、main のもの

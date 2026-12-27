@@ -3,7 +3,14 @@ name = "experiment"
 version = "0.1.0"
 edition = "2021"
 
+[dependencies]
+adler2 = "=2.0.1" # 外部のクレートの関数の観測を確かめる
+
 [profile.release]
 opt-level = 0
 debug = true
 overflow-checks = true
+
+[profile.release.package."*"]
+opt-level = 3
+debug = true

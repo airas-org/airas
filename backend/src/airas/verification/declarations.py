@@ -97,9 +97,9 @@ def declared_commit() -> str:
 
 
 def named_functions() -> list[str]:
-    """宣言と主張に、名前（"ファイル.関数"）が書いてある関数。"""
+    """宣言と主張に、名前（"ファイル.関数" か、クレートの関数の Rust での名前 "クレート::関数"）が書いてある関数。"""
     text = _text() + TARGET_CLAIMS.read_text(encoding="utf-8")
-    return sorted(set(re.findall(r'"([A-Za-z_]\w*(?:\.\w+)+)"', text)))
+    return sorted(set(re.findall(r'"([A-Za-z_]\w*(?:(?:\.|::)[\w{}]+)+)"', text)))
 
 
 def library_names() -> list[str]:

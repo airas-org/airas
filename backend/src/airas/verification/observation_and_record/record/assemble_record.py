@@ -550,8 +550,10 @@ class Builder:
     def calls(self, trace: dict) -> list[dict]:
         events, observed = trace["events"], trace["calls"] or []
         nested: dict[int | None, list[range]] = {}
+        # ライブラリの関数の中での読み書きは、それを呼んだ、実験コードの関数のものとする
         for call in observed:
-            nested.setdefault(call.get("parent"), []).append(_event_range(call))
+            if not call["external"]:
+                nested.setdefault(call.get("parent"), []).append(_event_range(call))
         result: list[dict] = []
         for index, call in enumerate(observed):
             name = call["function"]
@@ -595,7 +597,8 @@ class Builder:
             library_events = [
                 events[number]
                 for number in _event_range(call)
-                if (events[number]["writer"], events[number]["process"])
+                if not call["external"]
+                and (events[number]["writer"], events[number]["process"])
                 == (None, call["process"])
                 and not any(number in inner for inner in nested.get(index, []))
             ]

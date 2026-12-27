@@ -6,7 +6,9 @@ OS の観測（os_trace.py）が、実験のプロセスを止めるたびに、
 戻り値の場所は、デバッグ情報に無いので、コンパイラが実行ファイルと一緒に出した LLVM IR の、関数の形から読む。
 最適化すると、関数が呼び出し元に埋め込まれて消えるので、実験コードは、最適化を切ってビルドしてあることが要る。
 
-見るのは、main.rs の側の関数すべてと、そこから呼ばれた lib.rs の側の関数。lib.rs の側の関数の中から呼ばれた、lib.rs の側の関数は、名指しされたもの（named）だけを見る。
+見るのは、実験コードに書いてある呼び出し: 実験コードの関数すべてと、実験コードから直接呼ばれた、外部のクレートの関数。クレートの中どうしの呼び出しと、標準ライブラリの関数は見ない。
+外部のクレートの関数は、デバッグ情報を付けてビルドしてあるもの（総称の関数は、実験コードと一緒にビルドされるので、いつも付く）が見える。
+外部のクレートの関数と、lib.rs の側の関数どうしの呼び出しは、とても多くなりうるので、名指しされていない関数は、関数ごとに CALL_LIMIT 回までにする。
 関数の、最初の命令（戻り先が分かる）、引数を置き終えた命令、戻り先の命令に、止まる印を置く。
 panic を受け止める所（__rust_try）にも置く。panic しても、しなくても戻って来るので、その間に抜けた関数が分かる。
 """
@@ -17,8 +19,9 @@ import json
 import os
 import re
 import struct
-from bisect import bisect_left
-from collections.abc import Callable, Iterator
+from bisect import bisect_left, bisect_right
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -44,6 +47,9 @@ from airas.verification.observation_and_record.observers.ptrace import (
 
 # cargo がビルドしたものを置くフォルダ（実験を起動した場所から）。LLVM IR もこの下に出る
 BUILD_FOLDER = "target"
+# cargo が、外部のクレートのソースを置くフォルダ
+CRATE_SOURCE = re.compile(r"/(registry/src|git/checkouts)/")
+CALL_LIMIT = 100
 VALUE_LIMIT = 100_000  # 1 つの値の中で読む、並びの要素の数の上限
 Read = Callable[[int, int], bytes]  # 相手のメモリを読む（場所、大きさ）
 
@@ -53,18 +59,29 @@ class Unreadable(Exception):
 
 
 # 値が読めないときに起きるもの（知らない型、読めない場所、壊れた値）
-UNREADABLE = (Unreadable, OSError, KeyError, ValueError, OverflowError, struct.error)
+UNREADABLE = (
+    Unreadable,
+    OSError,
+    LookupError,
+    ValueError,
+    OverflowError,
+    struct.error,
+)
 
 
 @dataclass
 class Function:
-    name: str  # ファイルの名前.関数の名前（メソッドは、ファイルの名前.型の名前.メソッドの名前）
+    # ファイルの名前.関数の名前（メソッドは、ファイルの名前.型の名前.メソッドの名前）。外部のクレートの関数は、Rust での名前（pyo3::types::dict::{impl}::set_item）
+    name: str
     file: str
     symbol: str
     start: int
     body: int  # 引数を置き終えた命令
     die: Any
-    in_library: bool = False
+    external: bool  # 外部のクレートの関数か
+    in_library: bool = False  # lib.rs の側の関数か
+    # 上限まで記録したら、印を外してよいか（main.rs の側から呼ばれる関数は、外さない）
+    removable: bool = False
 
 
 @dataclass
@@ -84,11 +101,12 @@ class Placed:
     entries: dict[int, Function]
     bodies: dict[int, Function]
     catches: set[int]  # panic を受け止める所の入口
+    shift: int  # 実行ファイルでの場所と、メモリでの場所の差
     originals: dict[int, bytes] = field(default_factory=dict)  # 印の場所 → 元の命令
 
 
 class RustCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、named は名指しされた関数（ファイル.関数）、start は実験を起動した場所、events は OS の観測が記録した操作、calls は呼び出しを足す並び（ほかの言語の観測と共有する）。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、named は名指しされた関数、start は実験を起動した場所、events は OS の観測が記録した操作、calls は呼び出しを足す並び（ほかの言語の観測と共有する）。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT: dict[str, str] = {}
@@ -104,6 +122,8 @@ class RustCalls:
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
         self.named, self.stops = named, stops
+        # 関数の名前 → CALL_LIMIT までに数えた呼び出し
+        self.counted: Counter[str] = Counter()
         self.signatures = read_signatures(Path(start, BUILD_FOLDER))
         self.calls = calls
         self.programs: dict[str, Program | None] = {}
@@ -118,7 +138,7 @@ class RustCalls:
         """起動した（入れ替えた）プログラムが実験のものなら、印を置く。"""
         process, path = process_of(thread), link(f"/proc/{thread}/exe")
         if path not in self.programs:
-            program = Program(path, self.code_paths, self.named, self.signatures)
+            program = Program(path, self.code_paths, self.signatures)
             self.programs[path] = program if program.functions else None
         found = self.programs[path]
         self.placed[process] = None
@@ -134,6 +154,7 @@ class RustCalls:
             {shift + function.start: function for function in found.functions},
             {shift + function.body: function for function in found.functions},
             {shift + place for place in found.catches},
+            shift,
         )
         for place in placed.entries.keys() | placed.bodies.keys() | placed.catches:
             self._place(thread, placed, place)
@@ -147,6 +168,7 @@ class RustCalls:
             return None
         self._return_from_calls(thread, registers, place)
         stack = self.open_calls.setdefault(thread, [])
+        finished: Function | None = None
         if place in placed.catches:
             back, top, _ = entry_state(thread, registers)
             stack.append(OpenCall({}, None, back, top, 0))
@@ -159,15 +181,27 @@ class RustCalls:
         if place in placed.bodies and thread in self.entering:
             entered, function = self.entering.pop(thread), placed.bodies[place]
             outer = self._innermost(thread)
-            if (
-                function.name in self.named
-                or not function.in_library
-                or not (outer and outer.function.in_library)
-            ):
-                # parent は、同じスレッドで実行中の、外側の呼び出し（calls の番号）
+            limited = function.name not in self.named and (
+                function.external
+                or bool(
+                    function.in_library
+                    and outer
+                    and outer.function
+                    and outer.function.in_library
+                )
+            )
+            # 外部のクレートの関数は、戻り先が実験コードの中のときだけ（クレートの中からも呼ばれる）
+            own = not function.external or placed.program.in_own_code(
+                entered.back - placed.shift
+            )
+            if own and limited:
+                self.counted[function.name] += 1
+            if own and not (limited and self.counted[function.name] > CALL_LIMIT):
+                # parent は、同じスレッドで実行中の、外側の、実験コードの関数の呼び出し（calls の番号）
                 entered.call |= {
                     "function": function.name,
                     "file": os.path.relpath(function.file, self.start),
+                    "external": function.external,
                     "process": process_of(thread),
                     "thread": thread,
                     "arguments": placed.program.arguments(
@@ -180,13 +214,21 @@ class RustCalls:
                 self.calls.append(entered.call)
                 stack.append(entered)
                 self._place(thread, placed, entered.back)
-        return self.stops.step_over(thread, registers, place, placed.originals[place])
+            if own and limited and self.counted[function.name] > CALL_LIMIT:
+                finished = function
+        deliver = self.stops.step_over(
+            thread, registers, place, placed.originals[place]
+        )
+        if finished and finished.removable:
+            for at in (finished.start + placed.shift, finished.body + placed.shift):
+                write_bytes(thread, at, placed.originals[at])
+        return deliver
 
     def observes(self, process: int) -> bool:
         return self._placed_of(process) is not None
 
     def innermost(self, thread: int) -> int | None:
-        """スレッドで実行中の、一番内側の呼び出し（calls の番号）。"""
+        """スレッドで実行中の、一番内側の、実験コードの関数の呼び出し（calls の番号）。"""
         entered = self._innermost(thread)
         return entered.call["number"] if entered else None
 
@@ -207,15 +249,25 @@ class RustCalls:
         # 実験のプログラムが無かった（デバッグ情報を付けずにビルドしたなど）なら、呼び出しは見ていないので、None
         return {
             "calls": self.calls if found else None,
+            # 初めの CALL_LIMIT 回だけを記録した関数
+            "limitedFunctions": sorted(
+                name for name, count in self.counted.items() if count > CALL_LIMIT
+            ),
             "unobservedFunctions": sorted(
                 {name for program in found for name in program.unobserved}
             ),
         }
 
     def _innermost(self, thread: int) -> OpenCall | None:
-        """スレッドで実行中の、一番内側の呼び出し。"""
-        stack = self.open_calls.get(thread, [])
-        return next((entered for entered in reversed(stack) if entered.function), None)
+        """スレッドで実行中の、一番内側の、実験コードの関数の呼び出し。"""
+        return next(
+            (
+                entered
+                for entered in reversed(self.open_calls.get(thread, []))
+                if entered.function and not entered.function.external
+            ),
+            None,
+        )
 
     def _reader(self, thread: int) -> Read:
         return lambda address, size: read_bytes(thread, address, size)
@@ -406,7 +458,6 @@ class Program:
         self,
         path: str,
         code_paths: tuple[str, ...],
-        named: set[str],
         signatures: dict[str, tuple[str, str]],
     ):
         self.signatures = signatures
@@ -425,46 +476,63 @@ class Program:
             if segment["p_type"] == "PT_LOAD"
         )
         self.dwarf = self.elf.get_dwarf_info()
-        library_files, callers = set(), []
+        self.own: list[tuple[int, int]] = []  # 実験コードの機械語の、始まりと終わり
+        library_files, outer_code = set(), list[tuple[int, int]]()
         for unit in self.dwarf.iter_CUs():
-            top = unit.get_top_DIE()
-            folder = text(top, "DW_AT_comp_dir")
-            # 名前は、crate の根のファイルと、分けたときの印（src/main.rs/@/experiment.…）
-            root = os.path.join(folder, text(top, "DW_AT_name").split("/@/")[0])
-            if not root.startswith(code_paths):
-                continue
-            found = self._functions_of(unit, folder, code_paths)
-            self.functions += found
-            if os.path.basename(root) == "lib.rs":
-                library_files |= {function.file for function in found}
-            else:
-                callers += [
-                    (number(die, "DW_AT_low_pc"), number(die, "DW_AT_high_pc"))
-                    for die in unit.iter_DIEs()
-                    if die.tag == "DW_TAG_subprogram"
-                    and "DW_AT_low_pc" in die.attributes
-                ]
-        symbols = self.elf.get_section_by_name(".symtab")
-        if self.functions and symbols is not None:
-            self.catches = {
-                symbol["st_value"]
-                for symbol in symbols.iter_symbols()
-                if "__rust_try" in symbol.name
-            }
+            root = self._root_of(unit)
+            if root.startswith(code_paths):
+                known_code = len(self.own)
+                found = self._functions_of(unit, code_paths)
+                self.functions += found
+                if os.path.basename(root) == "lib.rs":
+                    library_files |= {f.file for f in found if not f.external}
+                else:
+                    outer_code += self.own[known_code:]
         for function in self.functions:
             function.in_library = function.file in library_files
-        called = self._called_library_functions(callers)
+        if not self.functions:
+            return
+        self.own.sort()
+        symbols = [
+            symbol
+            for symbol in self.elf.get_section_by_name(".symtab").iter_symbols()
+            if symbol["st_value"]
+        ]
+        self.catches = {s["st_value"] for s in symbols if "__rust_try" in s.name}
+        starts = {s["st_value"] for s in symbols}
+        called = self._called_from(self.own, starts)
+        known = {function.start for function in self.functions}
+        places = self.dwarf.get_aranges()
+        units = {places.cu_offset_at_addr(start) for start in called - known if places}
+        for offset in sorted(offset for offset in units if offset is not None):
+            unit = self.dwarf.get_CU_at(offset)
+            if CRATE_SOURCE.search(self._root_of(unit)):
+                self.functions += self._functions_of(unit, code_paths)
         self.functions = [
             function
             for function in self.functions
-            if not function.in_library
-            or function.start in called
-            or function.name in named
+            if not function.external or function.start in called
         ]
+        from_outer = self._called_from(outer_code, starts) | self._in_tables(starts)
+        for function in self.functions:
+            function.removable = function.external or (
+                function.in_library and function.start not in from_outer
+            )
 
-    def _functions_of(
-        self, unit, folder: str, code_paths: tuple[str, ...]
-    ) -> list[Function]:
+    @staticmethod
+    def _root_of(unit) -> str:
+        """crate の根のファイル。名前は、根のファイルと、分けたときの印（src/main.rs/@/experiment.…）。"""
+        top = unit.get_top_DIE()
+        name = text(top, "DW_AT_name").split("/@/")[0]
+        return os.path.join(text(top, "DW_AT_comp_dir"), name)
+
+    def in_own_code(self, address: int) -> bool:
+        position = bisect_right(self.own, (address, float("inf"))) - 1
+        return position >= 0 and address <= self.own[position][1]
+
+    def _functions_of(self, unit, code_paths: tuple[str, ...]) -> list[Function]:
+        """実験コードと、外部のクレートの関数。"""
+        folder = text(unit.get_top_DIE(), "DW_AT_comp_dir")
         lines = self.dwarf.line_program_for_CU(unit)
         bodies = sorted(
             {
@@ -491,28 +559,47 @@ class Program:
                 continue
             file = files.get(number(declared, "DW_AT_decl_file"), "")
             name = text(declared, "DW_AT_name").split("<")[0]
-            if not file.startswith(code_paths) or name.startswith("{"):
-                continue  # 実験コードでないものと、クロージャ
+            external = not file.startswith(code_paths)
+            if not external and "DW_AT_low_pc" in die.attributes:
+                start = number(die, "DW_AT_low_pc")
+                self.own.append((start, start + number(die, "DW_AT_high_pc")))
+            if (external and not CRATE_SOURCE.search(file)) or name.startswith("{"):
+                continue  # 標準ライブラリのものと、クロージャ
             if self._is_derived(file, number(declared, "DW_AT_decl_line")):
                 continue
-            owner = self._owner(declared, die)
-            name = ".".join([Path(file).stem, *([owner] if owner else []), name])
-            if "DW_AT_inline" in die.attributes:
+            if external:
+                name = "::".join([*self._namespaces(declared), name])
+            else:
+                owner = self._owner(declared, die)
+                name = ".".join([Path(file).stem, *([owner] if owner else []), name])
+            if "DW_AT_inline" in die.attributes and not external:
                 self.unobserved.add(name)
             if "DW_AT_low_pc" not in die.attributes:
                 continue
             start = number(die, "DW_AT_low_pc")
             position = bisect_left(bodies, start)
-            if position == len(bodies) or bodies[position] >= start + number(
-                die, "DW_AT_high_pc"
-            ):
-                self.unobserved.add(name)
-                continue
+            body = bodies[position] if position < len(bodies) else None
+            if body is None or body >= start + number(die, "DW_AT_high_pc"):
+                if not external:
+                    self.unobserved.add(name)
+                    continue
+                body = start  # 最適化した関数は、引数を置き直さないことがある
             symbol = text(declared, "DW_AT_linkage_name") or text(
                 declared, "DW_AT_name"
             )
-            found.append(Function(name, file, symbol, start, bodies[position], die))
+            found.append(Function(name, file, symbol, start, body, die, external))
         return found
+
+    @staticmethod
+    def _namespaces(declared) -> list[str]:
+        """関数の外側の、モジュールと型の名前。"""
+        names: list[str] = []
+        parent = declared.get_parent()
+        while parent is not None and parent.tag != "DW_TAG_compile_unit":
+            name = text(parent, "DW_AT_name").split("<")[0]
+            names.insert(0, "{impl}" if name.startswith("{impl#") else name)
+            parent = parent.get_parent()
+        return names
 
     @staticmethod
     def _is_derived(file: str, line: int) -> bool:
@@ -538,43 +625,46 @@ class Program:
             return re.sub(r"^&(mut )?", "", name).split("<")[0].split("::")[-1]
         return text(parent, "DW_AT_name")
 
-    def _called_library_functions(self, callers: list[tuple[int, int]]) -> set[int]:
-        """callers（main.rs の側の機械語の、始まりと大きさ）が指している、lib.rs の側の関数の始まり。"""
-        targets = {f.start: f.start for f in self.functions if f.in_library}
-        found = set()
-        # crate をまたぐ呼び出しは、アドレスの表を通すことがある。トレイトのメソッドは、表の中だけにある
+    def _relocations(self, functions: set[int]) -> Iterator[tuple[int, int]]:
+        """アドレスの表のうち、関数の始まりを入れる所と、その関数。"""
         for section in self.elf.iter_sections():
-            if section["sh_type"] != "SHT_RELA":
-                continue
-            for relocation in section.iter_relocations():
-                if relocation["r_addend"] in targets:
-                    targets[relocation["r_offset"]] = relocation["r_addend"]
-                    holder = self._section_name(relocation["r_offset"])
-                    if not holder.startswith(".got"):
-                        found.add(relocation["r_addend"])
+            if section["sh_type"] == "SHT_RELA":
+                for relocation in section.iter_relocations():
+                    if relocation["r_addend"] in functions:
+                        yield relocation["r_offset"], relocation["r_addend"]
+
+    def _in_tables(self, functions: set[int]) -> set[int]:
+        """トレイトのメソッドの表などにある関数。呼び出しの命令からは、どこから呼ばれるか分からない。"""
+        linked = [
+            (section["sh_addr"], section["sh_addr"] + section["sh_size"])
+            for section in self.elf.iter_sections()
+            if section.name.startswith(".got")
+        ]
+        return {
+            function
+            for place, function in self._relocations(functions)
+            if not any(start <= place < end for start, end in linked)
+        }
+
+    def _called_from(
+        self, code_ranges: list[tuple[int, int]], functions: set[int]
+    ) -> set[int]:
+        """機械語の範囲 code_ranges が指している関数の始まり。crate をまたぐ呼び出しは、アドレスの表を通すことがある。"""
+        targets = {start: start for start in functions} | dict(
+            self._relocations(functions)
+        )
         code = self.elf.get_section_by_name(".text")
         assert code is not None
         data, base = code.data(), code["sh_addr"]
         pointed = (
             arm64_targets if self.elf["e_machine"] == "EM_AARCH64" else x86_targets
         )
-        for start, size in callers:
-            for target in pointed(data[start - base : start - base + size], start):
-                if target in targets:
-                    found.add(targets[target])
-        return found
-
-    def _section_name(self, address: int) -> str:
-        return next(
-            (
-                section.name
-                for section in self.elf.iter_sections()
-                if section["sh_addr"]
-                <= address
-                < section["sh_addr"] + section["sh_size"]
-            ),
-            "",
-        )
+        return {
+            targets[target]
+            for start, end in code_ranges
+            for target in pointed(data[start - base : end - base], start)
+            if target in targets
+        }
 
     # 引数と戻り値
 
@@ -587,7 +677,7 @@ class Program:
             try:
                 size = size_of(kind)
                 data = (
-                    read(self._location(function, parameter, registers, read), size)
+                    self._stored(function, parameter, registers, read, size)
                     if size
                     else b""
                 )
@@ -649,13 +739,13 @@ class Program:
             data += b"\0" * (-len(data) % size) + source[place : place + size]
         return data
 
-    def _location(self, function: Function, parameter, registers, read: Read) -> int:
-        """引数の置いてある場所。"""
+    def _location(self, function: Function, parameter) -> Sequence[int]:
+        """引数の置いてある場所の式。"""
         if "DW_AT_location" not in parameter.attributes:
             raise Unreadable("引数の場所が書かれていない")
         location = parameter.attributes["DW_AT_location"]
         if describe_form_class(location.form) == "exprloc":
-            return self._evaluate(location.value, function, registers, read)
+            return location.value
         # 命令の範囲ごとに、場所が変わる
         base = parameter.cu.get_top_DIE().attributes.get("DW_AT_low_pc")
         shift = base.value if base else 0
@@ -667,18 +757,52 @@ class Program:
                 continue
             added = 0 if entry.is_absolute else shift
             if added + entry.begin_offset <= function.body < added + entry.end_offset:
-                return self._evaluate(entry.loc_expr, function, registers, read)
+                return entry.loc_expr
         raise Unreadable("引数の場所が、この命令では書かれていない")
 
-    def _evaluate(self, expression, function: Function, registers, read: Read) -> int:
+    def _stored(
+        self, function: Function, parameter, registers, read: Read, size: int
+    ) -> bytes:
+        """引数の値。最適化した関数では、レジスタにあるか、いくつかの場所に分かれている。"""
+
+        def load(operations: list, count: int) -> bytes:
+            register = len(operations) == 1 and re.fullmatch(
+                r"DW_OP_reg(\d+)", operations[0].op_name
+            )
+            if not register:
+                return read(
+                    self._evaluate(operations, function, registers, read), count
+                )
+            if count > 8:
+                raise Unreadable("レジスタに収まらない引数")
+            value = numbered_register(registers, int(register[1]))
+            return value.to_bytes(8, "little")[:count]
+
+        data, part = b"", list[Any]()
+        for operation in self._operations(
+            self._location(function, parameter), function
+        ):
+            if operation.op_name == "DW_OP_piece":
+                data, part = data + load(part, operation.args[0]), []
+            else:
+                part.append(operation)
+        return data + load(part, size) if part else data
+
+    @staticmethod
+    def _operations(expression: Sequence[int], function: Function) -> list:
+        return DWARFExprParser(function.die.cu.structs).parse_expr(expression)
+
+    def _evaluate(
+        self, operations: list, function: Function, registers, read: Read
+    ) -> int:
         """デバッグ情報の、場所の式。"""
         stack: list[int] = []
-        for operation in DWARFExprParser(function.die.cu.structs).parse_expr(
-            expression
-        ):
+        for operation in operations:
             name, values = operation.op_name, operation.args
             if name == "DW_OP_fbreg":
-                frame = function.die.attributes["DW_AT_frame_base"].value
+                frame = self._operations(
+                    function.die.attributes["DW_AT_frame_base"].value, function
+                )
                 stack.append(
                     self._evaluate(frame, function, registers, read) + values[0]
                 )
@@ -693,6 +817,8 @@ class Program:
                 stack.append(stack.pop() + values[0])
             else:
                 raise Unreadable(name)
+        if not stack:
+            raise Unreadable("引数の場所が書かれていない")
         return stack[-1]
 
     # 値。形は、Python の観測（python_object）と同じ

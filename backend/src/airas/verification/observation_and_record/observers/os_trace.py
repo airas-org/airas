@@ -11,7 +11,7 @@
 
 使い方: python -m airas.verification.observation_and_record.observers.os_trace --output <記録> --process-id-file <ファイル>
           [--environment-file <実験に渡す環境変数>] --watch <見るファイル> ... [--watch-read <見るファイル> ...]
-          --language <実験コードの言語> ... --code <実験コードの置き場> ... [--function <必ず見る関数> ...] -- <実験のコマンド>
+          --language <実験コードの言語> ... --code <実験コードの置き場> ... [--function <すべての呼び出しを見る関数> ...] -- <実験のコマンド>
 """
 
 import argparse

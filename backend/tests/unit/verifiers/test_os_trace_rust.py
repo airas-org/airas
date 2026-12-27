@@ -114,7 +114,13 @@ def decoded(x):
 def test_arguments_and_returned_values(traced, tmp_path):
     """期待する値は、main.rs に書いた値から、人が作ったもの。"""
     record = traced("shapes", tmp_path)
-    calls = [summary(call) for call in record["calls"]]
+    # ste.rs の中どうしの呼び出しは、値が多いので、ここでは比べない
+    calls = [
+        summary(call)
+        for call in record["calls"]
+        if call["parent"] is None
+        or not record["calls"][call["parent"]]["function"].startswith("ste.")
+    ]
     assert calls.pop(0)[0] == "main.main"
     rows, truth = [[1.5, -2.0], [3.0, 0.25]], [[1.0, 2.0], [3.0, 5.0]]
     values = [[decoded(x) for x in row] for row in rows]
@@ -197,6 +203,7 @@ def test_arguments_and_returned_values(traced, tmp_path):
         ("shapes.halve", {"x": 5.0}, 2.5, False),
         # 宣言していない lib の関数に渡された正解も、残る
         ("shapes.peek", {"answer": "答え"}, 12, False),
+        *[("shapes.inner", {"text": "答え"}, 6, False)] * 2,
         ("main.breaks", {"n": 9}, "戻っていない", True),
         ("main.breaks", {"n": 1}, 2, False),
     ]
@@ -244,23 +251,35 @@ def test_calls_from_threads_are_not_lost(traced):
     )
 
 
-def test_library_functions_are_recorded_only_from_the_outside(traced):
-    calls = [summary(call) for call in traced("inner", 50)["calls"]]
-    assert [call[:3] for call in calls if call[0] != "main.main"] == [
-        ("shapes.repeat", {"n": 50}, sum(i % 7 for i in range(50))),
-        ("shapes.small", {"x": 3}, 3),
-    ]
-
-
-def test_a_named_library_function_is_recorded_inside_the_library(traced, tmp_path):
-    calls = traced("inner", 5, named=["shapes.small"])["calls"]
+def test_calls_inside_the_library_side_are_recorded(traced):
+    calls = traced("inner", 5)["calls"]
     outer = next(i for i, c in enumerate(calls) if c["function"] == "shapes.repeat")
     small = [c for c in calls if c["function"] == "shapes.small"]
     assert [plain(call["returned"]) for call in small] == [0, 1, 2, 3, 4, 3]
     assert [call["parent"] == outer for call in small] == [True] * 5 + [False]
-    # main.rs の側から、じかには呼ばれない関数
-    calls = traced("shapes", tmp_path, named=["shapes.inner"])["calls"]
-    assert ("shapes.inner", {"text": "答え"}, 6, False) in map(summary, calls)
+
+
+def test_unnamed_functions_of_the_library_side_are_recorded_up_to_the_limit(traced):
+    def small_calls(named):
+        record = traced("inner", 500, named=named)
+        found = [c for c in record["calls"] if c["function"] == "shapes.small"]
+        assert plain(found[-1]["returned"]) == 3  # main.rs の側からの呼び出しは残る
+        return len(found), record["limitedFunctions"]
+
+    assert small_calls([]) == (101, ["shapes.small"])
+    assert small_calls(["shapes.small"]) == (501, [])
+
+
+def test_functions_of_a_crate_are_recorded_only_when_the_experiment_calls_them(traced):
+    record = traced("crates", 500)
+    calls = [call for call in record["calls"] if call["external"]]
+    text, checksum = ("bytes", 9), 0x11E60398
+    assert [summary(call) for call in calls[:2]] == [
+        ("adler2::adler32_slice", {"data": text}, checksum, False),
+        ("adler2::adler32", {"reader": text}, checksum, False),
+    ]
+    assert [call["function"] for call in calls[2:]] == ["adler2::adler32_slice"] * 99
+    assert record["limitedFunctions"] == ["adler2::adler32_slice"]
 
 
 def test_writers_and_readers(traced):

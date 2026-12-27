@@ -5,9 +5,12 @@ OS の観測（os_trace.py）が、実験のプロセスを止めるたびに、
 PYTHONPERFSUPPORT=1 で起動した Python（3.12 以降）は、関数ごとに、小さな入口のコード（トランポリン）を作り、
 その場所を /tmp/perf-<プロセス>.map に書いてから、呼ぶ。見張り役は、その書き込みを見て、実験コードの関数のトランポリンの、
 入口の命令と、関数から戻った直後の命令に、止まる印を置く。トランポリンの中身は、CPU の種類と、Python の版で決まっている（CPython の Python/asm_trampoline.S）。
+見るのは、実験コードに書いてある呼び出し: 実験コードの関数すべてと、実験コードから呼ばれた、ライブラリの Python の関数（3.12 と 3.13）。
+C や C++ で書かれたライブラリの関数（torch の演算など）と、標準ライブラリの関数は見ない。
 印で止まったら、印の下の命令を、見張り役が代わりに行って進める（印は外さないので、ほかのスレッドが同時に通っても、止まる）。
 """
 
+import ast
 import hashlib
 import json
 import math
@@ -36,6 +39,7 @@ from airas.verification.observation_and_record.observers.ptrace import (
     read_string,
     read_word,
     set_registers,
+    stack_pointer,
     write_bytes,
 )
 
@@ -50,6 +54,8 @@ TRAMPOLINES = {
     # stp x29,x30,[sp,#-16]!; mov x29,sp; blr x3; ldp x29,x30,[sp],#16; ret
     "aarch64": [(bytes.fromhex("fd7bbfa9fd03009160003fd6fd7bc1a8c0035fd6"), 12, "stp")],
 }[MACHINE]
+# ライブラリの置き場と、その中でのファイルの場所
+LIBRARY_FILE = re.compile(r"/(?:site|dist)-packages/(.+)\.py$")
 PERF_MAP = re.compile(r"^/tmp/perf-\d+\.map$")
 SPY = Path(sys.executable).parent / "py-spy"
 STEP_LIMIT = 2000  # 関数の枠が、いまの枠になるまでに進める命令の数の上限（3.12 と 3.13 では、30 ほど）
@@ -92,6 +98,9 @@ print(json.dumps(layout))
 # 3.12 と 3.13 の、関数の枠（_PyInterpreterFrame）と関数のコード（PyCodeObject）の中の位置。枠の先頭はコード、引数の値の場所は 72 バイト目から並ぶ。
 # コードの 48 バイト目から co_flags、co_argcount、co_posonlyargcount、co_kwonlyargcount（4 バイトずつ）、96 バイト目が co_localsplusnames、128 バイト目が co_qualname
 FRAME_ARGUMENTS, CODE_COUNTS, CODE_NAMES, CODE_QUALIFIED_NAME = 72, 48, 96, 128
+CODE_FILE = 112  # co_filename
+# スレッドの状態（PyThreadState）から、いまの枠までにたどる位置。3.12 は cframe を通す
+CURRENT_FRAME = {12: (56, 0), 13: (72,)}
 VARIABLE_ARGUMENTS, VARIABLE_KEYWORDS = (
     0x04,
     0x08,
@@ -234,6 +243,22 @@ def spy_top_frame(
                 if local.get("arg")
             ]
     return None
+
+
+def called_names(code_paths: tuple[str, ...]) -> set[str]:
+    """実験コードが呼んでいる関数の名前（メソッドは、メソッドの名前だけ）。"""
+    names = set()
+    for path in map(Path, code_paths):
+        for file in [path] if path.is_file() else path.rglob("*.py"):
+            for node in ast.walk(ast.parse(file.read_bytes())):
+                if isinstance(node, ast.Call):
+                    if isinstance(node.func, ast.Attribute):
+                        names.add(node.func.attr)
+                    elif isinstance(node.func, ast.Name):
+                        names.add(node.func.id)
+                elif isinstance(node, ast.ImportFrom):
+                    names |= {alias.name for alias in node.names if alias.asname}
+    return names
 
 
 def argument_names(thread: int, code: int, qualified_name: str) -> list[str] | None:
@@ -622,7 +647,7 @@ def python_stack(thread: int) -> list[dict]:
 
 
 class PythonCalls:
-    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作、calls は呼び出しを足す並び（ほかの言語の観測と共有する）。関数はすべて見るので、named は使わない。stops も使わない。"""
+    """1 回の実行の、関数の呼び出しの記録。code_paths は実験コードの置き場、start は実験を起動した場所、events は OS の観測が記録した操作、calls は呼び出しを足す並び（ほかの言語の観測と共有する）。named と stops は使わない。"""
 
     # 実験を起動するときに足す環境変数
     ENVIRONMENT = {"PYTHONPERFSUPPORT": "1"}
@@ -638,7 +663,8 @@ class PythonCalls:
     ):
         self.code_paths, self.start, self.events = tuple(code_paths), start, events
         self.calls = calls
-        # プロセス → 印の場所 → 関数（入口と、戻る所）。プロセス → 書きかけの行。プロセス → いまの枠を指す欄。スレッド → 呼び出し中の記録の番号
+        self.called_names = called_names(self.code_paths)
+        # プロセス → 印の場所 → 関数（入口と、戻る所）。プロセス → 書きかけの行。プロセス → いまの枠を指す欄。スレッド → 呼び出し中の、記録の番号と、スタックの位置
         self.entries: dict = {}
         self.returns: dict = {}
         self.map_rest: dict = {}
@@ -668,23 +694,24 @@ class PythonCalls:
         place = breakpoint_place(registers)
         entry_table, return_table = self._breakpoints_of(process)
         if place in entry_table:
-            function, file, qualified_name, shape = entry_table[place]
+            function, file, qualified_name, shape, external = entry_table[place]
             thread_state, frame = trampoline_arguments(registers)
             step_over_entry(thread, registers, place, shape)
+            if external and not self._called_from_own(thread, process, thread_state):
+                return self.postponed.pop(thread, 0)
             # eventsBefore と eventsAfter は、呼び出しの間に OS の観測が記録した操作（events の番号の範囲）。どの呼び出しが読み書きしたかを、これで引く
-            # parent は、同じスレッドで実行中の、外側の呼び出し（calls の番号）
+            # parent は、同じスレッドで実行中の、外側の、実験コードの関数の呼び出し（calls の番号）
             call = {
                 "function": function,
                 "file": os.path.relpath(file, self.start),
+                "external": external,
                 "process": process,
                 "thread": thread,
                 "arguments": None,
                 "eventsBefore": len(self.events),
                 "parent": self.innermost(thread),
             }
-            if process not in self.minors:
-                self.minors[process] = python_minor(thread)
-            contents = self.minors[process] in (12, 13)
+            contents = self._minor_of(thread, process) in CURRENT_FRAME
             if contents:
                 # 枠の並び方を知っている版（3.12、3.13）は、引数の名前を関数のコードから、値の場所を関数の枠から、じかに読む（呼ぶ側が、呼ぶ前に並べてある）。
                 # py-spy を使わないので、ほかのプロセスのメモリを読むことを制限した計算機（Yama）でも、子のプロセスの引数が読める
@@ -721,22 +748,29 @@ class PythonCalls:
                         for name, address in top[1]
                     }
             self.calls.append(call)
-            self.open_calls.setdefault(thread, []).append(len(self.calls) - 1)
+            self.open_calls.setdefault(thread, []).append(
+                (len(self.calls) - 1, stack_pointer(registers))
+            )
             return self.postponed.pop(thread, 0)
         if place in return_table:
             function, shape = return_table[place]
+            position = stack_pointer(registers)
             address = returned_address(registers)
             step_over_return(thread, registers, place, shape)
             stack = self.open_calls.get(thread, [])
-            # fork の前に始まった呼び出し（子プロセスには、記録が無い）は、飛ばす
-            if stack and self.calls[stack[-1]]["function"] == function:
-                call = self.calls[stack.pop()]
+            # fork の前に始まった呼び出し（子プロセスには、記録が無い）と、ライブラリの中から呼ばれた呼び出しは、飛ばす
+            if (
+                stack
+                and stack[-1][1] == position
+                and self.calls[stack[-1][0]]["function"] == function
+            ):
+                call = self.calls[stack.pop()[0]]
                 call["eventsAfter"] = len(self.events)
                 if address == 0:
                     call["raised"] = True
                 else:
                     call["returned"] = python_object(
-                        thread, address, self.minors.get(process) in (12, 13)
+                        thread, address, self.minors.get(process) in CURRENT_FRAME
                     )
                 # 引数のモデルは、戻る時点でも読む（推論の前後で、重みとモードが変わったか）
                 call["argumentsAfter"] = {
@@ -751,15 +785,22 @@ class PythonCalls:
         return process in self.maps_seen
 
     def innermost(self, thread: int) -> int | None:
-        """スレッドで実行中の、一番内側の呼び出し（calls の番号）。"""
-        return (self.open_calls.get(thread) or [None])[-1]
+        """スレッドで実行中の、一番内側の、実験コードの関数の呼び出し（calls の番号）。"""
+        return next(
+            (
+                number
+                for number, _ in reversed(self.open_calls.get(thread, []))
+                if not self.calls[number]["external"]
+            ),
+            None,
+        )
 
     def current_function(self, thread: int) -> str | None:
         """スレッドが今、実行している関数。実験コードの中の、一番内側の呼び出し。"""
         # 呼び出しを観測しているプロセス（3.12 以降）では、そのスレッドで実行中の呼び出しから決める（py-spy を使わない）
         if process_of(thread) in self.maps_seen:
-            stack = self.open_calls.get(thread)
-            return self.calls[stack[-1]]["function"] if stack else None
+            innermost = self.innermost(thread)
+            return None if innermost is None else self.calls[innermost]["function"]
         own = [
             frame
             for frame in python_stack(thread)
@@ -780,6 +821,36 @@ class PythonCalls:
             "unrecognizedTrampolines": sorted(self.unrecognized),
         }
 
+    def _minor_of(self, thread: int, process: int) -> int | None:
+        if process not in self.minors:
+            self.minors[process] = python_minor(thread)
+        return self.minors[process]
+
+    def _called_from_own(self, thread: int, process: int, thread_state: int) -> bool:
+        """入口で止まったとき、呼んだ側の関数（まだ、いまの枠のまま）が、実験コードのものか。"""
+        address = thread_state
+        try:
+            for offset in CURRENT_FRAME[self.minors[process]]:
+                address = read_word(thread, address + offset)
+            file = python_object(
+                thread, read_word(thread, read_word(thread, address) + CODE_FILE), True
+            )
+        except (OSError, struct.error):
+            return False
+        return self._is_own(thread, str((file or {}).get("value")))
+
+    def _is_own(self, thread: int, file: str) -> bool:
+        path = os.path.join(link(f"/proc/{thread}/cwd"), file)
+        return os.path.realpath(path).startswith(self.code_paths)
+
+    def _is_called_library(self, thread: int, name: str) -> bool:
+        """実験コードが呼んでいる名前の関数か。クラスを呼ぶと、__init__ が動く。"""
+        parts = name.removesuffix(".__init__").split(".")
+        return (
+            parts[-1] in self.called_names
+            and self._minor_of(thread, process_of(thread)) in CURRENT_FRAME
+        )
+
     def _breakpoints_of(self, process: int) -> tuple[dict, dict]:
         # fork で作られたプロセスは、親のメモリ（置いた印も）を写して持つので、親の表を写す
         if process not in self.entries:
@@ -795,7 +866,7 @@ class PythonCalls:
         return self.entries[process], self.returns[process]
 
     def _place_breakpoints(self, thread: int, data: bytes) -> None:
-        """Python が書いた、トランポリンの一覧の行（<場所> <大きさ> py::<関数>:<ファイル>）を読み、実験コードの関数に、印を置く。"""
+        """Python が書いた、トランポリンの一覧の行（<場所> <大きさ> py::<関数>:<ファイル>）を読み、実験コードの関数と、実験コードが呼んでいる名前の、ライブラリの関数に、印を置く。"""
         process = process_of(thread)
         self.maps_seen.add(process)
         lines = (self.map_rest.pop(process, "") + data.decode(errors="replace")).split(
@@ -808,9 +879,14 @@ class PythonCalls:
             if not found or found[3].split(".")[-1].startswith("<"):
                 continue  # <module>、<lambda>、<genexpr> など
             file = os.path.realpath(os.path.join(link(f"/proc/{thread}/cwd"), found[4]))
-            if not file.startswith(self.code_paths):
-                continue
             code, function = int(found[1], 16), f"{Path(file).stem}.{found[3]}"
+            external = not file.startswith(self.code_paths)
+            if external:
+                library = LIBRARY_FILE.search(file)
+                if not library or not self._is_called_library(thread, found[3]):
+                    continue
+                module = library[1].removesuffix("/__init__").replace("/", ".")
+                function = f"{module}.{found[3]}"
             content = read_bytes(thread, code, int(found[2], 16))
             known = next(
                 (
@@ -828,5 +904,5 @@ class PythonCalls:
             offset, return_offset, shape = known
             write_bytes(thread, code + offset, BREAKPOINT)
             write_bytes(thread, code + offset + return_offset, BREAKPOINT)
-            entry_table[code + offset] = (function, file, found[3], shape)
+            entry_table[code + offset] = (function, file, found[3], shape, external)
             return_table[code + offset + return_offset] = (function, shape)
