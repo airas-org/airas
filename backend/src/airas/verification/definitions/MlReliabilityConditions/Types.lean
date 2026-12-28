@@ -285,7 +285,8 @@ structure External where
   crate : String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
 
-/-- 定理が頼る、証明せずに受け入れた自作の関数（つなぎの関数が受け取る trait の実装のメソッドと、Lean に変換できない外部の関数の呼び出しを、切り出したもの）。 -/
+/-- 定理が頼る、中身の分からない関数を包む自作の関数（つなぎの関数が受け取る trait の実装のメソッドと、Lean に変換できない外部の関数の呼び出しを、切り出したもの）。
+境目の形の定理があるものは、渡すだけであることを Lean で証明している。無いものは、証明せずに受け入れている。 -/
 structure AcceptedFunction where
   /-- Lean での名前 -/
   name : String
@@ -299,6 +300,8 @@ structure AcceptedFunction where
   passed : List String
   /-- 外部の関数の呼び出しのほかの文 -/
   otherStatements : List String
+  /-- 受け取った値を、そのままの順で外部の関数に渡し、結果をそのまま返すことの、境目の形（InterfaceContract）の定理の名前。証明できていなければ空 -/
+  interfaceTheorem : String
   /-- 仕様 S に反していないかの、LLM as a judge の判定 -/
   judgement : CodeJudgement
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
@@ -313,7 +316,7 @@ structure ImplementationProof where
   specificationCheck : SpecificationCheck
   /-- 定理の名前 -/
   theoremName : String
-  /-- 定理の形。部品の形（Implements）、つなぎの形（CallsAsSpecified）、どちらでもなければ空 -/
+  /-- 定理の形。部品の形（ImplementationContract）、つなぎの形（PipelineContract）、どちらでもなければ空 -/
   form : String
   /-- 定理の式 -/
   statement : String

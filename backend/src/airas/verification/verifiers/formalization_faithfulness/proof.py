@@ -1,8 +1,9 @@
 """Rust の実装が仕様 S のとおりであることの、証明の検査。
 
 宣言した commit の Rust を Aeneas で Lean に変換し直して、commit した Lean（verification/lean/Generated）と比べ、証明のファイル（verification/lean/Proofs）の定理を Lean に問い合わせる。
-実装 ste.smape の定理は、Proofs/ste.lean の Proofs.ste.smape_eq_spec。定理は、部品の形（Specifications.Implements）か、つなぎの形（Specifications.CallsAsSpecified）で書く。
-つなぎは、外部の関数と部品を、trait を通して呼ぶ。定理は、trait に渡した値と順番を言うので、trait の実装が、受け取った値を 1 つの関数に渡すだけかは、Rust のコードから機械的に読む。
+実装 ste.smape の定理は、Proofs/ste.lean の Proofs.ste.smape_eq_spec。定理は、部品の形（Specifications.ImplementationContract）か、つなぎの形（Specifications.PipelineContract）で書く。
+つなぎは、部品をじかに呼び、外部の関数を、trait を通して呼ぶ。定理は、trait に渡した値と順番を言うので、trait の実装が、受け取った値を 1 つの関数に渡すだけかは、
+境目の形（Specifications.InterfaceContract）の定理（src/ask.rs のメソッド send なら、Proofs.ask.send_interface）で確かめる。Lean に変換できないメソッドには定理を書けないので、Rust のコードから機械的に読む。
 定理が頼る公理は、変換のときの名前の表で、外部の関数と型、証明せずに受け入れた自作の関数、それ以外に分ける。それ以外に頼る定理は、証明として数えない。
 証明できていない実装には、その理由を付ける（木では未検証になる）。仕様と違うと言っているのではない。
 外部のクレートは検証せず、定理が頼るものの名前と版を出す（木では、信頼したものとして並ぶ）。
@@ -26,8 +27,8 @@ from airas.verification.verifiers.lean import code_specification
 STANDARD_AXIOMS = ("propext", "Classical.choice", "Quot.sound")
 STANDARD_LIBRARY = ("core", "alloc", "std")
 FORMS = {
-    "Implements": "部品の形（Implements）",
-    "CallsAsSpecified": "つなぎの形（CallsAsSpecified）",
+    "ImplementationContract": "部品の形（ImplementationContract）",
+    "PipelineContract": "つなぎの形（PipelineContract）",
 }
 AGREEMENTS = ("Specifications.Exactly", "Specifications.Within")
 PRINT_PROOF = Path(__file__).parent / "print_proof.lean"
@@ -128,13 +129,14 @@ def classify_axioms(
     converted: dict,
     crates: dict[str, dict],
     declared: list[str],
+    interfaces: dict[tuple, str],
 ) -> dict:
     """定理が頼る公理を、名前の表で分ける。externals は外部の関数と型、accepted は証明せずに受け入れた自作の関数、
     externC は自作の宣言で呼ぶ外部の C の関数、others はそれ以外（externC と others は、証明として数えない）、
     functions は、定理がじかに頼る、外部の関数と受け入れた関数、crates は頼る外部のクレート（名前と版）、standardLibrary は頼る Rust の標準ライブラリのクレート。
     methods は、つなぎの関数が受け取る trait の実装のメソッド（trait_methods）。受け入れた関数として、accepted に足す。
     受け入れた自作の関数が呼ぶ外部の関数も、externals に入れる（公理の一覧には出ないため）。クレートが分からないものは unknownCalls。
-    converted は変換の結果（conversion.convert）、crates は direct_crates の値、declared は宣言したクレート。"""
+    converted は変換の結果（conversion.convert）、crates は direct_crates の値、declared は宣言したクレート、interfaces は、メソッドの場所 → 証明になっている、境目の形の定理の名前。"""
     keys = ("externals", "accepted", "externC", "others", "functions", "crates")
     found: dict = {key: [] for key in (*keys, "standardLibrary", "unknownCalls")}
     table = converted["table"]
@@ -164,7 +166,12 @@ def classify_axioms(
     def accept(lean_name: str, function: dict) -> None:
         hidden = ("file", "lines", "called", "trait")
         shown = {key: value for key, value in function.items() if key not in hidden}
-        found["accepted"].append({"name": lean_name} | shown)
+        place = (function["file"], tuple(function["lines"]))
+        found["accepted"].append(
+            {"name": lean_name}
+            | shown
+            | {"interfaceTheorem": interfaces.get(place, "")}
+        )
         found["unknownCalls"] += [
             called
             for called in function["called"]
@@ -218,30 +225,80 @@ def classify_axioms(
         elif kind != "types":
             found["functions"].append(axiom)
     for method in methods:
-        place = (method["file"], tuple(method["lines"]))
-        names = [
-            lean_name
-            for lean_name, (kind, entry) in table.items()
-            if kind == "functions"
-            and entry["is_local"]
-            and place
-            == (
-                entry["source"]["file"],
-                (entry["source"]["begin_line"], entry["source"]["end_line"]),
-            )
-        ]
-        accept(names[0] if len(names) == 1 else "", method)
+        accept(lean_name_at(table, method) or "", method)
     return found | {
         "crates": sorted(set(found["crates"])),
         "standardLibrary": sorted(set(found["standardLibrary"])),
     }
 
 
+def lean_name_at(table: dict, function: dict) -> str | None:
+    """自作の関数 function（file、lines）の、Lean での名前。同じ場所に関数が 1 つでなければ None。"""
+    place = (function["file"], tuple(function["lines"]))
+    names = [
+        lean_name
+        for lean_name, (kind, entry) in table.items()
+        if kind == "functions"
+        and entry["is_local"]
+        and place
+        == (
+            entry["source"]["file"],
+            (entry["source"]["begin_line"], entry["source"]["end_line"]),
+        )
+    ]
+    return names[0] if len(names) == 1 else None
+
+
+def interface_questions(converted: dict) -> dict[str, tuple[tuple, str, str]]:
+    """trait の実装のメソッドごとの、境目の形の定理の名前 → （メソッドの場所、Lean での名前、呼ぶ外部の関数の Lean での名前）。
+    Lean に名前が無いメソッドと、外部の関数を 1 つだけ呼ぶのでないメソッドには、定理を書けない。"""
+    table = converted["table"]
+    outside = {
+        entry["rust_name"]: lean_name
+        for lean_name, (kind, entry) in table.items()
+        if kind == "functions" and not entry["is_local"]
+    }
+    questions = {}
+    for method in converted["methods"]:
+        wrapper = lean_name_at(table, method)
+        if wrapper and len(method["called"]) == 1 and method["called"][0] in outside:
+            short = method["rustName"].rsplit("::", 1)[-1]
+            theorem = f"{PROOFS_MODULE}.{Path(method['file']).stem}.{short}_interface"
+            place = (method["file"], tuple(method["lines"]))
+            questions[theorem] = (place, wrapper, outside[method["called"][0]])
+    return questions
+
+
+def interface_proved(answer: dict | str, outside: str, converted: dict) -> bool:
+    """境目の形の定理が、メソッドが、受け取った値を外部の関数 outside に渡すだけであることの、証明になっているか。
+    頼ってよい公理は、標準の公理、outside、外部の型。"""
+    if isinstance(answer, str) or answer["form"] != "InterfaceContract":
+        return False
+    table = converted["table"]
+    floats = [f"{converted['name']}.{f}" for f in conversion.FLOATS]
+
+    def allowed(axiom: str) -> bool:
+        kind, entry = table.get(axiom, ("", None))
+        return (
+            axiom in (*STANDARD_AXIOMS, outside, *floats)
+            or entry is not None
+            and kind == "types"
+            and not entry["is_local"]
+        )
+
+    return (
+        answer["wrapperIsFunction"]
+        and answer["outsideIsFunction"]
+        and not answer["binders"]
+        and all(allowed(axiom) for axiom in answer["axioms"])
+    )
+
+
 def trait_methods(
-    taken_types: list[str], converted: dict, parts: set[str]
+    taken_types: list[str], converted: dict
 ) -> tuple[list[dict], list[str]]:
     """つなぎの関数が受け取る自作の trait の、実装のメソッド（受け入れた関数と同じ形）と、つなぎの証明にならない理由。
-    taken_types は関数が受け取る型の Lean での名前、parts は宣言した実装の Rust での名前。"""
+    taken_types は関数が受け取る型の Lean での名前。"""
     table = converted["table"]
     traits = {
         entry["rust_name"]
@@ -255,7 +312,7 @@ def trait_methods(
             called
             for method in methods
             for called in method["called"]
-            if called.startswith(f"{converted['name']}::") and called not in parts
+            if called.startswith(f"{converted['name']}::")
         }
     )
     reasons = []
@@ -265,7 +322,7 @@ def trait_methods(
         )
     if unknown:
         reasons.append(
-            f"trait の実装が、宣言した実装でない自作の関数を呼ぶ: {'、'.join(unknown)}"
+            f"trait の実装が、自作の関数を呼ぶ（部品は、trait を通さずに、じかに呼ぶ）: {'、'.join(unknown)}"
         )
     return methods, reasons
 
@@ -307,7 +364,7 @@ def read_answers(lean_output: str, password: str) -> dict[str, dict | None]:
 
 
 def ask_lean(questions: dict[str, tuple[str, str]]) -> dict[str, dict | str]:
-    """定理ごとの、Lean の答え。答えが無ければ、その理由の文。questions は、定理の名前 → （Rust から変換した関数、仕様の名前）。"""
+    """定理ごとの、Lean の答え。答えが無ければ、その理由の文。questions は、定理の名前 → （Rust から変換した関数、仕様か、包まれる関数の名前）。"""
     modules = {theorem: ".".join(theorem.split(".")[:2]) for theorem in questions}
     failed: dict[str, str] = {}
     for module in sorted(set(modules.values())):
@@ -328,8 +385,8 @@ def ask_lean(questions: dict[str, tuple[str, str]]) -> dict[str, dict | str]:
     path.write_text(
         f"import Lean\nimport Declarations\n{imports}\n\n{PRINT_PROOF.read_text(encoding='utf-8')}\n"
         + "\n".join(
-            f'#print_proof "{password}" "{theorem}" "{function}" "Specifications.{specification}"'
-            for theorem, (function, specification) in asked.items()
+            f'#print_proof "{password}" "{theorem}" "{function}" "{other}"'
+            for theorem, (function, other) in asked.items()
         )
         + "\n",
         encoding="utf-8",
@@ -362,7 +419,7 @@ def unproved_reasons(
     form = answer["form"]
     if form not in FORMS:
         return [
-            "定理の式が、部品の形（Specifications.Implements）でも、つなぎの形（Specifications.CallsAsSpecified）でもない"
+            "定理の式が、部品の形（Specifications.ImplementationContract）でも、つなぎの形（Specifications.PipelineContract）でもない"
         ]
     # 総称の関数の定理は、型と、trait の実装（Rust から変換した Lean か、Aeneas のライブラリのもの）を、先頭の ∀ で受け取る
     if any(
@@ -378,17 +435,17 @@ def unproved_reasons(
         )
     elif answer["functionModule"] not in modules:
         reasons.append(f"{function} が、Aeneas が出した Lean のものでない")
-    if form == "Implements":
+    if form == "ImplementationContract":
         if not answer["specificationIsDeclared"]:
             reasons.append(
                 f"定理の式の仕様が、宣言した仕様 Specifications.{specification} でない"
             )
-        if answer["agreement"] not in AGREEMENTS:
-            reasons.append(f"一致の意味が、{'、'.join(AGREEMENTS)} のどちらでもない")
     elif not answer["specifiedMentionsSpecification"]:
         reasons.append(
             f"定理の式の正本の側に、宣言した仕様 Specifications.{specification} が出てこない"
         )
+    if answer["agreement"] not in AGREEMENTS:
+        reasons.append(f"一致の意味が、{'、'.join(AGREEMENTS)} のどちらでもない")
     if classified["functions"]:
         reasons.append(
             "外部の関数か、受け入れた自作の関数を、trait を通さずに呼ぶ（つなぎの形で、trait を通して呼ぶ）"
@@ -449,10 +506,23 @@ def _crate_checks(
         )
         for name, check in checks.items()
     }
-    parts = {function.replace(".", "::") for function, _ in questions.values()}
+    wrappers = interface_questions(converted) if converted is not None else {}
     answers = ask_lean(
-        {checks[name]["theoremName"]: question for name, question in questions.items()}
+        {
+            checks[name]["theoremName"]: (function, f"Specifications.{specification}")
+            for name, (function, specification) in questions.items()
+        }
+        | {
+            theorem: (wrapper, outside)
+            for theorem, (_, wrapper, outside) in wrappers.items()
+        }
     )
+    interfaces = {
+        place: theorem
+        for theorem, (place, _, outside) in wrappers.items()
+        if converted is not None
+        and interface_proved(answers[theorem], outside, converted)
+    }
     for name, check in checks.items():
         answer = answers[check["theoremName"]]
         reasons = [different] if different else []
@@ -473,8 +543,8 @@ def _crate_checks(
             # 変換し直せなかったときは、名前の表が無く、公理を分けられない（理由は、もう付いている）
             if converted is not None:
                 methods, missing = (
-                    trait_methods(answer["takenTypes"], converted, parts)
-                    if answer["form"] == "CallsAsSpecified"
+                    trait_methods(answer["takenTypes"], converted)
+                    if answer["form"] == "PipelineContract"
                     else ([], [])
                 )
                 reasons += missing
@@ -484,6 +554,7 @@ def _crate_checks(
                     converted,
                     crates,
                     declared[name]["crates"],
+                    interfaces,
                 )
                 reasons += unproved_reasons(
                     answer, *questions[name], modules, classified

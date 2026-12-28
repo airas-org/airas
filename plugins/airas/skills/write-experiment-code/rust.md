@@ -1,7 +1,7 @@
 # Rust
 
-The rules for the code and its proofs (parts and connections, the two
-forms of a theorem, which crates to use and to declare, the names of
+The rules for the code and its proofs (parts, wrappers and connections,
+the three forms of a theorem, which crates to use and to declare, the names of
 the theorems, the axioms a proof may use) are in `AGENTS.md`
 (実験コードの書き方).
 This file holds only how the steps of `SKILL.md` are done.
@@ -15,21 +15,28 @@ not go through because the Rust differs from the specification, change
 the Rust.
 
 A part computes without calling an outside function. A connection calls
-parts and outside functions in order, all of them through a `trait`
-whose methods take `&mut self`. The proof shows which
-functions are called, in which order and with which values; it says
-nothing about what they return.
+parts and outside functions in order: a part directly, an outside
+function through a `trait` whose methods take `&mut self`. The proof of
+a connection shows which outside functions are called, in which order
+and with which values, and that the value it returns is the one the
+specification makes from the same answers. It says nothing about what
+the outside functions return.
 
 Put the implementation of the trait in a file reachable from
-`src/lib.rs`. Each of its methods does one thing: it passes the
-arguments it received, in the same order, to one function (an outside
-function, or a part that has its own proof) and returns its result.
-Lean does not see these methods. They are checked mechanically and by
-the LLM judge.
+`src/lib.rs`. Each of its methods is a wrapper: it passes the arguments
+it received, in the same order, to one outside function and returns its
+result. It calls no function of your own. When Aeneas converts a
+wrapper, prove that it only passes (step 4). A wrapper Aeneas cannot
+convert is checked mechanically instead. The LLM judge reads every
+wrapper.
 
-One connection joins the steps (`run` in `src/pipeline.rs`, for
-example) and returns the values of the results file. `src/main.rs`
-holds nothing else: it calls that function and writes what it returned.
+A function that calls wrappers is a connection, whatever its size: a
+loop that asks a model until it is done, and the function that joins
+all the steps (`run` in `src/pipeline.rs`, for example). Prove the
+small ones first and use their theorems in the proof of the one that
+calls them. The top one returns the values of the results file.
+`src/main.rs` holds nothing else: it calls that function and writes
+what it returned.
 
 The observation records the calls written in the experiment code: every
 function of your own files, and the functions of external crates they
@@ -85,20 +92,34 @@ machine.
    They are there even when the run failed at the proofs. Commit them
    as they came.
 4. Write the proofs about the converted functions in
-   `verification/lean/Proofs/` and push. A theorem has one of two forms
-   (`ProofForms.lean`); in another form it is unverified.
+   `verification/lean/Proofs/` and push. A theorem has one of three
+   forms (`ProofForms.lean`); in another form it is unverified.
    - A part:
-     `Specifications.Implements <specification> <converted function> <input> <agreement>`.
+     `Specifications.ImplementationContract <specification> <converted function> <input> <agreement>`.
      The agreement is `Specifications.Exactly <read>`, or
      `Specifications.Within <digits> <read>` for a value with decimals
      (the difference is at most one unit of the last digit).
+   - A wrapper (the method `send` of `src/ask.rs` has the theorem
+     `Proofs.ask.send_interface`):
+     `Specifications.InterfaceContract <converted method> <converted outside function>`.
+     Both are written as bare names. It holds when the method passes
+     what it received after `self`, in the same order, and returns the
+     result with `self` unchanged; the proof is then `fun _ _ => rfl`,
+     with one `_` for `self` and one for each argument. A wrapper
+     without this theorem is listed in the tree as accepted without
+     proof.
    - A connection:
-     `Specifications.CallsAsSpecified <converted function> <behavior of the specification>`.
+     `Specifications.PipelineContract <converted function> <behavior of the specification> <agreement>`.
      The proof file lists the functions Lean cannot see, and stands
      `Specifications.callOpaqueFunction` in for each of them on both
      sides: in an implementation of the converted trait, and in the
-     operations of the specification. Name the crates
-     the trait's implementation calls in the `crates` of the
+     operations of the specification. The theorem starts from any
+     history and says the state after it (the history, and what the
+     functions will return next) equals the specification's, so the
+     theorem of a smaller connection applies inside the
+     proof of the one that calls it; apply the theorem of each part and
+     each smaller connection in the order the Rust calls them. Name the
+     crates the trait's implementation calls in the `crates` of the
      implementation's declaration.
 
    In a file that imports Aeneas, `name` is a keyword: do not use it as
