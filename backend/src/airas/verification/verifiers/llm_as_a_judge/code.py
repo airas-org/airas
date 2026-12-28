@@ -45,7 +45,7 @@ You are given that function, its file, the Lean definitions that say which opera
 Judge only that function: does it do the operation of the specification that the definitions use it for?"""
 ACCEPTED_CHECKED = """- that the rest of the step function follows the specification, and gives this function the values the specification gives to the operation;
 - that this function only calls one other function, passes the arguments it received in the order it received them, and returns what it returns;
-- that the called function is a step with its own proof, or belongs to a crate the study declared. Trust its internals, but judge whether it is the right function for the operation."""
+- that the called function belongs to a crate the study declared. Trust its internals, but judge whether it is the right function for the operation."""
 INSTRUCTION = f"""You are reviewing experiment code against its formal specification. Mechanical checks have already run. You judge only what they cannot decide.
 
 The specification is written in Lean 4. It has a configuration (library parts and setting values), an input, an output, ranges, a behavior (the logic that gives the output
@@ -88,12 +88,13 @@ specification values that the theorem uses.
 The theorem is about a step function of an experiment, written in Rust. Aeneas translated the function to Lean mechanically: `f x = .ok r` means that the
 function returned the value `r` for the input `x`. The specification has a configuration, an input, an output, ranges, and a behavior (the logic that gives the
 output from the configuration and the input). The theorem has one of two forms, and this has already been checked mechanically.
-- `Implements S rust input agrees`: for every argument `x`, if `rust x` returns a value `y`, then `agrees y (S.behavior S.configuration (input x))`.
+- `ImplementationContract S rust input agrees`: for every argument `x`, if `rust x` returns a value `y`, then `agrees y (S.behavior S.configuration (input x))`.
   `input` converts the Rust arguments to the input of the specification. `agrees` is `Exactly read` (`read y` equals the output) or `Within digits read`
   (`read y` is the integer `value × 10^digits`, and `read y / 10^digits` is within `1 / 10^digits` of the output). `rust` may wrap the translated function, for
   example to pass a tuple of arguments or to convert the returned value.
-- `CallsAsSpecified rust specified`: for every argument `x` and whatever the called functions answer, if `rust x` runs to the end, then the functions it called and the
-  values it passed, in the order of the calls, are those of `specified x`. Some functions have a body that Lean cannot see. The theorem stands
+- `PipelineContract rust specified agrees`: for every argument `x` and whatever the called functions answer, if `rust x` returns a value `y`, then the functions it
+  called and the values it passed, in the order of the calls, are those of `specified x`, and `agrees y o` holds for the value `o` that `specified x` makes from the
+  same answers. `agrees` is `Exactly read` or `Within digits read`, as above. Some functions have a body that Lean cannot see. The theorem stands
   `callOpaqueFunction (Call.f values)` in for them, which adds the call to a history and returns the answer: in an implementation of the Rust trait given to `rust`, and
   in the operations given to the specification. `specified` gives the behavior of the specification the Rust arguments.
 Rust values and specification values have different types, so the theorem relates them with conversions: `input`, the `read` of `agrees`, the

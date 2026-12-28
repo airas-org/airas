@@ -45,26 +45,39 @@ SOURCES = {
     "src/http.rs": "pub fn send(x: u64) -> u64 { ureq::get(x) }\n",
 }
 ANSWER = {
-    "statement": "Implements steSpec (fun x => sci_gym.ste.ste x) …",
+    "statement": "ImplementationContract steSpec (fun x => sci_gym.ste.ste x) …",
     "definitions": [{"module": "Proofs.ste", "start": 2, "end": 3}],
     "axioms": ["propext", "Quot.sound"],
     "functionModule": "Generated.SciGym",
-    "form": "Implements",
+    "form": "ImplementationContract",
     "binders": [],
     "rustMentionsFunction": True,
     "specificationIsDeclared": True,
     "agreement": "Specifications.Exactly",
 }
 CONNECTION = {
-    "statement": "CallsAsSpecified (fun x => sci_gym.ask.ask x) …",
+    "statement": "PipelineContract (fun x => sci_gym.ask.ask x) …",
     "definitions": [],
     "axioms": ["sci_gym.rustls.Error"],
     "takenTypes": ["sci_gym.ask.Outside", "sci_gym.ask.Answer"],
     "functionModule": "Generated.SciGym",
-    "form": "CallsAsSpecified",
+    "form": "PipelineContract",
     "binders": ["Sort", "Generated.SciGym"],
     "rustMentionsFunction": True,
     "specifiedMentionsSpecification": True,
+    "agreement": "Specifications.Exactly",
+}
+# trait の実装のメソッド send が、ureq::get に渡すだけであることの定理
+INTERFACE = {
+    "statement": "InterfaceContract sci_gym.Session.send sci_gym.ureq.get",
+    "definitions": [],
+    "axioms": ["sci_gym.ureq.get", "sci_gym.rustls.Error"],
+    "takenTypes": [],
+    "functionModule": "Generated.SciGym",
+    "form": "InterfaceContract",
+    "binders": [],
+    "wrapperIsFunction": True,
+    "outsideIsFunction": True,
 }
 
 
@@ -95,6 +108,13 @@ ACCEPTED = {
     "passed": ["name", "value"],
     "otherStatements": [],
 }
+SEND = {
+    "rustName": "sci_gym::{impl}::send",
+    "call": "ureq::get(x)",
+    "received": ["x"],
+    "passed": ["x"],
+    "otherStatements": [],
+}
 PART = {
     "rustName": "sci_gym::{impl}::ste",
     "call": "sci_gym::ste::ste(x)",
@@ -120,10 +140,10 @@ CONVERTED: dict = {
         {
             "file": "src/ask.rs",
             "lines": (14, 16),
-            "called": ["sci_gym::ste::ste"],
+            "called": ["ureq::get"],
             "trait": "sci_gym::ask::Outside",
         }
-        | PART,
+        | SEND,
         {
             "file": "src/ask.rs",
             "lines": (18, 20),
@@ -139,7 +159,10 @@ CONVERTED: dict = {
         "sci_gym.alloc.vec.Vec.leak": ("functions", _entry("alloc::vec::{impl}::leak")),
         "sci_gym.Session.pass": ("functions", _entry("sci_gym::{impl}::pass", (4, 6))),
         "sci_gym.c_abs": ("functions", _entry("sci_gym::c_abs", (8, 8))),
-        "sci_gym.Session.ste": ("functions", _entry("sci_gym::{impl}::ste", (14, 16))),
+        "sci_gym.Session.send": (
+            "functions",
+            _entry("sci_gym::{impl}::send", (14, 16)),
+        ),
         "sci_gym.ask.Outside": (
             "trait_decls",
             _entry("sci_gym::ask::Outside", (1, 2)),
@@ -163,7 +186,13 @@ def lean(monkeypatch, tmp_path):
         (folder / path).write_text(text, encoding="utf-8")
     answers = ANSWERS
     answers.clear()
-    answers.update({"Proofs.ste.ste_eq_spec": ANSWER, "Proofs.ask.ask_eq_spec": None})
+    answers.update(
+        {
+            "Proofs.ste.ste_eq_spec": ANSWER,
+            "Proofs.ask.ask_eq_spec": None,
+            "Proofs.ask.send_interface": None,
+        }
+    )
 
     def convert(crate, metadata, destination):
         (destination / "SciGym.lean").write_text("-- sci_gym", encoding="utf-8")
@@ -232,7 +261,7 @@ def test_a_proved_implementation_has_no_reason_and_the_other_says_what_is_missin
 ):
     (ste, ask), locked = proof.proof_checks(SOURCES, declared)
     assert ste["unprovedReasons"] == [] and ste["convertedAgain"]
-    assert ste["form"] == "部品の形（Implements）"
+    assert ste["form"] == "部品の形（ImplementationContract）"
     assert ste["axioms"] == ["propext", "Quot.sound"]
     assert ste["definitions"] == ["def value (x : ℕ) :=\n  x"]
     assert ste["crates"] == [] and ste["externals"] == [] and ste["accepted"] == []
@@ -284,7 +313,7 @@ NOTHING: dict[str, list] = {
 @pytest.mark.parametrize(
     ("changed", "others", "reason"),
     [
-        ({"form": ""}, [], "部品の形（Specifications.Implements）でも"),
+        ({"form": ""}, [], "部品の形（Specifications.ImplementationContract）でも"),
         ({"binders": ["Sort", "Init.Prelude"]}, [], "先頭の ∀ に"),
         ({"rustMentionsFunction": False}, [], "関数 a.f が出てこない"),
         ({"functionModule": "Proofs.ste"}, [], "Aeneas が出した Lean のものでない"),
@@ -308,9 +337,8 @@ def test_a_theorem_that_does_not_prove_the_implementation_has_a_reason(
 def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
     ANSWERS["Proofs.ask.ask_eq_spec"] = CONNECTION
     (_, ask), _ = proof.proof_checks(SOURCES, declared)
-    assert (
-        ask["unprovedReasons"] == [] and ask["form"] == "つなぎの形（CallsAsSpecified）"
-    )
+    assert ask["unprovedReasons"] == []
+    assert ask["form"] == "つなぎの形（PipelineContract）"
     # rustls は、宣言した ureq を通して入るクレートなので、ureq のものに数える
     assert ask["externals"] == [
         {
@@ -320,10 +348,12 @@ def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
         },
         # 受け入れた関数の中で呼ぶ外部の関数。宣言していないクレートでも、数える
         {"name": "", "rustName": SET_ITEM, "crate": "pyo3"},
+        {"name": "", "rustName": "ureq::get", "crate": "ureq"},
     ]
+    # 境目の形の定理が無いので、どちらも、証明せずに受け入れたもの
     assert ask["accepted"] == [
-        {"name": "sci_gym.Session.pass"} | ACCEPTED,
-        {"name": "sci_gym.Session.ste"} | PART,
+        {"name": "sci_gym.Session.pass"} | ACCEPTED | {"interfaceTheorem": ""},
+        {"name": "sci_gym.Session.send"} | SEND | {"interfaceTheorem": ""},
     ]
     assert ask["crates"] == ["pyo3 0.30.1", "rustls 0.23.1", "ureq 3.6.0"]
     assert ask["standardLibrary"] == []
@@ -347,7 +377,7 @@ def test_the_axioms_of_a_theorem_are_sorted_by_the_name_table(lean, declared):
 )
 def test_what_a_theorem_may_rely_on_depends_on_its_form(answer, axiom, reason):
     crates = proof.direct_crates(METADATA)
-    classified = proof.classify_axioms([axiom], [], CONVERTED, crates, ["ureq"])
+    classified = proof.classify_axioms([axiom], [], CONVERTED, crates, ["ureq"], {})
     reasons = proof.unproved_reasons(
         answer, "a.f", "s", {"Generated.SciGym"}, classified
     )
@@ -357,19 +387,53 @@ def test_what_a_theorem_may_rely_on_depends_on_its_form(answer, axiom, reason):
         assert classified["externals"][0]["crate"] == "alloc"
 
 
-def test_the_implementations_of_the_trait_must_be_in_the_library_and_call_proved_parts():
+def test_the_implementations_of_the_trait_must_be_in_the_library_and_call_no_own_function():
     taken = CONNECTION["takenTypes"]
-    methods, reasons = proof.trait_methods(taken, CONVERTED, {"sci_gym::ste::ste"})
+    methods, reasons = proof.trait_methods(taken, CONVERTED)
     assert len(methods) == 2 and reasons == []
-    _, (unknown,) = proof.trait_methods(taken, CONVERTED, set())
-    assert unknown.endswith("宣言した実装でない自作の関数を呼ぶ: sci_gym::ste::ste")
-    _, (missing,) = proof.trait_methods(taken, CONVERTED | {"methods": []}, set())
+    part = CONVERTED["methods"][2] | {"trait": "sci_gym::ask::Outside"}
+    _, (own,) = proof.trait_methods(taken, CONVERTED | {"methods": [part]})
+    assert own.endswith("じかに呼ぶ）: sci_gym::other")
+    _, (missing,) = proof.trait_methods(taken, CONVERTED | {"methods": []})
     assert missing.endswith("たどれるファイルに無い: sci_gym::ask::Outside")
+
+
+def test_a_wrapper_with_an_interface_theorem_is_proved_to_only_pass(lean, declared):
+    ANSWERS["Proofs.ask.ask_eq_spec"] = CONNECTION
+    ANSWERS["Proofs.ask.send_interface"] = INTERFACE
+    (_, ask), _ = proof.proof_checks(SOURCES, declared)
+    assert ask["unprovedReasons"] == []
+    # set_item は、名前の表に無い（Lean に変換できない）ので、定理を書けない
+    assert [f["interfaceTheorem"] for f in ask["accepted"]] == [
+        "",
+        "Proofs.ask.send_interface",
+    ]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"form": "PipelineContract"},
+        {"wrapperIsFunction": False},
+        {"outsideIsFunction": False},
+        {"binders": ["Sort"]},
+        {"axioms": ["sorryAx"]},
+        {"axioms": ["sci_gym.alloc.vec.Vec.leak"]},
+        {"axioms": ["sci_gym.hidden"]},
+    ],
+)
+def test_an_interface_theorem_must_name_the_wrapper_and_the_function_it_calls(
+    changed,
+):
+    outside = "sci_gym.ureq.get"
+    assert proof.interface_proved(INTERFACE, outside, CONVERTED)
+    assert not proof.interface_proved(INTERFACE | changed, outside, CONVERTED)
+    assert not proof.interface_proved("定理が無い", outside, CONVERTED)
 
 
 def test_an_accepted_function_that_calls_an_unknown_crate_has_a_reason():
     methods = CONVERTED["methods"][:1]
-    classified = proof.classify_axioms([], methods, CONVERTED, {}, [])
+    classified = proof.classify_axioms([], methods, CONVERTED, {}, [], {})
     assert classified["unknownCalls"] == [SET_ITEM] and classified["externals"] == []
     (reason,) = proof.unproved_reasons(
         CONNECTION, "a.f", "s", {"Generated.SciGym"}, classified
@@ -378,7 +442,7 @@ def test_an_accepted_function_that_calls_an_unknown_crate_has_a_reason():
 
 
 def test_a_float_type_added_by_the_conversion_belongs_to_the_standard_library():
-    classified = proof.classify_axioms(["sci_gym.F64"], [], CONVERTED, {}, [])
+    classified = proof.classify_axioms(["sci_gym.F64"], [], CONVERTED, {}, [], {})
     assert classified["externals"] == [
         {"name": "sci_gym.F64", "rustName": "f64", "crate": "core"}
     ]
