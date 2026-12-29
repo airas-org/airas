@@ -1059,6 +1059,10 @@ elab "#proveTree " path:str "[" given:ident,* "]" term:term : command => liftTer
   let mut givenTheorems : Array (Expr × Expr) := #[]
   for name in given.getElems do
     givenTheorems := givenTheorems.push ((← getConstInfo name.getId).type, mkConst name.getId)
+  -- 記録の定義をコンパイルできていなければ、止める。そのまま進むと native_decide が使えず、中核の計算になって、大きな記録ではメモリが尽きる
+  if let some (.defnInfo _) := (← getEnv).find? `Values.record then
+    if (IR.findEnvDecl (← getEnv) `Values.record).isNone then
+      throwError "記録の定義 Values.record を、コンパイルできていない"
   let started ← IO.monoMsNow
   let ((outcome, counts, report), state) ← (prove e 0).run { given := givenTheorems }
   IO.FS.writeFile path.getString report.toJson.compress
