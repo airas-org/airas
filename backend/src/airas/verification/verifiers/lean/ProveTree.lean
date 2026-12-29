@@ -2,7 +2,7 @@ import Lean
 import MlReliabilityConditions
 /-! ターゲット主張の木を、定理にする。真偽は、Lean の中核が確かめた定理から出す。
 
-- `#recordTerm "<フォルダ>"` は、記録を、中核が読める項（定義 Values.record）にする。行の並びは、小分けの定数に分けて足す。
+- `#recordTerm "<フォルダ>"` は、記録を、中核が読める項（定義 Values.record）にする。行の並びと、記録の欄の長い並びは、小分けの定数に分けて足す。
   フォルダは、記録の側（observation_and_record/record/record_files_for_lean.py）が、記録のファイル（values.json）から書く。
 - `#proveCombined e x y` は、行の並び e が x と y を合わせたものであることを、小分けごとに中核の計算で確かめ、定理にする。
 - `#proveTree "<書く先>" [与えた定理] T0 Values.record` は、T0 の木をたどり、節ごとに定理を足す。結果の木を JSON で、書く先のファイルに書く。
@@ -220,6 +220,34 @@ def addChunked (name : Name) (type : Expr) (items : Array Expr) (sizes : Array N
     whole := mkApp3 (mkConst ``List.append [Level.zero]) type (mkConst (blockName name k)) whole
   addDecl (.defnDecl { name, levelParams := [], type := listType type, value := whole, hints := .abbrev, safety := .safe })
 
+/-- count 個を 1,000 個ずつに分けたときの、小分けごとの数。 -/
+def thousands (count : Nat) : Array Nat :=
+  (Array.range ((count + 999) / 1000)).map fun k => min 1000 (count - k * 1000)
+
+/-- 並びの項（cons と nil だけ）の、要素の型と、要素の項。その形でなければ none。 -/
+def listItems? (value : Expr) : Option (Expr × Array Expr) := Id.run do
+  let mut items := #[]
+  let mut rest := value
+  while rest.isAppOfArity ``List.cons 3 do
+    items := items.push rest.appFn!.appArg!
+    rest := rest.appArg!
+  if rest.isAppOfArity ``List.nil 1 then return some (rest.appArg!, items) else return none
+
+/-- 構造体 struct の値の項 e の欄のうち、1,000 個を超える並びを、小分けの定数 Values.<欄の名前> に替えたもの。
+長い並びを 1 つの項のまま置くと、項の入れ子が深くなり、記録の大きさによって扱えなくなる。 -/
+def chunkLongFields (e : Expr) (struct : Name) : CoreM Expr := do
+  let fields := getStructureFields (← getEnv) struct
+  unless e.isAppOfArity (struct ++ `mk) fields.size do
+    throwError "{struct} の値の項が、コンストラクタに欄の値を渡した形でない: 先頭 {e.getAppFn}、引数 {e.getAppNumArgs} 個"
+  let mut arguments := e.getAppArgs
+  for i in [0:fields.size] do
+    if let some (type, items) := listItems? arguments[i]! then
+      if items.size > 1000 then
+        let name := `Values ++ fields[i]!
+        addChunked name type items (thousands items.size)
+        arguments := arguments.set! i (mkConst name)
+  return mkAppN e.getAppFn arguments
+
 /-- ファイルの行を読み、行の並びの定数 name として足す。行の数を返す。
 path.bin は 1 行 36 バイト（ハッシュ 32 バイト、位置 4 バイト）、path.sizes は小分けごとの行の数。 -/
 def loadRows (name : Name) (path : String) : CoreM Nat := do
@@ -244,7 +272,8 @@ def setField (e : Expr) (struct field : Name) (value : Expr) : CoreM Expr := do
 
 /-- `#recordTerm "<folder>"` は、folder の記録（record.json と、行のファイル）を読み、記録を定義 Values.record にする。
 行の並び（値の鍵ごとの行 Values.rows<記録の rows の中の番号>、学習の呼び出しのエポックの行 Values.check<c>epoch<e>）と、
-ブラックリストと照合した行のハッシュ（Values.checkedRowHashes）は、小分けの定数にする。学習の呼び出しは Values.check<c>。 -/
+ブラックリストと照合した行のハッシュ（Values.checkedRowHashes）と、記録の欄のうち 1,000 個を超える並び（Values.<欄の名前>。呼び出しなら Values.calls）は、
+小分けの定数にする。学習の呼び出しは Values.check<c>。 -/
 elab "#recordTerm " folder:str : command => liftCoreM do
   let dir := folder.getString
   let json ← match Json.parse (← IO.FS.readFile s!"{dir}/record.json") with
@@ -278,8 +307,7 @@ elab "#recordTerm " folder:str : command => liftCoreM do
     c := c + 1
   -- ブラックリストと照合した行のハッシュ（1,000 個ずつ）
   let hashes := record.agentLog.checkedRowHashes.toArray.map mkStrLit
-  let sizes := (Array.range ((hashes.size + 999) / 1000)).map fun k => min 1000 (hashes.size - k * 1000)
-  addChunked `Values.checkedRowHashes string hashes sizes
+  addChunked `Values.checkedRowHashes string hashes (thousands hashes.size)
   let agentLog ← setField (toExpr { record.agentLog with checkedRowHashes := [] }) ``MlReliabilityConditions.AgentLogCheck `checkedRowHashes (mkConst `Values.checkedRowHashes)
   -- 記録
   let stripped : Record := { record with rows := [], trainingChecks := [], agentLog := { record.agentLog with checkedRowHashes := [] } }
@@ -287,6 +315,7 @@ elab "#recordTerm " folder:str : command => liftCoreM do
   value ← setField value ``MlReliabilityConditions.Record `rows (listOf (mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) string rowList) pairs.toList)
   value ← setField value ``MlReliabilityConditions.Record `trainingChecks (listOf (mkConst ``MlReliabilityConditions.TrainingCheck) checks.toList)
   value ← setField value ``MlReliabilityConditions.Record `agentLog agentLog
+  value ← chunkLongFields value ``MlReliabilityConditions.Record
   addDecl (.defnDecl { name := `Values.record, levelParams := [], type := mkConst ``MlReliabilityConditions.Record, value, hints := .abbrev, safety := .safe })
   say s!"記録を項にした: 行 {rowCount} 個、値の鍵 {pairs.size} 個、学習の呼び出し {checks.size} 個、照合した行のハッシュ {hashes.size} 個"
 
