@@ -137,7 +137,8 @@ def prompt_template_checks(
     checks: dict[str, dict] = {}
     for call, original in zip(calls, raw, strict=False):
         arguments = original.get("arguments") or {}
-        if not ({"template", "placeholder"} <= arguments.keys()):
+        # 書き込みの無い呼び出し（ひな形を受け取って、ほかの関数に渡すだけの関数）は、照合しない
+        if not ({"template", "placeholder"} <= arguments.keys() and call["writes"]):
             continue
         template, placeholder = (
             arguments["template"].get("value"),
@@ -158,13 +159,14 @@ def prompt_template_checks(
             if key not in ("template", "placeholder")
             for text in _text_values(value)
         ]
-        for data, prompt in zip(call["arguments"], call["writes"], strict=False):
-            check["pairs"].append(([data], prompt))
+        # 組は、（呼び出しに渡されたデータの並び、プロンプト）。データが文字列だけの呼び出しは、並びが空
+        for prompt in call["writes"]:
+            check["pairs"].append((call["arguments"], prompt))
             written = builder.file_text(prompt["location"])
             if written is None or not any(
                 written == template.replace(placeholder, text) for text in texts
             ):
-                check["mismatched"].append(([data], prompt))
+                check["mismatched"].append((call["arguments"], prompt))
     return list(checks.values())
 
 
