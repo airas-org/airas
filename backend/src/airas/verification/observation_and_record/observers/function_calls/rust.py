@@ -236,7 +236,8 @@ class RustCalls:
 
     def current_function(self, thread: int) -> str | None:
         """スレッドが今、実行している関数。実験コードの中の、一番内側の呼び出し。
-        ラッパーの中なら、ライブラリの関数の中と同じく、それを呼んだ関数。"""
+        ラッパーの中なら、ライブラリの関数の中と同じく、それを呼んだ関数。
+        名指しされた関数の中なら、その関数（一番内側のもの）。名指しされた関数が、名指しされていない関数を通して読み書きしても、その関数のものになる。"""
         self._return_from_calls(thread, get_registers(thread), None)
         own = [
             entered.function
@@ -244,7 +245,8 @@ class RustCalls:
             if entered.function and not entered.function.external
         ]
         callers = [function for function in own if not function.wrapper]
-        return (callers or own)[0].name if own else None
+        named = [function for function in callers if function.name in self.named]
+        return (named or callers or own)[0].name if own else None
 
     def finish(self) -> dict:
         """呼び出しの記録（calls）と、呼び出しを見られなかった関数。"""

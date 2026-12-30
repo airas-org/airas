@@ -132,6 +132,9 @@ impl Files for Disk {
 fn write_through_wrapper<F: Files>(files: &F) {
     files.save("results/metrics.json", "3");
 }
+fn write_through_helper<F: Files>(files: &F) {
+    write_through_wrapper(files);
+}
 fn write_then_panic() {
     write_metrics(0.5);
     panic!("書いた後の失敗");
@@ -223,6 +226,7 @@ fn main() {
             read_answer();
             std::thread::spawn(|| write_metrics(2.0)).join().unwrap();
             write_through_wrapper(&Disk);
+            write_through_helper(&Disk);
         }
         "children" => {
             let program = std::env::current_exe().unwrap();
