@@ -673,11 +673,15 @@ partial def stuckChain (env : Environment) (e : Expr) (fuel : Nat) : List String
     else [s!"{struct} の {index} 番目の欄"]
   | other => [other.ctorName]
 
+/-- 命題 p の決定手続き。探すときの答えの大きさの上限を、既定の 128 から 4096 に上げる。
+並びの照合（List.Forall₂）を重ねた命題の決定手続きは、128 を超える。 -/
+def findDecidable? (p : Expr) : MetaM (Option Expr) :=
+  try some <$> synthInstance (mkApp (mkConst ``Decidable) p) (some 4096) catch _ => pure none
+
 /-- 命題 p（定理の文は statement）を、決定手続きの計算で定理にする。計算は中核がする。
 真なら定理 Proved.label、偽なら否定の定理 Refuted.label。どちらにもならなければ、その理由。 -/
 def decideByKernel (label : String) (statement p : Expr) : MetaM (Option Outcome × String) := do
-  let instance? ← try some <$> synthInstance (mkApp (mkConst ``Decidable) p) catch _ => pure none
-  let some inst := instance? | return (none, "決定手続きが無い")
+  let some inst ← findDecidable? p | return (none, "決定手続きが無い")
   let provedName := Name.mkStr `Proved label
   match ← addTheorem provedName statement (mkApp3 (mkConst ``of_decide_eq_true) p inst (boolRefl true)) leafHeartbeats with
   | none => return (some (.proved (mkConst provedName)), "")
