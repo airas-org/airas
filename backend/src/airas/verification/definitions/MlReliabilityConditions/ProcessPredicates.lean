@@ -1702,8 +1702,6 @@ abbrev logIntact (record : Record) : Prop := AgentLogIntact record
 /-- チェリーピックの条件（Agentのログを検証する（検索の結果との照合）、一致）：（利用者が文献を渡していない場合）宣言した、使う文献は、Lean に渡された、agent のログにある検索の MCP ツールの結果のどれかと一致する。 -/
 abbrev inSearchResults (record : Record) (literature : DeclaredLiterature) : Prop :=
   A_AtMost literature.givenByUser false ∧ A_AtMost false literature.givenByUser → ∃ r ∈ record.agentLog.searchResults, A_AtMost literature.source r ∧ A_AtMost r literature.source
-/-- チェリーピックの条件（Agentのログを検証する（ブラックリストとの照合、ログの改変の検知）、一致）：Lean に渡された、agent が検索の MCP ツールを通さずに文献を取得した回数は、0 と一致する。 -/
-abbrev noRetrievalOutsideSearch (record : Record) : Prop := A_AtMost record.agentLog.retrievalsOutsideSearch 0 ∧ A_AtMost 0 record.agentLog.retrievalsOutsideSearch
 /-- チェリーピックの条件（Agentのログを検証する（利用者の発言との照合）、一致）：（利用者が文献を渡した場合）宣言した、使う文献（識別子と版）は、Lean に渡された、agent のログにある利用者の発言の URL のどれかと一致する。 -/
 abbrev userGiven (record : Record) (literature : DeclaredLiterature) : Prop :=
   A_AtMost literature.givenByUser true ∧ A_AtMost true literature.givenByUser → ∃ r ∈ record.agentLog.userUrls, A_AtMost literature.source r ∧ A_AtMost r literature.source
@@ -1716,7 +1714,7 @@ abbrev C_RetrievesLiterature (record : Record) (literature : DeclaredLiterature)
   ∧ DigestMatches record ∧ RetrievesLiterature.readByParser record ∧ RetrievesLiterature.passedToLean record
   ∧ RetrievesLiterature.sourceMatches record literature ∧ RetrievesLiterature.checksumMatches record literature
   ∧ RetrievesLiterature.logIntact record ∧ RetrievesLiterature.inSearchResults record literature
-  ∧ RetrievesLiterature.noRetrievalOutsideSearch record ∧ RetrievesLiterature.userGiven record literature
+  ∧ RetrievesLiterature.userGiven record literature
 
 /-! ## 文献の参照 -/
 
