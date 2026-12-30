@@ -149,26 +149,6 @@ def search_results(calls: list[dict]) -> list[str]:
     )
 
 
-def retrievals_outside_search(calls: list[dict]) -> int:
-    """検索の MCP ツールを通さずに、文献（arXiv）を取りに行った道具の呼び出しの数（WebFetch、取得の subagent、Bash の curl と wget）。"""
-
-    def retrieves(call: dict) -> bool:
-        text = json.dumps(call["input"], ensure_ascii=False)
-        if "arxiv.org" not in text:
-            return False
-        if call["name"] == "WebFetch":
-            return True
-        if call["name"] == "Agent":
-            return call["input"].get("subagent_type") == "web-fetch"
-        return call["name"] == "Bash" and bool(
-            re.search(
-                r"\b(?:curl|wget)\b[^\n]*arxiv\.org", call["input"].get("command", "")
-            )
-        )
-
-    return sum(retrieves(call) for call in calls)
-
-
 def _user_texts(lines: list[bytes]) -> list[str]:
     """ログの、利用者の発言（道具の戻り値ではないもの）の文。"""
     texts = []
@@ -254,7 +234,6 @@ def agent_log_record(branch: dict, locations: list[str], prepared: list[dict]) -
         "checkedRowHashes": sorted(rows | lines),
         "viewedRowHashes": sorted(viewed_rows(calls, rows, lines)),
         "searchResults": search_results(calls),
-        "retrievalsOutsideSearch": retrievals_outside_search(calls),
         "userUrls": user_sources(
             [line for log_lines in logs.values() for line in log_lines]
         ),

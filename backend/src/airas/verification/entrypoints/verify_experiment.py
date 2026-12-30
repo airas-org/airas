@@ -345,7 +345,6 @@ def agent_log_check(builder: Builder) -> dict:
         "checkedRowHashes": [],
         "viewedRowHashes": [],
         "searchResults": [],
-        "retrievalsOutsideSearch": 0,
         "userUrls": [],
     }
     if builder.agent_log_branch is None:

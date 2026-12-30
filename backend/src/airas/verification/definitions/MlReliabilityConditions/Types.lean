@@ -359,8 +359,6 @@ structure AgentLogCheck where
   viewedRowHashes : List String
   /-- 検索の MCP ツールが返した文献（識別子と版） -/
   searchResults : List String
-  /-- 検索の MCP ツールを通さずに文献を取得した呼び出しの数 -/
-  retrievalsOutsideSearch : ℕ
   /-- 利用者の発言にある URL（識別子と版に直したもの） -/
   userUrls : List String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
