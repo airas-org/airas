@@ -295,7 +295,12 @@ def test_writers_and_readers(traced):
         ("read", "main.read_answer"),
         ("write", "main.write_metrics"),  # 別のスレッド
         ("write", "main.write_through_wrapper"),  # ラッパーの中
+        ("write", "main.write_through_wrapper"),
     ]
+    # 名指しされた関数が、名指しされていない関数を通して書いたものは、名指しされた関数のもの
+    named = traced("files", named=("main.write_through_helper",))
+    writers = [e["writer"] for e in named["events"] if e["operation"] == "write"]
+    assert writers[-2:] == ["main.write_through_wrapper", "main.write_through_helper"]
     calls = {call["function"]: call for call in record["calls"]}
     assert calls["main.write_then_panic"]["raised"]
     assert all("eventsAfter" in call for call in record["calls"])
