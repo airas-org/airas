@@ -177,9 +177,17 @@ abbrev failuresReported (record : Record) (implementation : DeclaredImplementati
 /-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する。 -/
 abbrev sideEffectsDeclared (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.codeChecksOf implementation).map (·.behaviorCheck.undeclaredSideEffects)) [[]] ∧ A_AtMost [[]] ((record.codeChecksOf implementation).map (·.behaviorCheck.undeclaredSideEffects))
+/-- LLM as a judge の判定の並び verdicts の節を、未検証にする理由。取れなかった判定（unobtained）があり、ほかがどれも pass のときだけ。
+fail や inconclusive があれば空で、節は偽になる。 -/
+abbrev unobtainedReasons (verdicts : List String) : List (String × String) :=
+  if verdicts.any (fun v => decide (B_Matches v "unobtained")) && verdicts.all (fun v => decide (B_Matches v "pass" ∨ B_Matches v "unobtained"))
+  then [("LLM as a judge の判定", "取れなかった")] else []
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する。 -/
 abbrev judgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.codeChecksOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.codeChecksOf implementation).map (·.judgement.verdict))
+/-- judgedPass の節を未検証にする理由。 -/
+abbrev judgedPass.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  unobtainedReasons ((record.codeChecksOf implementation).map (·.judgement.verdict))
 /-- コードの条件（形式化の忠実性検証（機械的検証）、一致）：Lean に渡された、定理（部品の形「この工程の実験コード（Rust）が値を返したなら、その値は仕様 S の振る舞いの値と一致する」か、つなぎの形「この工程の実験コード（Rust）が値を返したなら、呼んだ関数の順番と渡した値は、仕様 S の振る舞いと一致し、その値は、仕様 S の振る舞いが同じ応答から作る値と一致する」）の検査で、証明できていない理由の集まりは空の集まりと一致し、Rust から変換し直した Lean が commit したものと同じかどうかは true と一致し、定理が頼る公理のどれも、標準の公理（propext、Classical.choice、Quot.sound）、外部の関数、受け入れた自作の関数のどれかと一致する。 -/
 abbrev proved (record : Record) (implementation : DeclaredImplementation) : Prop :=
   ∃ p ∈ record.proofsOf implementation, (A_AtMost p.unprovedReasons [] ∧ A_AtMost [] p.unprovedReasons)
@@ -221,6 +229,9 @@ abbrev acceptedOnlyPass.shown (record : Record) (implementation : DeclaredImplem
 abbrev acceptedJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   ∀ p ∈ record.proofsOf implementation, ∀ f ∈ p.accepted,
     A_AtMost f.judgement.verdict "pass" ∧ A_AtMost "pass" f.judgement.verdict
+/-- acceptedJudgedPass の節を未検証にする理由。 -/
+abbrev acceptedJudgedPass.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
+  unobtainedReasons ((record.proofsOf implementation).flatMap fun p => p.accepted.map (·.judgement.verdict))
 /-- acceptedJudgedPass の節に、木が添えるもの（見出しと文）。pass でない判定と、その理由。 -/
 abbrev acceptedJudgedPass.shown (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
   (record.proofsOf implementation).flatMap fun p =>
@@ -229,10 +240,9 @@ abbrev acceptedJudgedPass.shown (record : Record) (implementation : DeclaredImpl
 /-- コードの条件（形式化の忠実性検証（LLM as a judge）、一致）：Lean に渡された、LLM as a judge の「定理の式が使う、Rust の値と仕様 S の値の対応は、どれも、Rust の値が表す値を与える」の判定は、pass と一致する。 -/
 abbrev theoremJudgedPass (record : Record) (implementation : DeclaredImplementation) : Prop :=
   A_AtMost ((record.proofsOf implementation).map (·.judgement.verdict)) ["pass"] ∧ A_AtMost ["pass"] ((record.proofsOf implementation).map (·.judgement.verdict))
-/-- theoremJudgedPass の節を未検証にする理由（判定と、その理由）。 -/
+/-- theoremJudgedPass の節を未検証にする理由。 -/
 abbrev theoremJudgedPass.unproved (record : Record) (implementation : DeclaredImplementation) : List (String × String) :=
-  ((record.proofsOf implementation).filter fun p => decide (¬ (A_AtMost p.judgement.verdict "pass" ∧ A_AtMost "pass" p.judgement.verdict))).map
-    fun p => (p.judgement.verdict, p.judgement.reason)
+  unobtainedReasons ((record.proofsOf implementation).map (·.judgement.verdict))
 /-- この工程の実験コードの定理が頼る外部のクレートは、その文書のとおりに動く。中身は検証しない。 -/
 opaque cratesBehave (record : Record) (implementation : DeclaredImplementation) : Prop
 /-- 外部のクレートの条件（公理（外部のクレート））：（外部のクレートに頼る場合）この工程の実験コードの定理が頼る外部のクレートは、その文書のとおりに動く。中身は検証せず、信頼している。 -/

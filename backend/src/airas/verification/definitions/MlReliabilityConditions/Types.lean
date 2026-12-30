@@ -248,7 +248,7 @@ structure BehaviorCheck where
 
 /-- LLM の判定。 -/
 structure CodeJudgement where
-  /-- "pass"（仕様 S に反していない）、"fail"、"inconclusive" のどれか -/
+  /-- "pass"（仕様 S に反していない）、"fail"、"inconclusive"、"unobtained"（判定が取れなかった）のどれか -/
   verdict : String
   reason : String
   deriving DecidableEq, Inhabited, Lean.FromJson, Lean.ToExpr
