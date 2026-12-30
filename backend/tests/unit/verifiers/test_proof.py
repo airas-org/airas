@@ -688,4 +688,4 @@ def test_an_accepted_function_is_judged_even_before_the_theorem_is_proved(monkey
     assert give["accepted"] == [{"name": "c.pass", "judgement": {"verdict": "pass"}}]
     assert give["judgement"] == "まだ"
     assert ste["accepted"] == [] and ste["judgement"] == {"verdict": "pass"}
-    assert broken["accepted"][0]["judgement"]["verdict"] == "inconclusive"
+    assert broken["accepted"][0]["judgement"]["verdict"] == "unobtained"

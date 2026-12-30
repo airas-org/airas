@@ -58,7 +58,7 @@ def unchecked(name: str, reason: str) -> dict:
         "convertedAgain": False,
         "unprovedReasons": [reason],
         "judgement": {
-            "verdict": "inconclusive",
+            "verdict": "unobtained",
             "reason": "証明がまだ無いので、定理の式を判定していない",
         },
         "crates": [],

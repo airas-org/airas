@@ -59,6 +59,8 @@ from airas.verification.verifiers.llm_as_a_judge.literature import literature_ju
 
 # 検証を同時に回す数。LLM の判定を同時に投げる数でもある
 CHECK_WORKERS = 8
+# LLM as a judge の判定が取れなかった（呼び出しの失敗など）ときに、記録に入れる値。節は未検証になる
+UNOBTAINED = {"verdict": "unobtained", "reason": "判定が取れなかった"}
 EMPTY_PAPER_CHECK = {
     "source": "",
     "buildCommit": "",
@@ -223,8 +225,6 @@ def proof_checks(
         ([proof.unchecked(name, "検査できなかった") for name in names], []),
     )
 
-    undecided = {"verdict": "inconclusive", "reason": "判定が取れなかった"}
-
     def accepted_judged(check: dict, function: dict) -> dict:
         kept = {k: v for k, v in function.items() if k not in ("source", "code")}
         return kept | {
@@ -236,7 +236,7 @@ def proof_checks(
                     builder.code_sources[builder.connecting_path],
                     judge_model,
                 ),
-                undecided,
+                UNOBTAINED,
             )
         }
 
@@ -254,7 +254,7 @@ def proof_checks(
             "judgement": builder.attempt(
                 f"{name}.judgement",
                 lambda: theorem_judgement(source, check, judge_model),
-                undecided,
+                UNOBTAINED,
             )
         }
 
@@ -328,7 +328,7 @@ def code_check(builder: Builder, name: str, judge_model: str) -> dict:
                 judge_model,
                 configuration.configuration_check(sources, name)["forwardedToJudge"],
             ),
-            {"verdict": "inconclusive", "reason": "判定が取れなかった"},
+            UNOBTAINED,
         ),
     }
 
