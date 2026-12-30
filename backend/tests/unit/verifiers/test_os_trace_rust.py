@@ -294,12 +294,15 @@ def test_writers_and_readers(traced):
         ("write", "main.main"),  # panic で抜けた後
         ("read", "main.read_answer"),
         ("write", "main.write_metrics"),  # 別のスレッド
+        ("write", "main.write_through_wrapper"),  # ラッパーの中
     ]
     calls = {call["function"]: call for call in record["calls"]}
     assert calls["main.write_then_panic"]["raised"]
     assert all("eventsAfter" in call for call in record["calls"])
     first = next(c for c in record["calls"] if c["function"] == "main.write_metrics")
     assert record["calls"][first["parent"]]["function"] == "main.write_then_panic"
+    saved = next(c for c in record["calls"] if c["function"] == "main.Disk.save")
+    assert summary(saved)[1]["path"] == "results/metrics.json"
 
 
 def test_child_processes_are_followed(traced):
