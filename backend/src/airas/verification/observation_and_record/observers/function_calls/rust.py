@@ -82,6 +82,8 @@ class Function:
     in_library: bool = False  # lib.rs の側の関数か
     # 上限まで記録したら、印を外してよいか（main.rs の側から呼ばれる関数は、外さない）
     removable: bool = False
+    # trait の実装のメソッドか。外部の関数は、trait の実装のメソッド（ラッパー）を通して呼ぶ
+    wrapper: bool = False
 
 
 @dataclass
@@ -233,10 +235,16 @@ class RustCalls:
         return entered.call["number"] if entered else None
 
     def current_function(self, thread: int) -> str | None:
-        """スレッドが今、実行している関数。実験コードの中の、一番内側の呼び出し。"""
+        """スレッドが今、実行している関数。実験コードの中の、一番内側の呼び出し。
+        ラッパーの中なら、ライブラリの関数の中と同じく、それを呼んだ関数。"""
         self._return_from_calls(thread, get_registers(thread), None)
-        innermost = self._innermost(thread)
-        return innermost.function.name if innermost else None
+        own = [
+            entered.function
+            for entered in reversed(self.open_calls.get(thread, []))
+            if entered.function and not entered.function.external
+        ]
+        callers = [function for function in own if not function.wrapper]
+        return (callers or own)[0].name if own else None
 
     def finish(self) -> dict:
         """呼び出しの記録（calls）と、呼び出しを見られなかった関数。"""
@@ -587,7 +595,12 @@ class Program:
             symbol = text(declared, "DW_AT_linkage_name") or text(
                 declared, "DW_AT_name"
             )
-            found.append(Function(name, file, symbol, start, body, die, external))
+            wrapper = not external and self._in_trait_implementation(declared)
+            found.append(
+                Function(
+                    name, file, symbol, start, body, die, external, wrapper=wrapper
+                )
+            )
         return found
 
     @staticmethod
@@ -606,6 +619,14 @@ class Program:
         """#[derive(…)] が作った関数か。"""
         source = source_lines(file)
         return 0 < line <= len(source) and "derive(" in source[line - 1]
+
+    @staticmethod
+    def _in_trait_implementation(declared) -> bool:
+        """trait の実装のメソッドか。型そのもののメソッドは型の下に、trait の実装のメソッドは {impl#…} の下に置かれる。"""
+        parent = declared.get_parent()
+        return parent.tag == "DW_TAG_namespace" and text(
+            parent, "DW_AT_name"
+        ).startswith("{impl#")
 
     @staticmethod
     def _owner(declared, die) -> str:

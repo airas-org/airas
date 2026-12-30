@@ -120,6 +120,18 @@ fn write_metrics(value: f64) {
 fn read_answer() -> String {
     std::fs::read_to_string("reference/answer.txt").unwrap()
 }
+trait Files {
+    fn save(&self, path: &str, text: &str);
+}
+struct Disk;
+impl Files for Disk {
+    fn save(&self, path: &str, text: &str) {
+        std::fs::write(path, text).unwrap();
+    }
+}
+fn write_through_wrapper<F: Files>(files: &F) {
+    files.save("results/metrics.json", "3");
+}
 fn write_then_panic() {
     write_metrics(0.5);
     panic!("書いた後の失敗");
@@ -210,6 +222,7 @@ fn main() {
             std::fs::write("results/metrics.json", "{}").unwrap();
             read_answer();
             std::thread::spawn(|| write_metrics(2.0)).join().unwrap();
+            write_through_wrapper(&Disk);
         }
         "children" => {
             let program = std::env::current_exe().unwrap();
